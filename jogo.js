@@ -1,0 +1,473 @@
+// Telas do Duelo 5x5. As regras ficam em regras.js e a base em dados.js.
+(function () {
+  "use strict";
+  const R = window.Regras;
+  const mesa = document.getElementById("mesa");
+  const avisar = (t) => { document.getElementById("aviso").textContent = t; };
+  const calmo = matchMedia("(prefers-reduced-motion: reduce)");
+  const VAGA = { GOL: "Goleiro", DEF: "Defensor", MEI: "Meia", ATA: "Atacante" };
+  const CAMISA = [1, 3, 8, 10, 9];
+  const PACOTES = { BR: "Brasileirão", EU: "Gigantes da Europa" };
+  const NIVEIS = { facil: "Fácil", normal: "Normal", dificil: "Difícil" };
+
+  // ---------- Ferramentas ----------
+  function h(tag, props, ...filhos) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+      else if (k === "class") e.className = v;
+      else if (k === "style") for (const [p, x] of Object.entries(v)) e.style.setProperty(p, x);
+      else if (k === "value") e.value = v;
+      else e.setAttribute(k, v === true ? "" : v);
+    }
+    e.append(...filhos.flat().filter((f) => f !== null && f !== undefined && f !== false));
+    return e;
+  }
+  const guardar = (k, v) => { try { v === null ? localStorage.removeItem("duelo5x5:" + k) : localStorage.setItem("duelo5x5:" + k, JSON.stringify(v)); } catch { /* sem armazenamento, o jogo segue */ } };
+  const ler = (k, padrao) => { try { return JSON.parse(localStorage.getItem("duelo5x5:" + k)) ?? padrao; } catch { return padrao; } };
+
+  let timers = [];
+  const depois = (ms, f) => { timers.push(setTimeout(f, ms)); };
+  const aCada = (ms, f) => { timers.push(setInterval(f, ms)); };
+  function mostrar(...filhos) {
+    for (const t of timers) { clearTimeout(t); clearInterval(t); }
+    timers = [];
+    mesa.replaceChildren(...filhos);
+    scrollTo(0, 0);
+  }
+
+  const S = (id) => R.sorteios.get(id);
+  const epoca = (s) => `${s.epoca[0]} a ${s.epoca[1]}`;
+  const escuro = (hex) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)); return r * 0.299 + g * 0.587 + b * 0.114 < 150; };
+
+  function botao(i, sorteio) {
+    const goleiro = i === 0 ? " goleiro" : "";
+    if (!sorteio) return h("span", { class: "botao vazio" + goleiro, "aria-hidden": "true" }, String(CAMISA[i]));
+    const [c1, c2, c3] = S(sorteio).cores;
+    return h("span", { class: "botao" + goleiro, "aria-hidden": "true", style: { "--c1": c1, "--c2": c2, "--c3": c3, "--n": escuro(c3) ? "#fff" : "#17213a" } }, String(CAMISA[i]));
+  }
+
+  // Placas do sorteio. `girar` roda a fita e chama `fim` quando ela para.
+  function placas(sorteio, girar, fim) {
+    const outros = [...R.sorteios.values()].filter((s) => s.pacote === sorteio.pacote && s.id !== sorteio.id).sort(() => Math.random() - 0.5).slice(0, 9);
+    const roda = girar && !calmo.matches;
+    const lista = roda ? [...outros, sorteio] : [sorteio];
+    const fitas = [["clube", (s) => s.clube, 1100], ["epoca", epoca, 1500]].map(([classe, texto, ms]) => {
+      const fita = h("span", { class: "fita", "aria-hidden": "true" }, lista.map((s) => h("span", null, texto(s))));
+      return { ms, fita, placa: h("div", { class: "placa " + classe }, fita) };
+    });
+    const caixa = h("div", { class: "placas", role: "img", "aria-label": `${sorteio.clube}, ${epoca(sorteio)}` }, fitas.map((f) => f.placa));
+    if (roda) {
+      requestAnimationFrame(() => {
+        for (const f of fitas) {
+          const y = `translateY(-${((lista.length - 1) / lista.length) * 100}%)`;
+          f.fita.style.transform = y;
+          f.fita.animate([{ transform: "none" }, { transform: y }], { duration: f.ms, easing: "cubic-bezier(.15,.6,.25,1)" });
+        }
+      });
+      if (fim) depois(1500, fim);
+    } else if (fim) depois(girar ? 300 : 0, fim);
+    return caixa;
+  }
+
+  function escolha(titulo, nome, opcoes, atual, aoMudar) {
+    return h("fieldset", { class: "escolha" }, h("legend", null, titulo), h("div", null, Object.entries(opcoes).map(([v, t]) =>
+      h("label", null, h("input", { type: "radio", name: nome, value: v, checked: v === atual, onchange: () => aoMudar(v) }), h("span", null, t)))));
+  }
+
+  // ---------- Partida ----------
+  let P = null;
+  const salvar = () => guardar("partida", P);
+
+  function iniciar(opcoes) {
+    const nova = opcoes.ids ? { ids: opcoes.ids, reserva: opcoes.reserva } : R.sortear(opcoes.pacote, Math.random, ler("recentes", []));
+    P = { modo: opcoes.modo, pacote: opcoes.pacote, nivel: opcoes.nivel, chave: opcoes.chave, rival: opcoes.rival || null, ids: nova.ids, reserva: nova.reserva,
+      rodada: 0, atual: nova.ids[0], trocou: false, fase: "girar", fim: 0, tempo: 0, time: [], ultimo: null, contestados: [] };
+    // O computador escala antes da sua primeira resposta, para não se adaptar a ela.
+    if (P.modo === "pc") P.rival = R.montarComputador(P.ids, P.nivel);
+    guardar("recentes", [...P.ids, P.reserva]);
+    salvar();
+    telaRodada();
+  }
+
+  function vagasNaTela() {
+    const time = P.time.slice();
+    return R.FORMACAO.map((v, i) => {
+      const k = time.findIndex((j) => j.v === v);
+      return { i, v, j: k >= 0 ? time.splice(k, 1)[0] : null };
+    });
+  }
+
+  function telaRodada() {
+    const s = S(P.atual);
+    const painel = h("section", { class: "painel" });
+    mostrar(
+      h("header", { class: "topo" }, h("h1", null, `Rodada ${P.rodada + 1} de ${R.RODADAS}`), h("button", { class: "leve", type: "button", onclick: sair }, "Sair")),
+      h("ol", { class: "escalacao", style: { "--t": "46px" } }, vagasNaTela().map(({ i, v, j }) =>
+        h("li", { class: j && P.fase === "resposta" && j.s === P.atual ? "novo" : null }, h("span", { class: "assento" }, botao(i, j && j.s)), h("span", null, j ? j.n : VAGA[v])))),
+      painel);
+    if (P.fase === "resposta") return painelResposta(painel);
+    painelJogada(painel, s);
+  }
+
+  function painelJogada(painel, s) {
+    const girando = P.fase === "girar";
+    const numero = h("span", null, String(R.TEMPO / 1000));
+    const relogio = h("div", { class: "relogio", "aria-hidden": "true" }, h("i"), numero);
+    const campo = h("input", { class: "campo-nome", type: "text", placeholder: "Quem jogou lá?", "aria-label": "Nome do jogador", autocomplete: "off", autocorrect: "off", autocapitalize: "words", spellcheck: "false", enterkeyhint: "done", maxlength: 40 });
+    const lista = h("div");
+    const recado = h("div", { role: "alert" });
+    const troca = h("button", { class: "leve", type: "button", disabled: true, onclick: trocar }, P.trocou ? "Troca já usada" : "Trocar este sorteio (só uma vez)");
+    let opcoes = [], marcada = 0;
+
+    const sorteou = () => {
+      if (P.fase === "girar") { P.fase = "jogando"; P.fim = Date.now() + R.TEMPO; salvar(); }
+      avisar(`${s.clube}, ${epoca(s)}. Você tem 20 segundos.`);
+      troca.disabled = P.trocou;
+      bater();
+      aCada(100, bater);
+    };
+    painel.append(placas(s, girando, sorteou), relogio, campo, lista, recado, troca);
+    // Focar dentro do toque é o que abre o teclado no celular.
+    campo.focus({ preventScroll: true });
+
+    function bater() {
+      if (P.fase !== "jogando") return;
+      const resta = P.fim - Date.now();
+      if (resta <= 0) return acabar(null);
+      numero.textContent = String(Math.ceil(resta / 1000));
+      relogio.style.setProperty("--resta", Math.min(1, resta / R.TEMPO));
+      relogio.classList.toggle("acabando", resta <= 5000);
+    }
+
+    function pintarLista() {
+      const itens = opcoes.map((o, i) => h("li", null, h("button", { type: "button", class: i === marcada ? "marcada" : null, onclick: () => responder(o.nome, o.fora) }, o.fora ? `Usar “${o.nome}” mesmo assim` : o.nome)));
+      lista.replaceChildren(...(itens.length ? [h("ul", { class: "sugestoes" }, itens)] : []));
+    }
+    function sugerir() {
+      const texto = R.limparNome(campo.value, 40);
+      marcada = 0;
+      opcoes = R.buscar(texto).map((nome) => ({ nome }));
+      // Nome que não existe na base inteira: entra com força mínima e fica marcado no resultado.
+      if (!opcoes.length && R.normalizar(texto).length >= 3) opcoes = [{ nome: texto, fora: true }];
+      pintarLista();
+    }
+    campo.addEventListener("input", () => { recado.replaceChildren(); sugerir(); });
+    campo.addEventListener("keydown", (e) => {
+      if ((e.key === "ArrowDown" || e.key === "ArrowUp") && opcoes.length) {
+        e.preventDefault();
+        marcada = (marcada + (e.key === "ArrowDown" ? 1 : opcoes.length - 1)) % opcoes.length;
+        pintarLista();
+      } else if (e.key === "Enter" && !e.isComposing && opcoes[marcada]) {
+        e.preventDefault();
+        responder(opcoes[marcada].nome, opcoes[marcada].fora);
+      }
+    });
+
+    function limpar() { campo.value = ""; opcoes = []; pintarLista(); campo.focus({ preventScroll: true }); }
+    const erro = (texto, extra) => { limpar(); recado.replaceChildren(h("div", { class: "recado erro" }, texto, extra)); };
+
+    function responder(nome, fora) {
+      if (P.fase !== "jogando") return;
+      if (Date.now() >= P.fim) return acabar(null);
+      const r = fora ? { vagas: [...new Set(R.vagasLivres(P.time))] } : R.avaliar(P.time, P.atual, nome);
+      if (r.erro === "clube") {
+        P.fim -= R.PENA;
+        salvar();
+        const certo = h("button", { class: "leve", type: "button", onclick: () => {
+          P.contestados.push({ n: nome, s: P.atual });
+          salvar();
+          certo.replaceWith(h("span", { class: "leve" }, "Anotado para conferir no fim."));
+          campo.focus({ preventScroll: true });
+        } }, "Ele jogou lá, sim");
+        erro(`${nome} não está na nossa lista desse sorteio. Menos 5 segundos.`, certo);
+        return bater();
+      }
+      if (r.erro === "vaga") return erro(`${nome} joga de ${r.vagas.map((v) => VAGA[v].toLowerCase()).join(" ou ")}, e essa vaga já está ocupada. Tente outro.`);
+      if (r.erro === "repetido") return erro(`${nome} já está no seu time. Tente outro.`);
+      const item = { s: P.atual, n: fora ? nome : r.jogador.nome, ...(fora ? { x: 1 } : {}) };
+      if (r.vagas.length === 1) return acabar({ v: r.vagas[0], ...item });
+      opcoes = [];
+      recado.replaceChildren();
+      lista.replaceChildren(h("p", { class: "recado" }, `${item.n} entra em qual vaga?`), h("div", { class: "vagas" }, r.vagas.map((v) => h("button", { type: "button", class: "acao", onclick: () => acabar({ v, ...item }) }, VAGA[v]))));
+      lista.querySelector("button").focus({ preventScroll: true });
+    }
+  }
+
+  const gasto = () => Math.min(R.TEMPO, Math.max(0, R.TEMPO - (P.fim - Date.now())));
+
+  function trocar() {
+    if (P.fase !== "jogando" || P.trocou) return;
+    P.tempo += gasto();
+    P.trocou = true;
+    P.atual = P.reserva;
+    P.fase = "girar";
+    salvar();
+    telaRodada();
+  }
+
+  function acabar(item) {
+    if (P.fase !== "jogando") return;
+    // O tempo pode ter acabado com a pessoa escolhendo a vaga.
+    if (item && Date.now() >= P.fim) item = null;
+    P.tempo += gasto();
+    P.fase = "resposta";
+    if (item) P.time.push(item);
+    P.ultimo = item;
+    salvar();
+    telaRodada();
+  }
+
+  function painelResposta(painel) {
+    const j = P.ultimo, s = S(P.atual), ultima = P.rodada + 1 === R.RODADAS;
+    const bonus = j ? R.ficha(j).bonus : 0;
+    const titulo = j ? j.n : "Tempo esgotado";
+    const texto = !j ? "Esta rodada passou em branco. Uma vaga vai ficar vazia."
+      : j.x ? "Não está na nossa base, então entra com a força mínima. Seu rival vai ver que é preciso conferir."
+      : bonus === 8 ? "Pouca gente lembra dele. Ganhou 8 pontos de bônus."
+      : bonus === 4 ? "Boa lembrança. Ganhou 4 pontos de bônus."
+      : "Nome conhecido, sem bônus de raridade.";
+    const seguir = h("button", { class: "acao", type: "button", onclick: ultima ? terminar : () => {
+      P.rodada++;
+      P.atual = P.ids[P.rodada];
+      P.fase = "girar";
+      salvar();
+      telaRodada();
+    } }, !ultima ? "Próximo sorteio" : P.modo === "criar" ? "Ver meu time" : "Ver os duelos");
+    painel.append(placas(s, false), h("div", { class: "saida" }, h("div", null, h("strong", null, titulo), h("p", null, texto)), seguir));
+    avisar(`${titulo}. ${texto}`);
+    seguir.focus({ preventScroll: true });
+  }
+
+  function sair() {
+    if (!confirm("Sair da partida? O que você jogou até aqui será perdido.")) return;
+    // Num desafio, sair conta como a sua tentativa: os sorteios já foram vistos.
+    if (P.modo === "desafio") return terminar();
+    P = null;
+    guardar("partida", null);
+    telaInicio();
+  }
+
+  function terminar() {
+    const fim = P;
+    P = null;
+    guardar("partida", null);
+    if (fim.contestados.length) guardar("conferir", [...ler("conferir", []), ...fim.contestados].slice(-60));
+    const eu = { nome: ler("nome", ""), time: fim.time, tempo: Math.round(fim.tempo) };
+    if (fim.modo === "criar") return telaMeuTime(fim, eu);
+    if (fim.modo === "desafio") {
+      const codigo = R.codificar({ ids: fim.ids, reserva: fim.reserva, a: fim.rival, b: { ...eu, nome: eu.nome || "Amigo" } });
+      guardar("feitos", { ...ler("feitos", {}), [fim.chave]: codigo });
+      return telaDuelos({ ...fim, eu, rival: fim.rival, codigo }, true);
+    }
+    telaDuelos({ ...fim, eu, rival: fim.rival }, true);
+  }
+
+  // ---------- Duelos ----------
+  // jogo.eu fica à esquerda. `neutro`: quem abriu o link de resultado não é identificado como "Você".
+  function telaDuelos(jogo, animado) {
+    const { eu, rival, neutro } = jogo;
+    const nomeEu = neutro ? eu.nome : "Você";
+    const r = R.comparar(eu, rival);
+    const na = h("b", null, "0"), nb = h("b", null, "0");
+    const lado = (j, i, classe, vence) => h("div", { class: `lado ${classe} ${vence === classe ? "venceu" : vence ? "perdeu" : ""}` }, botao(i, j && j.s),
+      h("div", { class: "dados" }, h("span", { class: "nome" }, j ? j.n + (j.x ? " (conferir)" : "") : "Vaga vazia"),
+        h("span", { class: "forca" }, j ? String(j.forca) : "0"), j && j.bonus ? h("span", { class: "bonus" }, `bônus ${j.bonus}`) : null));
+    const linhas = r.duelos.map((d, i) => h("li", { class: "duelo fechado" }, h("h2", null, VAGA[d.vaga]), lado(d.a, i, "a", d.vence), lado(d.b, i, "b", d.vence)));
+    const fim = h("div", { class: "pilha" });
+    const pular = h("button", { class: "leve", type: "button", onclick: () => abrirTudo() }, "Pular para o resultado");
+
+    mostrar(h("div", { class: "placar" }, h("span", { class: "quem" }, nomeEu), h("div", { class: "numeros", role: "img", "aria-label": "Placar" }, na, nb), h("span", { class: "quem" }, rival.nome)),
+      h("ol", { class: "duelos" }, linhas), fim);
+
+    let feitos = 0;
+    const pontos = { a: 0, b: 0 };
+    function abrir(comMovimento) {
+      const d = r.duelos[feitos], linha = linhas[feitos];
+      linha.classList.remove("fechado");
+      if (comMovimento) linha.classList.add("entrando");
+      feitos++;
+      if (d.vence) {
+        const alvo = d.vence === "a" ? na : nb;
+        const subir = () => { alvo.textContent = String(++pontos[d.vence]); };
+        if (comMovimento) depois(420, () => { subir(); alvo.classList.remove("subiu"); void alvo.offsetWidth; alvo.classList.add("subiu"); });
+        else subir();
+      }
+    }
+    function abrirTudo() {
+      for (const t of timers) { clearTimeout(t); clearInterval(t); }
+      timers = [];
+      for (const v of ["a", "b"]) pontos[v] = r.duelos.slice(0, feitos).filter((d) => d.vence === v).length;
+      na.textContent = String(pontos.a);
+      nb.textContent = String(pontos.b);
+      while (feitos < linhas.length) abrir(false);
+      fechar();
+    }
+    function proximo() {
+      if (feitos === linhas.length) return fechar();
+      abrir(true);
+      depois(1500, proximo);
+    }
+
+    function fechar() {
+      const placar = r.vencedor === "b" ? `${r.placar.b} a ${r.placar.a}` : `${r.placar.a} a ${r.placar.b}`;
+      const quem = r.vencedor === "a" ? nomeEu : jogo.modo === "pc" ? "O computador" : rival.nome;
+      const titulo = !r.vencedor ? "Empate total" : r.motivo === "duelos" ? `${quem} venceu por ${placar}` : `${quem} venceu no desempate`;
+      const porque = { duelos: `Força somada: ${r.soma.a} contra ${r.soma.b}.`, soma: `Duelos iguais, ${placar}. Decidiu a força somada: ${r.soma.a} contra ${r.soma.b}.`,
+        tempo: `Duelos e força iguais. Decidiu o tempo: ${seg(eu.tempo)} contra ${seg(rival.tempo)}.`, empate: "Duelos, força e tempo iguais. Isso quase nunca acontece." }[r.motivo];
+      fim.replaceChildren(h("div", { class: "veredito" }, h("h1", { tabindex: "-1" }, titulo), h("p", null, porque)), ...acoesFinais(jogo));
+      avisar(`${titulo}. ${porque}`);
+    }
+
+    if (!animado || calmo.matches) return abrirTudo();
+    fim.append(pular);
+    depois(500, proximo);
+  }
+  const seg = (ms) => `${Math.round(ms / 1000)} s`;
+
+  function acoesFinais(jogo) {
+    const itens = [];
+    if (jogo.modo === "pc") {
+      itens.push(h("button", { class: "acao", type: "button", onclick: () => iniciar({ modo: "pc", pacote: jogo.pacote, nivel: jogo.nivel }) }, "Jogar de novo"),
+        h("button", { class: "acao segunda", type: "button", onclick: () => telaMeuTime(jogo, jogo.eu) }, "Desafiar um amigo com este time"));
+    } else if (jogo.codigo) {
+      const link = linkDe("r", jogo.codigo);
+      itens.push(...compartilhar(`Mandar o resultado para ${jogo.rival.nome}`, "O resultado do nosso Duelo 5x5 está aqui:", () => link),
+        h("button", { class: "acao segunda", type: "button", onclick: () => iniciar({ modo: "criar", pacote: jogo.pacote }) }, "Pedir revanche com novos sorteios"));
+    } else {
+      itens.push(h("button", { class: "acao", type: "button", onclick: () => { limparEndereco(); iniciar({ modo: "criar", pacote: jogo.pacote }); } }, "Pedir revanche com novos sorteios"));
+    }
+    itens.push(quemDava(jogo), contestados(jogo), h("button", { class: "leve", type: "button", onclick: telaInicio }, "Voltar ao início"));
+    return itens.filter(Boolean);
+  }
+
+  function quemDava(jogo) {
+    return h("details", { class: "lembrar" }, h("summary", null, "Quem dava para lembrar"), h("ul", null, jogo.ids.map((id) => {
+      const top = [...S(id).jogadores.values()].sort((a, b) => b.forca - a.forca).slice(0, 5).map((j) => j.nome).join(", ");
+      return h("li", null, h("strong", null, `${S(id).clube}, ${epoca(S(id))}`), top);
+    })));
+  }
+
+  function contestados(jogo) {
+    if (!jogo.contestados || !jogo.contestados.length) return null;
+    return h("p", { class: "nota-local" }, "Para conferir na base: ", jogo.contestados.map((c) => `${c.n} (${S(c.s).clube}, ${epoca(S(c.s))})`).join("; "), ".");
+  }
+
+  // ---------- Desafio por link ----------
+  const linkDe = (tipo, codigo) => `${location.href.split("#")[0]}#${tipo}=${codigo}`;
+  const limparEndereco = () => { if (location.hash) history.replaceState(null, "", location.href.split("#")[0]); };
+  const soNestePC = () => location.protocol === "file:" || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  const chaveDe = (d) => JSON.stringify([d.ids, d.a.tempo, d.a.time.map((j) => j.n)]);
+
+  function compartilhar(rotulo, texto, link) {
+    const retorno = h("p", { role: "status" });
+    const copiar = async () => {
+      try { await navigator.clipboard.writeText(link()); retorno.textContent = "Link copiado. Cole na conversa."; }
+      catch {
+        const campo = h("input", { class: "link-manual", readonly: true, value: link(), "aria-label": "Link do jogo" });
+        retorno.replaceChildren("Copie o link abaixo:", campo);
+        campo.select();
+      }
+    };
+    const enviar = async () => {
+      if (!navigator.share || soNestePC()) return copiar();
+      try { await navigator.share({ title: "Duelo 5x5", text: texto, url: link() }); }
+      catch (e) { if (e.name !== "AbortError") copiar(); }
+    };
+    return [h("button", { class: "acao", type: "button", onclick: enviar }, rotulo), retorno,
+      soNestePC() ? h("p", { class: "nota-local" }, "Por enquanto este link só abre neste computador. Ele vai funcionar para outras pessoas quando o jogo estiver publicado.") : null];
+  }
+
+  function campoDeNome(aoMudar) {
+    return h("label", { class: "rotulo" }, "Seu nome", h("input", { class: "campo-nome", type: "text", maxlength: 24, autocomplete: "given-name", value: ler("nome", ""), oninput: (e) => { guardar("nome", R.limparNome(e.target.value)); if (aoMudar) aoMudar(); } }));
+  }
+
+  function telaMeuTime(jogo, eu) {
+    const codigo = () => R.codificar({ ids: jogo.ids, reserva: jogo.reserva, a: { ...eu, nome: ler("nome", "") || "Seu amigo" } });
+    guardar("criados", [...ler("criados", []), chaveDe({ ids: jogo.ids, a: eu })].slice(-30));
+    const time = R.escalar(eu.time);
+    mostrar(h("div", { class: "pilha" },
+      h("header", { class: "topo" }, h("h1", null, "Seu time está pronto"), h("button", { class: "leve", type: "button", onclick: telaInicio }, "Início")),
+      h("ol", { class: "escalacao", style: { "--t": "46px" } }, time.map((j, i) => h("li", null, h("span", { class: "assento" }, botao(i, j && j.s)), h("span", null, j ? j.n : "Vaga vazia"), h("strong", null, j ? String(j.forca) : "0")))),
+      h("p", null, "Seu amigo joga os mesmos cinco sorteios, sem ver o seu time. Os duelos aparecem quando ele terminar."),
+      campoDeNome(),
+      compartilhar("Mandar o desafio", "Te desafio no Duelo 5x5. São cinco sorteios e 20 segundos para lembrar de cada jogador:", () => linkDe("d", codigo())),
+      quemDava(jogo), contestados(jogo)));
+  }
+
+  function telaConvite(d) {
+    const chave = chaveDe(d);
+    const meu = ler("criados", []).includes(chave);
+    mostrar(h("div", { class: "pilha inicio" },
+      h("p", { class: "marca" }, "Duelo 5x5"),
+      h("h1", { class: "pergunta" }, meu ? "Este desafio é seu" : `${d.a.nome} desafiou você`),
+      h("p", { class: "sub" }, meu ? "Mande o link para um amigo. Se jogar aqui, você enfrenta o seu próprio time." : `${PACOTES[d.pacote]}: cinco sorteios, 20 segundos para lembrar um jogador em cada um. Vale só a primeira tentativa.`),
+      meu ? null : campoDeNome(),
+      h("button", { class: "acao", type: "button", onclick: () => iniciar({ modo: "desafio", pacote: d.pacote, ids: d.ids, reserva: d.reserva, rival: d.a, chave }) }, meu ? "Jogar mesmo assim" : "Aceitar o desafio"),
+      regras(),
+      h("button", { class: "leve", type: "button", onclick: telaInicio }, "Ir para o início")));
+  }
+
+  function telaLinkRuim() {
+    mostrar(h("div", { class: "pilha inicio" }, h("p", { class: "marca" }, "Duelo 5x5"), h("h1", { class: "pergunta" }, "Este link veio incompleto"),
+      h("p", null, "Peça para mandarem de novo, copiando o endereço inteiro."), h("button", { class: "acao", type: "button", onclick: telaInicio }, "Ir para o início")));
+  }
+
+  // ---------- Início ----------
+  function regras() {
+    return h("details", { class: "lembrar" }, h("summary", null, "Como funciona"), h("ul", null,
+      h("li", null, "Seu time tem 1 goleiro, 1 defensor (zagueiro ou lateral), 2 meias e 1 atacante."),
+      h("li", null, "Vale quem jogou pelo clube em qualquer momento daquela época. Errar custa 5 segundos."),
+      h("li", null, "Craque tem nota alta. Nome que pouca gente lembra ganha 4 ou 8 pontos de bônus."),
+      h("li", null, "Vence quem ganhar mais duelos por posição. Vaga vazia perde. Empate se decide na força somada e depois no tempo."),
+      h("li", null, "As notas são opinião do jogo. Projeto de fã, sem ligação com clubes, ligas ou jogadores.")));
+  }
+
+  function telaInicio() {
+    limparEndereco();
+    const pref = { pacote: "BR", nivel: "normal", ...ler("pref", {}) };
+    if (!PACOTES[pref.pacote]) pref.pacote = "BR";
+    if (!NIVEIS[pref.nivel]) pref.nivel = "normal";
+    const vitrine = h("div");
+    const sortearVitrine = () => { const l = [...R.sorteios.values()].filter((s) => s.pacote === pref.pacote); const s = l[Math.floor(Math.random() * l.length)];
+      vitrine.replaceChildren(placas(s, true), h("div", { class: "meio-campo" }, CAMISA.map((_, i) => botao(i, s.id)))); };
+    const mudar = (k) => (v) => { pref[k] = v; guardar("pref", pref); if (k === "pacote") sortearVitrine(); };
+    mostrar(h("div", { class: "pilha inicio" },
+      h("p", { class: "marca" }, "Duelo 5x5"),
+      h("div", { class: "abertura" }, h("h1", { class: "pergunta" }, "Quem você lembra que jogou aqui?"), vitrine,
+        h("p", { class: "sub" }, "Você tem 20 segundos por sorteio. Monte um time de cinco e dispute posição por posição.")),
+      escolha("Sorteios", "pacote", PACOTES, pref.pacote, mudar("pacote")),
+      escolha("Computador", "nivel", NIVEIS, pref.nivel, mudar("nivel")),
+      h("button", { class: "acao", type: "button", onclick: () => iniciar({ modo: "pc", ...pref }) }, "Jogar contra o computador"),
+      h("button", { class: "acao segunda", type: "button", onclick: () => iniciar({ modo: "criar", pacote: pref.pacote }) }, "Desafiar um amigo"),
+      regras()));
+    sortearVitrine();
+  }
+
+  function partidaSalva() {
+    const p = ler("partida", null);
+    const ok = p && Array.isArray(p.ids) && p.ids.every(S) && S(p.atual) && Array.isArray(p.time) && p.time.every((j) => S(j.s) && (j.x || S(j.s).jogadores.has(j.n))) && ["girar", "jogando", "resposta"].includes(p.fase);
+    return ok ? p : null;
+  }
+
+  function abrir() {
+    const salva = partidaSalva();
+    const m = /^#([dr])=(.+)$/.exec(location.hash);
+    if (!m) {
+      if (salva) { P = salva; return telaRodada(); }
+      return telaInicio();
+    }
+    const d = R.decodificar(m[2]);
+    if (!d || (m[1] === "r") !== Boolean(d.b)) return telaLinkRuim();
+    if (m[1] === "r") return telaDuelos({ eu: d.a, rival: d.b, neutro: true, pacote: d.pacote, ids: d.ids }, true);
+    const chave = chaveDe(d);
+    if (salva && salva.chave === chave) { P = salva; return telaRodada(); }
+    const feito = ler("feitos", {})[chave];
+    const f = feito && R.decodificar(feito);
+    if (f && f.b) return telaDuelos({ modo: "desafio", eu: f.b, rival: f.a, pacote: f.pacote, ids: f.ids, codigo: feito }, false);
+    telaConvite(d);
+  }
+  addEventListener("hashchange", () => { P = null; abrir(); });
+  abrir();
+})();

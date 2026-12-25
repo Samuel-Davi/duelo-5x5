@@ -1,0 +1,146 @@
+/* Mesa de futebol de botão: campo verde liso, linhas de cal, moldura de madeira. */
+:root {
+  --campo: #0f6a3b;
+  --campo-fundo: #0a5230;
+  --cal: #f4f8f0;
+  --tinta: #17213a;
+  --caixa: #ffc82e;
+  --apito: #c4161c;
+  --madeira: #6b3d1e;
+  --placa: "HelveticaNeue-CondensedBlack", "Roboto Condensed", "sans-serif-condensed", "Arial Narrow", "Liberation Sans Narrow", "Helvetica Neue", Arial, sans-serif;
+  --texto: "Avenir Next", "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; min-height: 100dvh; background: var(--madeira); color: var(--cal); font: 400 16px/1.45 var(--texto); }
+h1, h2, p, ol, ul { margin: 0; padding: 0; }
+ol, ul { list-style: none; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; touch-action: manipulation; }
+:focus-visible { outline: 3px solid var(--caixa); outline-offset: 3px; }
+.so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+#mesa {
+  position: relative; max-width: 480px; min-height: 100dvh; margin: 0 auto; padding: 16px 16px 32px;
+  background: var(--campo);
+  overflow: hidden;
+}
+@media (min-width: 520px) { #mesa { box-shadow: 0 0 0 10px #8a5429, 0 0 0 12px #4c2a13; } }
+
+/* ---------- Botões de jogo (os jogadores) ---------- */
+.botao {
+  position: relative; display: grid; place-items: center; width: var(--t, 52px); height: var(--t, 52px); border-radius: 50%; flex: none;
+  background: radial-gradient(circle, var(--c3) 0 43%, var(--c2) 44% 60%, var(--c1) 61%);
+  box-shadow: inset 0 2px 2px rgb(255 255 255 / .55), inset 0 -3px 4px rgb(0 0 0 / .35), 0 0 0 1.5px rgb(255 255 255 / .75), 0 3px 0 1px rgb(0 0 0 / .28);
+  color: var(--n); font: 900 calc(var(--t, 52px) * .32)/1 var(--placa);
+}
+/* No futebol de botão, o goleiro é uma caixinha. */
+.botao.goleiro { border-radius: 5px; width: calc(var(--t, 52px) * 1.12); height: calc(var(--t, 52px) * .82); background: linear-gradient(var(--c1) 0 20%, var(--c2) 20% 28%, var(--c3) 28% 72%, var(--c2) 72% 80%, var(--c1) 80%); }
+.botao.vazio { background: none; color: var(--cal); box-shadow: none; border: 2px dashed rgb(244 248 240 / .6); }
+
+/* ---------- Placas do sorteio ---------- */
+.placas { display: grid; grid-template-columns: 1fr; gap: 6px; }
+.placa { position: relative; height: var(--h); overflow: hidden; border-radius: 6px; background: var(--tinta); color: #fff; font: 900 calc(var(--h) * .52)/var(--h) var(--placa); text-align: center; white-space: nowrap; box-shadow: inset 0 0 0 2px rgb(0 0 0 / .35); }
+.placa::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(0 0 0 / .42), transparent 28% 72%, rgb(0 0 0 / .42)); }
+.placa.clube { --h: 60px; }
+.placa.epoca { --h: 44px; background: var(--cal); color: var(--tinta); }
+.placa.epoca::after { opacity: .35; }
+.fita { display: block; }
+.fita span { display: block; height: var(--h); padding: 0 8px; }
+
+/* ---------- Ações ---------- */
+.acao { display: block; width: 100%; min-height: 54px; padding: 12px 18px; border: 0; border-radius: 10px; background: var(--caixa); color: var(--tinta); font-weight: 700; font-size: 1.06rem; box-shadow: 0 4px 0 #b88508; }
+.acao:active { transform: translateY(3px); box-shadow: 0 1px 0 #b88508; }
+.acao.segunda { background: var(--cal); box-shadow: 0 4px 0 #a9b8a6; }
+.acao.segunda:active { box-shadow: 0 1px 0 #a9b8a6; }
+.leve { min-height: 44px; padding: 8px 4px; border: 0; background: none; text-decoration: underline; text-underline-offset: 3px; }
+.leve:disabled { opacity: .55; text-decoration: none; cursor: default; }
+.pilha { display: grid; gap: 14px; }
+
+.escolha { border: 0; margin: 0; padding: 0; min-width: 0; }
+.escolha legend { padding: 0 0 6px; font-weight: 600; }
+.escolha div { display: flex; border-radius: 10px; background: var(--campo-fundo); padding: 4px; }
+.escolha label { position: relative; flex: 1 1 0; }
+.escolha input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.escolha span { display: grid; place-items: center; min-height: 42px; padding: 4px 6px; border-radius: 7px; text-align: center; line-height: 1.15; }
+.escolha input:checked + span { background: var(--cal); color: var(--tinta); font-weight: 700; }
+.escolha input:focus-visible + span { outline: 3px solid var(--caixa); outline-offset: 2px; }
+
+/* ---------- Início ---------- */
+.marca { font: 900 1.25rem/1 var(--placa); }
+.pergunta { font: 900 2.1rem/1.08 var(--placa); text-wrap: balance; }
+.inicio { padding-top: 6px; gap: 20px; }
+.inicio .sub { max-width: 36ch; }
+.abertura { display: grid; gap: 10px; }
+
+/* Linha do meio-campo e círculo central, com o time em cima. */
+.meio-campo { position: relative; display: flex; justify-content: space-between; align-items: center; height: 104px; margin: 0 -16px; padding: 0 22px; overflow: hidden; }
+.meio-campo::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 2px; margin-top: -1px; background: rgb(244 248 240 / .35); }
+.meio-campo::after { content: ""; position: absolute; left: 50%; top: 50%; width: 100px; height: 100px; transform: translate(-50%, -50%); border: 2px solid rgb(244 248 240 / .35); border-radius: 50%; }
+.meio-campo .botao { z-index: 1; }
+
+/* ---------- Rodada ---------- */
+.topo { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
+.topo h1 { font: 900 1.25rem/1 var(--placa); }
+.escalacao { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin: 2px 0 12px; }
+.escalacao li { display: grid; justify-items: center; align-content: start; gap: 6px; min-width: 0; font-size: .8rem; line-height: 1.15; text-align: center; }
+.escalacao .assento { display: grid; place-items: center; height: 48px; }
+.escalacao li > span { max-width: 100%; overflow-wrap: anywhere; }
+.escalacao .novo .botao { animation: pousar .35s cubic-bezier(.2, 1.5, .4, 1); }
+@keyframes pousar { from { transform: scale(1.7); opacity: 0; } }
+
+.painel { padding: 12px; border-radius: 14px; background: var(--campo-fundo); }
+.relogio { display: grid; grid-template-columns: 1fr 2.2ch; align-items: center; gap: 10px; margin: 10px 0; font: 900 1.5rem/1 var(--placa); font-variant-numeric: tabular-nums; text-align: right; }
+.relogio i { display: block; height: 10px; border-radius: 5px; background: rgb(0 0 0 / .35); overflow: hidden; }
+.relogio i::before { content: ""; display: block; height: 100%; border-radius: 5px; background: var(--caixa); transform-origin: left; transform: scaleX(var(--resta, 1)); }
+.relogio.acabando i::before { background: #ff8d7f; }
+.relogio.acabando { color: #ffb9b0; }
+.campo-nome { width: 100%; height: 54px; padding: 0 14px; border: 3px solid transparent; border-radius: 10px; background: #fff; color: var(--tinta); font-size: 1.1rem; }
+.campo-nome::placeholder { color: #5d677c; }
+.campo-nome:focus { outline: none; border-color: var(--caixa); }
+.sugestoes { display: grid; margin-top: 8px; border-radius: 10px; overflow: hidden; background: #fff; color: var(--tinta); }
+.sugestoes button { width: 100%; min-height: 46px; padding: 8px 14px; border: 0; border-top: 1px solid #dde3ea; background: none; text-align: left; font-size: 1.05rem; }
+.sugestoes li:first-child button { border-top: 0; }
+.sugestoes .marcada { background: #fff1c4; }
+.sugestoes button:focus-visible { outline-offset: -3px; outline-color: var(--tinta); }
+.recado { margin-top: 10px; }
+.recado.erro { padding: 10px 12px; border-radius: 10px; background: #fff; color: #8f0f14; font-weight: 600; }
+.recado.erro .leve { display: block; padding-left: 0; color: var(--tinta); font-weight: 400; }
+.vagas { display: grid; grid-auto-flow: column; gap: 10px; margin-top: 8px; }
+.saida { display: grid; gap: 12px; padding-top: 12px; }
+.saida strong { font: 900 1.6rem/1.1 var(--placa); }
+
+/* ---------- Duelos ---------- */
+.placar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; padding: 8px 0 14px; text-align: center; }
+.placar .quem { font-weight: 700; overflow-wrap: anywhere; }
+.placar .numeros { display: flex; gap: 6px; align-items: center; }
+.placar b { display: grid; place-items: center; width: 54px; height: 66px; border-radius: 6px; background: var(--tinta); color: #fff; font: 900 2.7rem/1 var(--placa); box-shadow: inset 0 0 0 2px rgb(0 0 0 / .35); }
+.placar b.subiu { animation: virar .4s ease-out; }
+@keyframes virar { from { transform: rotateX(90deg); } }
+.duelos { border-top: 2px solid rgb(244 248 240 / .28); }
+.duelo { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; min-height: 86px; padding: 24px 0 10px; border-bottom: 2px solid rgb(244 248 240 / .28); }
+.duelo h2 { position: absolute; top: 5px; left: 0; right: 0; text-align: center; font: 600 .82rem/1.2 var(--texto); }
+.lado { display: flex; align-items: center; gap: 8px; min-width: 0; --t: 46px; }
+.lado.b { flex-direction: row-reverse; text-align: right; }
+.lado .dados { min-width: 0; line-height: 1.2; }
+.lado .nome { display: block; font-size: .92rem; overflow-wrap: anywhere; }
+.lado .forca { font: 900 1.55rem/1.1 var(--placa); font-variant-numeric: tabular-nums; }
+.lado .bonus { font: 600 .8rem/1 var(--texto); margin-inline: 5px; }
+.duelo.fechado .lado { visibility: hidden; }
+.duelo .perdeu { opacity: .62; }
+.duelo .venceu .forca { color: var(--caixa); }
+.duelo.entrando .a { animation: bater-a .75s cubic-bezier(.5, 0, .3, 1); }
+.duelo.entrando .b { animation: bater-b .75s cubic-bezier(.5, 0, .3, 1); }
+@keyframes bater-a { 0% { transform: translateX(-110%); } 55% { transform: translateX(26%); } 100% { transform: none; } }
+@keyframes bater-b { 0% { transform: translateX(110%); } 55% { transform: translateX(-26%); } 100% { transform: none; } }
+.veredito { display: grid; gap: 4px; padding: 18px 0; text-align: center; }
+.veredito h1 { font: 900 2rem/1.05 var(--placa); text-wrap: balance; }
+
+.lembrar summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.lembrar li { padding: 8px 0; border-top: 1px solid rgb(244 248 240 / .28); }
+.lembrar strong { display: block; }
+.nota-local { padding: 10px 12px; border-radius: 10px; background: var(--campo-fundo); font-size: .95rem; }
+.rotulo { display: grid; gap: 6px; font-weight: 600; }
+.link-manual { width: 100%; margin-top: 8px; height: 48px; padding: 0 12px; border: 0; border-radius: 10px; background: #fff; color: var(--tinta); }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
