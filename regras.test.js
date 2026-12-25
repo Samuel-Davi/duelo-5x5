@@ -47,9 +47,9 @@ test("busca: todo jogador da base é encontrado pelo próprio nome", () => {
 });
 
 test("resposta: certa, clube errado, vaga ocupada, repetido e duas vagas", () => {
-  assert.deepEqual(R.avaliar([], "san10", "Neymar").vagas, ["ATA"]);
+  assert.deepEqual(R.avaliar([], "san10", "Neymar").vagas.slice().sort(), ["ATA", "MEI"]);
   assert.equal(R.avaliar([], "san10", "Hulk").erro, "clube");
-  assert.equal(R.avaliar([item("ATA", "pal15", "Dudu")], "san10", "Neymar").erro, "vaga");
+  assert.equal(R.avaliar([item("ATA", "pal15", "Dudu")], "san10", "Robinho").erro, "vaga");
   assert.equal(R.avaliar([item("ATA", "bay10", "Müller")], "bay19", "Müller").erro, "repetido");
   assert.deepEqual(R.avaliar([], "bay19", "Müller").vagas.slice().sort(), ["ATA", "MEI"]);
   assert.ok(R.avaliar([item("MEI", "san10", "Ganso")], "san10", "Elano").vagas);
@@ -146,4 +146,27 @@ test("link: recusa conteúdo adulterado", () => {
   const atacante = [...R.sorteios.get(ids[0]).jogadores.values()].find((j) => j.vagas.join() === "ATA").nome;
   assert.equal(R.decodificar(base([item("GOL", ids[0], atacante)])), null);
   assert.equal(R.decodificar(base([], "x".repeat(99))).a.nome.length, 24);
+});
+
+test("posições: Neymar joga no ataque e no meio", () => {
+  for (const id of ["psg17", "san10"]) assert.deepEqual(R.sorteios.get(id).jogadores.get("Neymar").vagas.slice().sort(), ["ATA", "MEI"], id);
+});
+
+test("posições: todo jogador mantém as vagas que tinha, para nenhum link antigo quebrar", () => {
+  const antes = require("./ferramentas/notas/vagas-antes.json");
+  for (const [chave, vagas] of Object.entries(antes)) {
+    const [id, nome] = chave.split("|");
+    const agora = R.sorteios.get(id).jogadores.get(nome)?.vagas;
+    assert.ok(vagas.every((v) => agora?.includes(v)), chave);
+    assert.equal(agora[0], vagas[0], chave);
+  }
+});
+
+test("posições: goleiro não tem segunda vaga e ninguém repete vaga", () => {
+  for (const s of R.sorteios.values()) {
+    for (const j of s.jogadores.values()) {
+      assert.equal(new Set(j.vagas).size, j.vagas.length, `${s.id} ${j.nome}`);
+      if (j.vagas.includes("GOL")) assert.deepEqual(j.vagas, ["GOL"], `${s.id} ${j.nome}`);
+    }
+  }
 });

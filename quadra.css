@@ -1,0 +1,38 @@
+/* Quadra 1-1-2-1: campo de botão com linhas de cal. Usa as variáveis de estilo.css. */
+.quadra { --t: 46px; }
+.quadra.compacta { --t: 30px; }
+.quadra-titulo { margin-bottom: 8px; font: 900 1.25rem/1 var(--placa); text-align: center; overflow-wrap: anywhere; }
+
+.quadra-campo { position: relative; height: 480px; overflow: hidden; border: 2px solid rgb(244 248 240 / .55); border-radius: 6px; background: var(--campo); }
+.compacta .quadra-campo { height: 190px; }
+.com-forca .quadra-campo { height: 236px; }
+
+/* Meio-campo, círculo central e as duas áreas. */
+.quadra-campo::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 2px; margin-top: -1px; background: rgb(244 248 240 / .35); }
+.quadra-campo::after { content: ""; position: absolute; left: 50%; top: 50%; width: 24%; aspect-ratio: 1; transform: translate(-50%, -50%); border: 2px solid rgb(244 248 240 / .35); border-radius: 50%; }
+.quadra-area { position: absolute; left: 22%; width: 56%; height: 15%; border: 2px solid rgb(244 248 240 / .35); }
+.quadra-area.cima { top: -2px; border-radius: 0 0 40px 40px; }
+.quadra-area.baixo { bottom: -2px; border-radius: 40px 40px 0 0; }
+
+.quadra ol { position: absolute; inset: 0; z-index: 1; margin: 0; padding: 0; list-style: none; }
+.quadra li { position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 5px; width: min(44%, 150px); text-align: center; }
+.quadra-assento { display: grid; place-items: center; flex: none; width: calc(var(--t) * 1.15); height: var(--t); }
+.quadra-placa { display: grid; justify-items: center; min-width: 0; max-width: 100%; padding: 3px 7px; border-radius: 5px; background: var(--tinta); color: #fff; line-height: 1.15; }
+.quadra-placa.vaga { background: var(--campo-fundo); }
+/* Até duas linhas; o que passar vira reticências. O nome inteiro fica no aria-label. */
+.quadra-nome { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; max-width: 100%; font-size: .86rem; font-weight: 700; overflow-wrap: anywhere; }
+.quadra-extra { display: flex; align-items: baseline; justify-content: center; gap: 6px; font-size: .76rem; }
+.quadra-extra b { font: 900 1.25rem/1.1 var(--placa); font-variant-numeric: tabular-nums; }
+.quadra-extra small { font-size: .76rem; }
+
+/* Compacta: botão e nome lado a lado, para caber em 190 px sem um cobrir o outro. */
+.quadra.compacta { margin-bottom: 12px; }
+.compacta li { flex-direction: row; justify-content: flex-start; gap: 4px; width: min(44%, 150px); text-align: left; }
+.compacta .quadra-placa { justify-items: start; padding: 2px 5px; line-height: 1.1; }
+.compacta .quadra-nome { font-size: .75rem; }
+.compacta .quadra-extra { font-size: .7rem; }
+.compacta .quadra-extra b { font-size: 1rem; line-height: 1; }
+
+.quadra .novo .botao { animation: quadra-pousar .35s cubic-bezier(.2, 1.5, .4, 1); }
+@keyframes quadra-pousar { from { transform: scale(1.7); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .quadra .novo .botao { animation: none; } }

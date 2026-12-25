@@ -55,3 +55,13 @@ test("quem troca de nome continua sendo a mesma pessoa", () => {
 test("histórico estragado não derruba a tela", () => {
   for (const x of [null, 3, "x", {}, [null, 1, {}, { rival: BIA }]]) assert.deepEqual(C.rivais(x), []);
 });
+
+test("notas mudaram depois do duelo: vale o placar guardado", () => {
+  const s = R.sortear("BR", () => 0.4), eu = { ...R.montarComputador(s.ids, "dificil", () => 0.3), id: "a".repeat(22) }, rival = { nome: "Bia", tempo: 1, time: [], id: "b".repeat(22) };
+  const x = { duelo: "d".repeat(22), resposta: "r".repeat(22), eu, rival };
+  const lista = C.incluir([], { ...x, papel: "a", meuId: eu.id, agora: 1 });
+  assert.equal(lista.length, 1);
+  assert.equal(C.mudou(lista, x), null);
+  assert.deepEqual(C.mudou([{ ...lista[0], v: "b", p: [2, 3] }], x).p, [2, 3]);
+  assert.equal(C.mudou([], x), null);
+});

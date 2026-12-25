@@ -13,12 +13,21 @@
   }
   const limpar = (lista) => (Array.isArray(lista) ? lista.filter(valido) : []);
 
+  const placarDe = (r) => ({ v: r.vencedor || "-", p: [r.placar.a, r.placar.b], d: r.duelos.map((x) => x.vence || "-").join("") });
+
+  // As notas da base podem mudar depois do duelo. Devolve o registro da época se hoje ele daria outro placar.
+  function mudou(lista, { duelo, resposta, eu, rival }) {
+    const e = limpar(lista).find((x) => x.duelo === duelo && x.resposta === resposta);
+    if (!e) return null;
+    const hoje = placarDe(R.comparar(eu, rival));
+    return hoje.v === e.v && hoje.p.join() === e.p.join() ? null : e;
+  }
+
   // Devolve o histórico com o duelo incluído. O mesmo duelo nunca conta duas vezes.
   function incluir(lista, { duelo, resposta, papel, eu, rival, meuId, agora }) {
     const antes = limpar(lista);
     if (!R.ID.test(rival.id) || rival.id === meuId) return antes;
-    const r = R.comparar(eu, rival);
-    const e = { duelo, resposta, papel, rival: rival.id, nome: rival.nome, t: agora, v: r.vencedor || "-", p: [r.placar.a, r.placar.b], d: r.duelos.map((x) => x.vence || "-").join("") };
+    const e = { duelo, resposta, papel, rival: rival.id, nome: rival.nome, t: agora, ...placarDe(R.comparar(eu, rival)) };
     if (!valido(e) || antes.some((x) => chave(x) === chave(e))) return antes;
     return [...antes, e].slice(-LIMITE);
   }
@@ -41,7 +50,7 @@
     return [...new Set(limpar(lista).map((e) => e.rival))].map((id) => resumir(lista, id)).sort((x, y) => y.jogos[0].t - x.jogos[0].t);
   }
 
-  const api = { incluir, resumir, rivais, limpar };
+  const api = { incluir, mudou, resumir, rivais, limpar };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.Confronto = api;
 })(typeof window !== "undefined" ? window : globalThis);

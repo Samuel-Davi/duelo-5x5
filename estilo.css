@@ -152,7 +152,7 @@ button { cursor: pointer; touch-action: manipulation; }
 .veredito h1 { font: 900 2rem/1.05 var(--placa); text-wrap: balance; }
 
 .lembrar summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
-.lembrar li { padding: 8px 0; border-top: 1px solid rgb(244 248 240 / .28); }
+.lembrar > ul > li { padding: 8px 0; border-top: 1px solid rgb(244 248 240 / .28); }
 .lembrar strong { display: block; }
 .nota-local { padding: 10px 12px; border-radius: 10px; background: var(--campo-fundo); font-size: .95rem; }
 .rotulo { display: grid; gap: 6px; font-weight: 600; }

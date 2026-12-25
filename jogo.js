@@ -1,7 +1,7 @@
 // Telas do Duelo 5x5. As regras ficam em regras.js e a base em dados.js.
 (function () {
   "use strict";
-  const R = window.Regras, C = window.Confronto;
+  const R = window.Regras, C = window.Confronto, Quadra = window.Quadra, Imagem = window.Imagem;
   const { novoId, lerResposta, lerRevanche, chaveDe } = window.Rede;
   const mesa = document.getElementById("mesa");
   const avisar = (t) => { document.getElementById("aviso").textContent = t; };
@@ -104,13 +104,17 @@
     });
   }
 
+  // Time já escalado (Regras.escalar ou vagasNaTela) no formato da quadra.
+  const naQuadra = (time) => time.map((j) => j && { nome: j.n + (j.x ? " (conferir)" : ""), sorteio: j.s, ...R.ficha(j) });
+
   function telaRodada() {
     const s = S(P.atual);
     const painel = h("section", { class: "painel" });
     mostrar(
       h("header", { class: "topo" }, h("h1", null, `Rodada ${P.rodada + 1} de ${R.RODADAS}`), h("button", { class: "leve", type: "button", onclick: sair }, "Sair")),
-      h("ol", { class: "escalacao", style: { "--t": "46px" } }, vagasNaTela().map(({ i, v, j }) =>
-        h("li", { class: j && P.fase === "resposta" && j.s === P.atual ? "novo" : null }, h("span", { class: "assento" }, botao(i, j && j.s)), h("span", null, j ? j.n : VAGA[v])))),
+      // Com o teclado aberto só cabe a fileira; a quadra aparece entre uma rodada e outra.
+      P.fase === "resposta" ? Quadra.desenhar(h, naQuadra(vagasNaTela().map((x) => x.j)), { compacta: true, botao, destaque: P.ultimo ? vagasNaTela().findIndex((x) => x.j && x.j.s === P.atual) : -1 })
+        : h("ol", { class: "escalacao", style: { "--t": "46px" } }, vagasNaTela().map(({ i, v, j }) => h("li", null, h("span", { class: "assento" }, botao(i, j && j.s)), h("span", null, j ? j.n : VAGA[v])))),
       painel);
     if (P.fase === "resposta") return painelResposta(painel);
     painelJogada(painel, s);
@@ -331,10 +335,13 @@
     }
 
     function fechar() {
+      const antes = jogo.reg && C.mudou(historico(), { duelo: jogo.reg.duelo, resposta: jogo.resposta, eu, rival });
       const placar = r.vencedor === "b" ? `${r.placar.b} a ${r.placar.a}` : `${r.placar.a} a ${r.placar.b}`;
       const quem = r.vencedor === "a" ? nomeEu : jogo.modo === "pc" ? "O computador" : rival.nome;
-      const titulo = !r.vencedor ? "Empate total" : r.motivo === "duelos" ? `${quem} venceu por ${placar}` : `${quem} venceu no desempate`;
-      const porque = { duelos: `Força somada: ${r.soma.a} contra ${r.soma.b}.`, soma: `Duelos iguais, ${placar}. Decidiu a força somada: ${r.soma.a} contra ${r.soma.b}.`,
+      if (antes) { na.textContent = String(antes.p[0]); nb.textContent = String(antes.p[1]); }
+      const quemEra = antes && (antes.v === "a" ? nomeEu : rival.nome), [mais, menos] = antes ? [...antes.p].sort((x, y) => y - x) : [];
+      const titulo = antes ? (antes.v === "-" ? "Empate total" : mais === menos ? `${quemEra} venceu no desempate` : `${quemEra} venceu por ${mais} a ${menos}`) : !r.vencedor ? "Empate total" : r.motivo === "duelos" ? `${quem} venceu por ${placar}` : `${quem} venceu no desempate`;
+      const porque = antes ? `As notas mudaram depois deste duelo, e vale o resultado do dia. Com as de hoje, ${!r.vencedor ? "daria empate" : `${quem === "Você" ? "você" : quem} venceria ${r.motivo === "duelos" ? `por ${placar}` : "no desempate"}`}.` : { duelos: `Força somada: ${r.soma.a} contra ${r.soma.b}.`, soma: `Duelos iguais, ${placar}. Decidiu a força somada: ${r.soma.a} contra ${r.soma.b}.`,
         tempo: `Duelos e força iguais. Decidiu o tempo: ${seg(eu.tempo)} contra ${seg(rival.tempo)}.`, empate: "Duelos, força e tempo iguais. Isso quase nunca acontece." }[r.motivo];
       fim.replaceChildren(h("div", { class: "veredito" }, h("h1", { tabindex: "-1" }, titulo), h("p", null, porque)), retrospectoNoFim(jogo), ...acoesFinais(jogo));
       avisar(`${titulo}. ${porque}`);
@@ -360,7 +367,7 @@
     } else {
       itens.push(h("button", { class: "acao", type: "button", onclick: () => { limparEndereco(); iniciar({ modo: "criar", pacote: jogo.pacote }); } }, "Pedir revanche com novos sorteios"));
     }
-    itens.push(quemDava(jogo), contestados(jogo), h("button", { class: "leve", type: "button", onclick: telaInicio }, "Voltar ao início"));
+    itens.push(timesNaQuadra(jogo), quemDava(jogo), contestados(jogo), h("button", { class: "leve", type: "button", onclick: telaInicio }, "Voltar ao início"));
     return itens.filter(Boolean);
   }
 
@@ -368,6 +375,27 @@
     const c = jogo.reg && jogo.rival.id && C.resumir(historico(), jogo.rival.id);
     if (!c) return "";
     return h("section", { class: "seus-duelos" }, h("ul", null, h("li", null, h("span", null, frase(c)), h("button", { type: "button", onclick: () => telaConfronto(c.rival) }, "Ver retrospecto"))));
+  }
+
+  function timesNaQuadra({ eu, rival, neutro, modo }) {
+    const meu = naQuadra(R.escalar(eu.time)), dele = naQuadra(R.escalar(rival.time));
+    const retorno = h("p", { role: "status" });
+    const mandar = async () => {
+      botaoImagem.disabled = true;
+      const link = document.querySelector('meta[property="og:url"]').content;
+      const canvas = document.createElement("canvas");
+      try {
+        Imagem.montar(canvas, { titulo: ler("nome", "") ? `Time de ${ler("nome", "")}` : "Meu time", itens: meu, total: meu.reduce((t, j) => t + (j ? j.forca : 0), 0), link: link.replace(/^https?:\/\/|\/$/g, ""), cores: (id) => S(id).cores });
+        const r = await Imagem.compartilhar({ canvas, texto: `Meu time no Duelo 5x5. Monte o seu: ${link}` });
+        retorno.textContent = r === "baixada" ? "Imagem salva como meu-time.png." : "";
+      } catch { retorno.textContent = "Não deu para gerar a imagem. Tente de novo."; }
+      botaoImagem.disabled = false;
+    };
+    const botaoImagem = h("button", { class: "acao segunda", type: "button", onclick: mandar }, "Mandar imagem do meu time");
+    return h("details", { class: "lembrar" }, h("summary", null, "Ver os times na quadra"), h("div", { class: "pilha" },
+      Quadra.desenhar(h, meu, { titulo: neutro ? `Time de ${eu.nome}` : "Seu time", botao }),
+      neutro ? null : [botaoImagem, h("p", { class: "nota-local" }, "A imagem mostra seus jogadores. Não mande para quem ainda vai jogar estes sorteios.")], retorno,
+      Quadra.desenhar(h, dele, { titulo: modo === "pc" ? "Time do computador" : `Time de ${rival.nome}`, botao })));
   }
 
   function quemDava(jogo) {
@@ -428,7 +456,7 @@
     mostrar(h("div", { class: "pilha" },
       h("header", { class: "topo" }, h("h1", null, "Seu time está pronto"), h("button", { class: "leve", type: "button", onclick: telaInicio }, "Início")),
       chegou,
-      h("ol", { class: "escalacao", style: { "--t": "46px" } }, time.map((j, i) => h("li", null, h("span", { class: "assento" }, botao(i, j && j.s)), h("span", null, j ? j.n : "Vaga vazia"), h("strong", null, j ? String(j.forca) : "0")))),
+      Quadra.desenhar(h, naQuadra(time), { compacta: true, forca: true, botao }),
       situacao || h("p", null, reg ? "Seu amigo joga os mesmos cinco sorteios, sem ver o seu time. Quando ele terminar, o resultado aparece aqui e na tela inicial." : "Seu amigo joga os mesmos cinco sorteios, sem ver o seu time. Os duelos aparecem quando ele terminar."),
       v ? null : campoDeNome(),
       compartilhar(v ? `Avisar ${v.nome} com o link` : "Mandar o desafio", "Te desafio no Duelo 5x5. São cinco sorteios e 20 segundos para lembrar de cada jogador:", link),
@@ -618,7 +646,7 @@
 
   function telaLinkRuim() {
     mostrar(h("div", { class: "pilha inicio" }, h("p", { class: "marca" }, "Duelo 5x5"), h("h1", { class: "pergunta" }, "Este link veio incompleto"),
-      h("p", null, "Peça para mandarem de novo, copiando o endereço inteiro."), h("button", { class: "acao", type: "button", onclick: telaInicio }, "Ir para o início")));
+      h("p", null, "Recarregue a página. Se continuar, peça para mandarem de novo, copiando o endereço inteiro."), h("button", { class: "acao", type: "button", onclick: telaInicio }, "Ir para o início")));
   }
 
   // ---------- Início ----------
@@ -697,6 +725,9 @@
     }
     telaConvite(d);
   }
+  // Ferramentas de tela para os módulos que têm telas próprias.
+  window.Jogo = { h, mostrar, avisar, ler, guardar, botao, escolha, iniciar, telaInicio, meuId };
+
   rede.reenviar();
   addEventListener("online", () => rede.reenviar());
   addEventListener("hashchange", () => { P = null; abrir(); });
