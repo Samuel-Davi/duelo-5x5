@@ -19,7 +19,7 @@ function bancoFalso() {
   const dados = {}, estado = { fora: false };
   const buscar = async (url, o = {}) => {
     if (estado.fora) throw new TypeError("sem rede");
-    const [, duelo, resto] = /\/duelos\/([a-z0-9]{22})(?:\/r\/(.+))?\.json$/.exec(url);
+    const [, duelo, resto] = /\/duelos\/([a-z0-9]{22})\/r(?:\/(.+))?\.json(?:\?.*)?$/.exec(url);
     const r = (status, v) => ({ ok: status < 400, status, json: async () => v });
     if (o.method === "PUT") {
       const k = `${duelo}/${resto}`;
@@ -30,7 +30,7 @@ function bancoFalso() {
     if (resto) return r(200, dados[`${duelo}/${resto}`] ?? null);
     const saida = {};
     for (const [k, v] of Object.entries(dados)) { const [d, a, c] = k.split("/"); if (d === duelo) (saida[a] ||= {})[c] = v; }
-    return r(200, Object.keys(saida).length ? { r: saida } : null);
+    return r(200, Object.keys(saida).length ? saida : null);
   };
   return { dados, estado, buscar };
 }

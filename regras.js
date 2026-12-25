@@ -45,9 +45,9 @@
   }
 
   function buscar(texto, limite = 5) {
-    const q = normalizar(texto);
+    const q = normalizar(String(texto).slice(0, 60));
     if (q.replace(/ /g, "").length < 2) return [];
-    const apelido = dados.APELIDOS[q];
+    const apelido = (Object.hasOwn(dados.APELIDOS, q) ? dados.APELIDOS[q] : undefined);
     if (q.length < 3 && !apelido) {
       // Nomes de duas letras, como "Jô", só aparecem quando digitados por inteiro.
       return INDICE.filter((x) => x.chave === q).map((x) => x.nome);
@@ -80,7 +80,7 @@
   }
 
   // ---------- Partida ----------
-  const grupo = (nome, sorteio) => (dados.HOMONIMOS[nome] || []).findIndex((g) => g.includes(sorteio));
+  const grupo = (nome, sorteio) => (Object.hasOwn(dados.HOMONIMOS, nome) ? dados.HOMONIMOS[nome] : []).findIndex((g) => g.includes(sorteio));
   const mesmaPessoa = (nomeA, sA, nomeB, sB) => normalizar(nomeA) === normalizar(nomeB) && grupo(nomeA, sA) === grupo(nomeB, sB);
 
   function vagasLivres(time) {
@@ -201,7 +201,13 @@
   const paraBase64 = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   const deBase64 = (s) => new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)));
 
-  const limparNome = (s, max = 24) => String(s).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim().slice(0, max);
+// Textos de fora aparecem sempre como texto (textContent), nunca como HTML. Esta limpeza é uma segunda barreira.
+  const semTruques = (s) => String(s).slice(0, 400).normalize("NFC")
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/gu, "")
+    .replace(/(\p{M}{2})\p{M}+/gu, "$1");
+  const limparNome = (s, max = 24) => semTruques(s).replace(/[<>&"`=\\/{}()[\];]/g, "").replace(/\s+/g, " ").trim().slice(0, max).trim();
+  // Nome de jogador digitado fora da base: só letras, espaço, ponto, hífen e apóstrofo.
+  const nomeValido = (s) => { const t = String(s).trim(); return /^[\p{L}\p{M} .'’-]{3,40}$/u.test(t) && semTruques(t) === t.normalize("NFC") && (t.match(/\p{L}/gu) || []).length >= 3; };
   // Código aleatório do jogador (ou do duelo). Serve só para reconhecer a mesma pessoa, não prova quem ela é.
   const ID = /^[a-z0-9]{22}$/;
   const lado = (j) => [j.nome, j.tempo, j.time.map((t) => [t.v, t.s, t.n, t.x ? 1 : 0]), ...(ID.test(j.id) ? [j.id] : [])];
@@ -220,6 +226,7 @@
       if (!vagasLivres(time).includes(v) || time.some((t) => t.s === s)) return null;
       const j = sorteios.get(s).jogadores.get(n);
       if (!x && j && !j.vagas.includes(v)) return null;
+      if (j && !x && time.some((t) => !t.x && mesmaPessoa(t.n, t.s, n, s))) return null;
       time.push(j && !x ? { v, s, n } : { v, s, n: limparNome(n, 40), x: 1 });
     }
     return { nome: limparNome(l[0]) || "Rival", tempo: Math.round(l[1]), time, ...(typeof l[3] === "string" && ID.test(l[3]) ? { id: l[3] } : {}) };
@@ -243,7 +250,7 @@
     }
   }
 
-  const api = { ID, FORMACAO, RODADAS, TEMPO, PENA, NOMES, sorteios, normalizar, buscar, vagasLivres, avaliar, ficha, sortear, montarComputador, escalar, comparar, codificar, decodificar, limparNome, mesmaPessoa };
+  const api = { ID, FORMACAO, RODADAS, TEMPO, PENA, NOMES, sorteios, normalizar, buscar, vagasLivres, avaliar, ficha, sortear, montarComputador, escalar, comparar, codificar, decodificar, limparNome, nomeValido, mesmaPessoa };
   if (typeof module !== "undefined") module.exports = api;
   else raiz.Regras = api;
 })(this);

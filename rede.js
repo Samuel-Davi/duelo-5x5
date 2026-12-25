@@ -30,11 +30,11 @@
 
   function criar({ banco, guardar, ler, buscar }) {
     const base = String(banco || "").replace(/\/+$/, "");
-    const url = (caminho) => `${base}/duelos/${caminho}.json`;
+    const url = (caminho) => `${base}/duelos/${caminho}`;
     const pedir = async (caminho, opcoes) => {
       const corta = new AbortController(), t = setTimeout(() => corta.abort(), 8000);
       try {
-        const r = await buscar(url(caminho), { ...opcoes, signal: corta.signal });
+        const r = await buscar(url(caminho), { ...opcoes, signal: corta.signal, credentials: "omit", referrerPolicy: "no-referrer" });
         return { ok: r.ok, status: r.status, valor: await r.json().catch(() => null) };
       } finally { clearTimeout(t); }
     };
@@ -45,7 +45,7 @@
       let faltou = false;
       const feitos = new Set();
       for (const item of ler("pendentes", [])) {
-        const caminho = `${item.duelo}/r/${item.resposta}/${item.campo}`;
+        const caminho = `${item.duelo}/r/${item.resposta}/${item.campo}.json`;
         try {
           const r = await pedir(caminho, { method: "PUT", body: JSON.stringify(item.valor) });
           // Recusado com 4xx: ou já estava gravado, ou nunca será aceito. Repetir não adianta.
@@ -53,7 +53,7 @@
           else faltou = true;
         } catch { faltou = true; }
       }
-      guardar("pendentes", ler("pendentes", []).filter((i) => !feitos.has(`${i.duelo}/r/${i.resposta}/${i.campo}`)));
+      guardar("pendentes", ler("pendentes", []).filter((i) => !feitos.has(`${i.duelo}/r/${i.resposta}/${i.campo}.json`)));
       return !faltou;
     }
     function reenviar() {
@@ -66,14 +66,15 @@
       if (emCurso) await emCurso;
       await reenviar();
       // Só confirma o que está mesmo no banco.
-      try { return (await pedir(`${duelo}/r/${resposta}/${campo}`)).valor === valor; } catch { return false; }
+      try { return (await pedir(`${duelo}/r/${resposta}/${campo}.json`)).valor === valor; } catch { return false; }
     }
+    // Baixa no máximo 60 respostas: um link enchido de lixo não pode travar o celular.
     async function respostas(duelo) {
       if (!base || !ID.test(duelo)) return null;
       try {
-        const r = await pedir(duelo);
+        const r = await pedir(`${duelo}/r.json?orderBy=%22$key%22&limitToFirst=60`);
         if (!r.ok) return null;
-        return r.valor && typeof r.valor.r === "object" && r.valor.r ? r.valor.r : {};
+        return r.valor && typeof r.valor === "object" ? r.valor : {};
       } catch { return null; }
     }
     return { ligada: Boolean(base), enviar, reenviar, respostas };

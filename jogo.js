@@ -155,8 +155,9 @@
       marcada = 0;
       opcoes = R.buscar(texto).map((nome) => ({ nome }));
       // Nome que não existe na base inteira: entra com força mínima e fica marcado no resultado.
-      if (!opcoes.length && R.normalizar(texto).length >= 3) opcoes = [{ nome: texto, fora: true }];
+      if (!opcoes.length && R.nomeValido(campo.value)) opcoes = [{ nome: texto, fora: true }];
       pintarLista();
+      if (!opcoes.length && campo.value.trim().length >= 3) lista.replaceChildren(h("p", { class: "recado" }, "Nenhum jogador com esse nome. Use só letras."));
     }
     campo.addEventListener("input", () => { recado.replaceChildren(); sugerir(); });
     campo.addEventListener("keydown", (e) => {
@@ -176,6 +177,7 @@
     function responder(nome, fora) {
       if (P.fase !== "jogando") return;
       if (Date.now() >= P.fim) return acabar(null);
+      if (fora && P.time.some((t) => R.normalizar(t.n) === R.normalizar(nome))) return erro(`${nome} já está no seu time. Tente outro.`);
       const r = fora ? { vagas: [...new Set(R.vagasLivres(P.time))] } : R.avaliar(P.time, P.atual, nome);
       if (r.erro === "clube") {
         P.fim -= R.PENA;
@@ -464,7 +466,7 @@
         const r = await rede.respostas(reg.duelo);
         if (!r) return;
         // Quem respondeu só precisa da própria resposta; quem criou vê todas.
-        reg.r = reg.papel === "b" ? (r[reg.resposta] ? { [reg.resposta]: r[reg.resposta] } : {}) : Object.fromEntries(Object.entries(r).slice(0, 30));
+        reg.r = reg.papel === "b" ? (r[reg.resposta] ? { [reg.resposta]: r[reg.resposta] } : {}) : Object.fromEntries(Object.entries(r).filter(([k, v]) => window.Rede.ID.test(k) && lerResposta(reg, v && v.b)).slice(0, 30));
         const guardado = registros().find((g) => mesmo(g, reg));
         if (guardado) salvarRegistro({ ...guardado, r: reg.r });
       }));
