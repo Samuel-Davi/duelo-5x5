@@ -7,6 +7,7 @@ Jogar: https://samuel-davi.github.io/duelo-5x5/
 - `dados.js`: sorteios, jogadores e notas
 - `regras.js`: regras do jogo, sem tela
 - `rede.js`, `config.js`: resultados e revanches no Firebase Realtime Database
+- `confronto.js`: retrospecto entre dois jogadores
 - `banco.regras.json`: regras de acesso do banco (publicadas à mão no console)
 - `jogo.js`, `estilo.css`, `index.html`: a página
 - Testes: `node --test`

@@ -6,7 +6,7 @@
 (function (raiz) {
   "use strict";
   const R = raiz.Regras || (typeof require === "function" ? require("./regras.js") : null);
-  const ID = /^[a-z0-9]{22}$/;
+  const ID = R.ID;
   const LETRAS = "abcdefghijklmnopqrstuvwxyz0123456789";
 
   function novoId() {

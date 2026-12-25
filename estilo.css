@@ -86,6 +86,14 @@ button { cursor: pointer; touch-action: manipulation; }
 .seus-duelos .novo span { font-weight: 700; }
 .seus-duelos .novo button { border-color: var(--caixa); background: var(--caixa); color: var(--tinta); }
 
+.resumo { text-align: center; }
+.por-vaga h2 { font: 900 1.25rem/1 var(--placa); margin-bottom: 10px; }
+.por-vaga li { display: grid; grid-template-columns: 3ch 1fr 3ch; align-items: center; gap: 10px; padding: 7px 0; text-align: center; }
+.por-vaga b { font: 900 1.55rem/1 var(--placa); font-variant-numeric: tabular-nums; }
+.por-vaga b.maior { color: var(--caixa); }
+.por-vaga i { display: block; height: 10px; margin-top: 5px; border-radius: 5px; background: linear-gradient(90deg, var(--caixa) var(--eu), var(--cal) var(--eu)); }
+.por-vaga i.sem { background: rgb(0 0 0 / .3); }
+
 /* ---------- Rodada ---------- */
 .topo { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
 .topo h1 { font: 900 1.25rem/1 var(--placa); }

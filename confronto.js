@@ -1,0 +1,47 @@
+// Retrospecto entre dois jogadores, calculado a partir do histórico guardado neste navegador.
+// Registro: { duelo, resposta, papel, rival, nome, t, v, p: [meus, dele], d: "ab-ab" }
+//   v e cada letra de d dizem quem venceu: "a" = eu, "b" = o rival, "-" = ninguém. d segue a ordem de Regras.FORMACAO.
+(function (raiz) {
+  "use strict";
+  const R = raiz.Regras || (typeof require === "function" ? require("./regras.js") : null);
+  const LIMITE = 1000;
+  const chave = (e) => `${e.duelo}:${e.resposta}`;
+
+  function valido(e) {
+    return Boolean(e) && [e.duelo, e.resposta, e.rival].every((x) => R.ID.test(x)) && typeof e.nome === "string" && Number.isFinite(e.t)
+      && /^[ab-]$/.test(e.v) && /^[ab-]{5}$/.test(e.d) && Array.isArray(e.p) && e.p.length === 2 && e.p.every(Number.isInteger);
+  }
+  const limpar = (lista) => (Array.isArray(lista) ? lista.filter(valido) : []);
+
+  // Devolve o histórico com o duelo incluído. O mesmo duelo nunca conta duas vezes.
+  function incluir(lista, { duelo, resposta, papel, eu, rival, meuId, agora }) {
+    const antes = limpar(lista);
+    if (!R.ID.test(rival.id) || rival.id === meuId) return antes;
+    const r = R.comparar(eu, rival);
+    const e = { duelo, resposta, papel, rival: rival.id, nome: rival.nome, t: agora, v: r.vencedor || "-", p: [r.placar.a, r.placar.b], d: r.duelos.map((x) => x.vence || "-").join("") };
+    if (!valido(e) || antes.some((x) => chave(x) === chave(e))) return antes;
+    return [...antes, e].slice(-LIMITE);
+  }
+
+  function resumir(lista, rival) {
+    const jogos = limpar(lista).filter((e) => e.rival === rival).sort((x, y) => y.t - x.t);
+    if (!jogos.length) return null;
+    const conta = (q) => jogos.filter((e) => e.v === q).length;
+    let seguidas = 0;
+    while (seguidas < jogos.length && jogos[seguidas].v === jogos[0].v) seguidas++;
+    const vagas = [...new Set(R.FORMACAO)].map((vaga) => {
+      const soma = (q) => jogos.reduce((t, e) => t + R.FORMACAO.filter((v, i) => v === vaga && e.d[i] === q).length, 0);
+      return { vaga, eu: soma("a"), ele: soma("b") };
+    });
+    return { rival, nome: jogos[0].nome, eu: conta("a"), ele: conta("b"), empates: conta("-"), jogos, vagas, sequencia: { quem: jogos[0].v, vezes: seguidas } };
+  }
+
+  // Um resumo por adversário, do confronto mais recente para o mais antigo.
+  function rivais(lista) {
+    return [...new Set(limpar(lista).map((e) => e.rival))].map((id) => resumir(lista, id)).sort((x, y) => y.jogos[0].t - x.jogos[0].t);
+  }
+
+  const api = { incluir, resumir, rivais, limpar };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else raiz.Confronto = api;
+})(typeof window !== "undefined" ? window : globalThis);

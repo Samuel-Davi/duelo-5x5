@@ -202,7 +202,9 @@
   const deBase64 = (s) => new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)));
 
   const limparNome = (s, max = 24) => String(s).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim().slice(0, max);
-  const lado = (j) => [j.nome, j.tempo, j.time.map((t) => [t.v, t.s, t.n, t.x ? 1 : 0])];
+  // Código aleatório do jogador (ou do duelo). Serve só para reconhecer a mesma pessoa, não prova quem ela é.
+  const ID = /^[a-z0-9]{22}$/;
+  const lado = (j) => [j.nome, j.tempo, j.time.map((t) => [t.v, t.s, t.n, t.x ? 1 : 0]), ...(ID.test(j.id) ? [j.id] : [])];
 
   function codificar({ ids, reserva, a, b }) {
     return paraBase64(JSON.stringify([1, ids, reserva, lado(a), ...(b ? [lado(b)] : [])]));
@@ -220,7 +222,7 @@
       if (!x && j && !j.vagas.includes(v)) return null;
       time.push(j && !x ? { v, s, n } : { v, s, n: limparNome(n, 40), x: 1 });
     }
-    return { nome: limparNome(l[0]) || "Rival", tempo: Math.round(l[1]), time };
+    return { nome: limparNome(l[0]) || "Rival", tempo: Math.round(l[1]), time, ...(typeof l[3] === "string" && ID.test(l[3]) ? { id: l[3] } : {}) };
   }
 
   function decodificar(texto) {
@@ -241,7 +243,7 @@
     }
   }
 
-  const api = { FORMACAO, RODADAS, TEMPO, PENA, NOMES, sorteios, normalizar, buscar, vagasLivres, avaliar, ficha, sortear, montarComputador, escalar, comparar, codificar, decodificar, limparNome, mesmaPessoa };
+  const api = { ID, FORMACAO, RODADAS, TEMPO, PENA, NOMES, sorteios, normalizar, buscar, vagasLivres, avaliar, ficha, sortear, montarComputador, escalar, comparar, codificar, decodificar, limparNome, mesmaPessoa };
   if (typeof module !== "undefined") module.exports = api;
   else raiz.Regras = api;
 })(this);
