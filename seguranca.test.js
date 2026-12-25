@@ -19,14 +19,26 @@ test("nenhum ponto do código transforma texto em HTML ou em código", () => {
     assert.doesNotMatch(c, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function|srcdoc|createContextualFragment|setHTML/, f);
   }
 });
-test("página bloqueia scripts de fora e embutidos, e só fala com o banco configurado", () => {
+test("página só carrega e só fala com os endereços desta lista", () => {
   const html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
-  const csp = /Content-Security-Policy" content="([^"]+)"/.exec(html)[1];
-  assert.match(csp, /default-src 'none'; script-src 'self';/);
-  assert.doesNotMatch(csp, /unsafe|\*/);
-  const banco = /DUELO_BANCO = "([^"]*)"/.exec(fs.readFileSync(path.join(__dirname, "config.js"), "utf8"))[1];
-  if (banco) assert.ok(csp.includes(`connect-src 'self' ${banco};`));
+  const config = fs.readFileSync(path.join(__dirname, "config.js"), "utf8");
+  const [novo, antigo] = ["DUELO_BANCO", "DUELO_BANCO_ANTIGO"].map((n) => new RegExp(`${n} = "([^"]*)"`).exec(config)[1]);
+  const login = /authDomain: "([^"]+)"/.exec(config)[1];
+  assert.equal(/Content-Security-Policy" content="([^"]+)"/.exec(html)[1], ["default-src 'none'", "script-src 'self' https://apis.google.com", "style-src 'self'", "img-src 'self' data:",
+    ["connect-src 'self'", novo, antigo, "https://identitytoolkit.googleapis.com", "https://securetoken.googleapis.com"].filter(Boolean).join(" "),
+    `frame-src https://${login}`, "base-uri 'none'", "form-action 'none'"].join("; "));
   assert.doesNotMatch(html, /<script(?![^>]*\ssrc=)|\son\w+=/);
+  // Nenhum arquivo de fora: tudo o que a página carrega está nesta pasta, com a mesma versão.
+  const arquivos = [...html.matchAll(/(?:script src|stylesheet" href)="([^"]+)"/g)].map((m) => m[1]);
+  for (const f of arquivos) { assert.match(f, /^[a-z]+\.(js|css)\?v=\d+$/); assert.ok(fs.existsSync(path.join(__dirname, f.split("?")[0])), f); }
+  assert.equal(new Set(arquivos.map((f) => f.split("=")[1])).size, 1);
+});
+test("termos e privacidade não rodam nenhum script e não têm campo por preencher", () => {
+  for (const f of ["termos.html", "privacidade.html"]) {
+    const texto = fs.readFileSync(path.join(__dirname, f), "utf8");
+    assert.match(texto, /default-src 'none'; script-src 'none';/);
+    assert.doesNotMatch(texto, /\[[A-ZÇÃÁÉÍÓÚÊ -]+\]|Rascunho/);
+  }
 });
 test("nome com código não é aceito como jogador, e sai limpo do link", () => {
   for (const x of ATAQUES) {

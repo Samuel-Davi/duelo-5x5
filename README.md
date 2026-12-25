@@ -7,13 +7,15 @@ Jogar: https://samuel-davi.github.io/duelo-5x5/
 - `dados.js`: sorteios, jogadores e notas
 - `regras.js`: regras do jogo, sem tela
 - `rede.js`, `config.js`: resultados e revanches no Firebase Realtime Database
+- `banco.js`, `conta.js`, `vendor/`: conta opcional com Google e histórico salvo nela
+- `termos.html`, `privacidade.html`, `textos.css`: os textos que a pessoa aceita ao criar a conta
 - `confronto.js`: retrospecto entre dois jogadores
 - `banco.regras.json`: regras de acesso do banco (publicadas à mão no console)
 - `quadra.js`, `quadra.css`, `imagem.js`: o time na quadra e a imagem para compartilhar
 - `jogo.js`, `estilo.css`, `index.html`: a página
-- Testes: `node --test`
+- Testes: `node --test`; ataques às regras do banco, no emulador: `cd emulador && npm install && npm test`
 
-`seguranca.test.js` guarda os ataques conhecidos: rode antes de publicar. Se trocar o banco em `config.js`, troque também em `Content-Security-Policy`, no `index.html`.
+`seguranca.test.js` guarda os ataques conhecidos: rode antes de publicar. Se trocar o banco ou o projeto do login em `config.js`, troque também em `Content-Security-Policy`, no `index.html`.
 
 Ao publicar mudanças, aumente o `?v=` em `index.html`.
 

@@ -158,4 +158,15 @@ button { cursor: pointer; touch-action: manipulation; }
 .rotulo { display: grid; gap: 6px; font-weight: 600; }
 .link-manual { width: 100%; margin-top: 8px; height: 48px; padding: 0 12px; border: 0; border-radius: 10px; background: #fff; color: var(--tinta); }
 
+/* ---------- Conta ---------- */
+.rodape { display: flex; flex-wrap: wrap; gap: 0 20px; }
+.rodape a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; text-underline-offset: 3px; }
+.aceite { width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 18px 16px; border: 0; border-radius: 14px; background: var(--campo); color: var(--cal); box-shadow: 0 0 0 4px var(--madeira); }
+.aceite::backdrop { background: rgb(0 0 0 / .6); }
+.aceite h2 { font: 900 1.6rem/1.1 var(--placa); }
+.caixa-aceite { display: grid; grid-template-columns: 28px 1fr; align-items: start; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--campo-fundo); }
+.caixa-aceite input { width: 24px; height: 24px; margin: 0; accent-color: var(--caixa); }
+.caixa-aceite a { color: inherit; font-weight: 700; }
+p[role="status"]:empty, p[role="alert"]:empty { display: none; }
+
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

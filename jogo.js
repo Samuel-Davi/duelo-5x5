@@ -28,9 +28,13 @@
   const guardar = (k, v) => { try { v === null ? localStorage.removeItem("duelo5x5:" + k) : localStorage.setItem("duelo5x5:" + k, JSON.stringify(v)); } catch { /* sem armazenamento, o jogo segue */ } };
   const ler = (k, padrao) => { try { return JSON.parse(localStorage.getItem("duelo5x5:" + k)) ?? padrao; } catch { return padrao; } };
 
-  const rede = window.Rede.criar({ banco: window.DUELO_BANCO, guardar, ler, buscar: (u, o) => fetch(u, o) });
+  const buscar = (u, o) => fetch(u, o);
+  const rede = window.Rede.criar({ banco: window.DUELO_BANCO, bancoAntigo: window.DUELO_BANCO_ANTIGO, guardar, ler, buscar });
+  // Banco e conta dependem um do outro: o banco só pede o token quando a conta já existe.
+  const banco = window.Banco.criar({ url: window.DUELO_BANCO, buscar, token: async (renovar) => conta.token(renovar) });
+  const conta = window.Conta.criar({ config: window.DUELO_FIREBASE, carregar: window.Conta.carregarDe("vendor/"), banco, guardar, ler, aceitar: pedirAceite });
 
-  let timers = [], aoSair = [];
+  let timers = [], aoSair = [], repintar = null;
   const depois = (ms, f) => { timers.push(setTimeout(f, ms)); };
   const aCada = (ms, f) => { timers.push(setInterval(f, ms)); };
   function mostrar(...filhos) {
@@ -38,6 +42,7 @@
     timers = [];
     for (const f of aoSair) f();
     aoSair = [];
+    repintar = null;
     mesa.replaceChildren(...filhos);
     scrollTo(0, 0);
   }
@@ -87,7 +92,7 @@
 
   function iniciar(opcoes) {
     const nova = opcoes.ids ? { ids: opcoes.ids, reserva: opcoes.reserva } : R.sortear(opcoes.pacote, Math.random, ler("recentes", []));
-    P = { modo: opcoes.modo, pacote: opcoes.pacote, nivel: opcoes.nivel, chave: opcoes.chave, duelo: opcoes.duelo, revanche: opcoes.revanche, rival: opcoes.rival || null, ids: nova.ids, reserva: nova.reserva,
+    P = { modo: opcoes.modo, pacote: opcoes.pacote, nivel: opcoes.nivel, chave: opcoes.chave, duelo: opcoes.duelo, bd: opcoes.bd, revanche: opcoes.revanche, rival: opcoes.rival || null, ids: nova.ids, reserva: nova.reserva,
       rodada: 0, atual: nova.ids[0], trocou: false, fase: "girar", fim: 0, tempo: 0, time: [], ultimo: null, contestados: [] };
     // O computador escala antes da sua primeira resposta, para não se adaptar a ela.
     if (P.modo === "pc") P.rival = R.montarComputador(P.ids, P.nivel);
@@ -268,9 +273,10 @@
     const eu = { nome: ler("nome", ""), time: fim.time, tempo: Math.round(fim.tempo), id: meuId() };
     if (fim.modo === "criar") {
       if (fim.revanche && rede.ligada) {
-        fim.reg = registrar({ papel: "a", codigo: codigoDe(fim, eu), enviado: true });
         const v = fim.revanche;
-        fim.envio = rede.enviar(v.duelo, v.resposta, "v" + v.lado, `${fim.reg.duelo}.${fim.reg.codigo}`);
+        // A revanche fica no mesmo banco do duelo que a originou: é lá que o rival vai procurar.
+        fim.reg = registrar({ papel: "a", codigo: codigoDe(fim, eu), enviado: true, bd: v.bd });
+        fim.envio = rede.enviar(v.duelo, v.resposta, "v" + v.lado, `${fim.reg.duelo}.${fim.reg.codigo}`, v.bd);
       }
       return telaMeuTime(fim, eu);
     }
@@ -279,8 +285,8 @@
       guardar("feitos", { ...ler("feitos", {}), [fim.chave]: codigo });
       let reg = null, envio = null;
       if (fim.duelo && rede.ligada) {
-        reg = registrar({ papel: "b", duelo: fim.duelo, resposta: novoId(), codigo, visto: { b: 1 } });
-        envio = rede.enviar(reg.duelo, reg.resposta, "b", codigo);
+        reg = registrar({ papel: "b", duelo: fim.duelo, resposta: novoId(), codigo, visto: { b: 1 }, bd: fim.bd });
+        envio = rede.enviar(reg.duelo, reg.resposta, "b", codigo, reg.bd);
         anotar({ duelo: reg.duelo, resposta: reg.resposta, papel: "b", eu, rival: fim.rival });
       }
       return telaDuelos({ ...fim, eu, rival: fim.rival, codigo, reg, resposta: reg && reg.resposta, envio }, true);
@@ -359,7 +365,7 @@
       itens.push(h("button", { class: "acao", type: "button", onclick: () => iniciar({ modo: "pc", pacote: jogo.pacote, nivel: jogo.nivel }) }, "Jogar de novo"),
         h("button", { class: "acao segunda", type: "button", onclick: () => telaMeuTime(jogo, jogo.eu) }, "Desafiar um amigo com este time"));
     } else if (jogo.reg) {
-      itens.push(areaOnline(jogo));
+      itens.push(areaOnline(jogo), convidarParaConta(jogo.reg.duelo));
     } else if (jogo.codigo) {
       const link = linkDe("r", jogo.codigo);
       itens.push(...compartilhar(`Mandar o resultado para ${jogo.rival.nome}`, "O resultado do nosso Duelo 5x5 está aqui:", () => link),
@@ -411,6 +417,7 @@
   }
 
   // ---------- Desafio por link ----------
+  // #n= desafio no banco novo; #d= desafio no banco antigo ou sem banco; #r= resultado.
   const linkDe = (tipo, codigo, duelo) => `${location.href.split("#")[0]}#${tipo}=${codigo}${duelo ? "." + duelo : ""}`;
   const limparEndereco = () => { if (location.hash) history.replaceState(null, "", location.href.split("#")[0]); };
   const soNestePC = () => location.protocol === "file:" || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
@@ -448,7 +455,7 @@
     // O registro só entra em "Seus duelos" depois que o link sai daqui.
     const link = () => {
       if (reg) { reg.codigo = codigoDe(jogo, eu); reg.enviado = true; salvarRegistro(reg); }
-      return linkDe("d", codigoDe(jogo, eu), reg && reg.duelo);
+      return linkDe(reg && reg.bd === 2 ? "n" : "d", codigoDe(jogo, eu), reg && reg.duelo);
     };
     const chegou = h("div", { class: "pilha" });
     const situacao = v && jogo.envio ? h("p", { class: "nota-local", role: "status" }, "Enviando a revanche...") : null;
@@ -468,7 +475,7 @@
   }
 
   // ---------- Duelos guardados online ----------
-  // Registro local: { papel: "a" criou | "b" respondeu, duelo, resposta, codigo, enviado, r: respostas do banco, visto }
+  // Registro local: { papel: "a" criou | "b" respondeu, duelo, resposta, codigo, enviado, r: respostas do banco, visto, bd: qual banco (rede.js) }
   const mesmo = (x, y) => x.duelo === y.duelo && x.papel === y.papel;
   const registros = () => ler("duelos", []).filter((g) => g && window.Rede.ID.test(g.duelo) && typeof g.codigo === "string" && R.decodificar(g.codigo));
   function salvarRegistro(reg) {
@@ -478,7 +485,7 @@
     guardar("duelos", lista.slice(0, 20));
   }
   function registrar(dados) {
-    const reg = { duelo: novoId(), r: {}, visto: {}, ...dados };
+    const reg = { duelo: novoId(), r: {}, visto: {}, ...rede.marca, ...dados };
     salvarRegistro(reg);
     return reg;
   }
@@ -491,7 +498,7 @@
       ocupado = true;
       await rede.reenviar();
       await Promise.all(quais().map(async (reg) => {
-        const r = await rede.respostas(reg.duelo);
+        const r = await rede.respostas(reg.duelo, reg.bd);
         if (!r) return;
         // Quem respondeu só precisa da própria resposta; quem criou vê todas.
         reg.r = reg.papel === "b" ? (r[reg.resposta] ? { [reg.resposta]: r[reg.resposta] } : {}) : Object.fromEntries(Object.entries(r).filter(([k, v]) => window.Rede.ID.test(k) && lerResposta(reg, v && v.b)).slice(0, 30));
@@ -510,7 +517,7 @@
   }
 
   const feitoNoLink = (d) => Boolean(ler("feitos", {})[chaveDe(d)]);
-  const jogarRevanche = (d) => iniciar({ modo: "desafio", pacote: d.pacote, ids: d.ids, reserva: d.reserva, rival: d.a, chave: chaveDe(d), duelo: d.duelo });
+  const jogarRevanche = (d) => iniciar({ modo: "desafio", pacote: d.pacote, ids: d.ids, reserva: d.reserva, rival: d.a, chave: chaveDe(d), duelo: d.duelo, bd: d.bd });
 
   // Os duelos já jogados de um registro, do ponto de vista de quem está neste navegador.
   function duelosDe(reg) {
@@ -521,7 +528,7 @@
       if (!d) return [];
       const eu = reg.papel === "a" ? d.a : d.b, rival = reg.papel === "a" ? d.b : d.a;
       const pedido = lerRevanche(campos[reg.papel === "a" ? "vb" : "va"]);
-      return [{ reg, resposta, d, eu, rival, pedido: pedido && !feitoNoLink(pedido) ? pedido : null, visto: reg.papel === "b" || Boolean(reg.visto[resposta]) }];
+      return [{ reg, resposta, d, eu, rival, pedido: pedido && !feitoNoLink(pedido) ? { ...pedido, bd: reg.bd } : null, visto: reg.papel === "b" || Boolean(reg.visto[resposta]) }];
     });
   }
 
@@ -555,7 +562,7 @@
     return id;
   }
   const historico = () => ler("historico", []);
-  const anotar = (duelo) => guardar("historico", C.incluir(historico(), { ...duelo, meuId: meuId(), agora: Date.now() }));
+  const anotar = (duelo) => { guardar("historico", C.incluir(historico(), { ...duelo, meuId: meuId(), agora: Date.now() })); sincronizar(); };
   const vezes = (n, um, muitos) => `${n} ${n === 1 ? um : muitos}`;
   function frase(c) {
     if (c.eu === c.ele) return `Contra ${c.nome}, tudo igual: ${c.eu} a ${c.ele}`;
@@ -605,7 +612,7 @@
     const { reg, resposta, rival } = jogo, lado = reg.papel;
     const caixa = h("div", { class: "pilha" });
     const situacao = h("div", { class: "pilha" });
-    const pedir = () => { limparEndereco(); iniciar({ modo: "criar", pacote: jogo.pacote, revanche: { duelo: reg.duelo, resposta, lado, nome: rival.nome } }); };
+    const pedir = () => { limparEndereco(); iniciar({ modo: "criar", pacote: jogo.pacote, revanche: { duelo: reg.duelo, resposta, lado, nome: rival.nome, bd: reg.bd } }); };
     let pintado = "";
     const pintar = () => {
       const campos = (reg.r || {})[resposta] || {};
@@ -615,7 +622,7 @@
       pintado = estado;
       const itens = [];
       if (dele && !feitoNoLink(dele)) {
-        itens.push(h("button", { class: "acao", type: "button", onclick: () => { limparEndereco(); jogarRevanche(dele); } }, `${rival.nome} pediu revanche. Jogar agora`));
+        itens.push(h("button", { class: "acao", type: "button", onclick: () => { limparEndereco(); jogarRevanche({ ...dele, bd: reg.bd }); } }, `${rival.nome} pediu revanche. Jogar agora`));
         avisar(`${rival.nome} pediu revanche.`);
       } else if (meu) itens.push(h("p", { class: "nota-local" }, `Você já pediu revanche. O resultado aparece na tela inicial quando ${rival.nome} jogar.`));
       else itens.push(h("button", { class: "acao", type: "button", onclick: pedir }, rotulo), h("p", null, `Você joga cinco sorteios novos e o pedido aparece para ${rival.nome} aqui no site.`));
@@ -639,7 +646,7 @@
       h("h1", { class: "pergunta" }, meu ? "Este desafio é seu" : `${d.a.nome} desafiou você`),
       h("p", { class: "sub" }, meu ? "Mande o link para um amigo. Se jogar aqui, você enfrenta o seu próprio time." : `${PACOTES[d.pacote]}: cinco sorteios, 20 segundos para lembrar um jogador em cada um. Vale só a primeira tentativa.${rede.ligada && d.duelo ? ` ${d.a.nome} vai ver o resultado no site.` : ""}`),
       meu ? null : campoDeNome(),
-      h("button", { class: "acao", type: "button", onclick: () => iniciar({ modo: "desafio", pacote: d.pacote, ids: d.ids, reserva: d.reserva, rival: d.a, chave, duelo: meu ? undefined : d.duelo }) }, meu ? "Jogar mesmo assim" : "Aceitar o desafio"),
+      h("button", { class: "acao", type: "button", onclick: () => iniciar({ modo: "desafio", pacote: d.pacote, ids: d.ids, reserva: d.reserva, rival: d.a, chave, duelo: meu ? undefined : d.duelo, bd: d.bd }) }, meu ? "Jogar mesmo assim" : "Aceitar o desafio"),
       regras(),
       h("button", { class: "leve", type: "button", onclick: telaInicio }, "Ir para o início")));
   }
@@ -664,13 +671,15 @@
     const pref = { pacote: "BR", nivel: "normal", ...ler("pref", {}) };
     if (!PACOTES[pref.pacote]) pref.pacote = "BR";
     if (!NIVEIS[pref.nivel]) pref.nivel = "normal";
+    const retornoConta = h("p", { role: "status" });
     const novidades = h("div"), confrontos = h("div"), duelos = h("div");
     const vitrine = h("div");
     const sortearVitrine = () => { const l = [...R.sorteios.values()].filter((s) => s.pacote === pref.pacote); const s = l[Math.floor(Math.random() * l.length)];
       vitrine.replaceChildren(placas(s, true), h("div", { class: "meio-campo" }, CAMISA.map((_, i) => botao(i, s.id)))); };
     const mudar = (k) => (v) => { pref[k] = v; guardar("pref", pref); if (k === "pacote") sortearVitrine(); };
     mostrar(h("div", { class: "pilha inicio" },
-      h("p", { class: "marca" }, "Duelo 5x5"),
+      h("header", { class: "topo" }, h("p", { class: "marca" }, "Duelo 5x5"), botaoConta(retornoConta)),
+      retornoConta,
       novidades,
       h("div", { class: "abertura" }, h("h1", { class: "pergunta" }, "Quem você lembra que jogou aqui?"), vitrine,
         h("p", { class: "sub" }, "Você tem 20 segundos por sorteio. Monte um time de cinco e dispute posição por posição.")),
@@ -680,8 +689,10 @@
       h("button", { class: "acao segunda", type: "button", onclick: () => iniciar({ modo: "criar", pacote: pref.pacote }) }, "Desafiar um amigo"),
       confrontos,
       duelos,
-      regras()));
+      regras(),
+      h("p", { class: "rodape" }, h("a", { href: "termos.html" }, "Termos de uso"), h("a", { href: "privacidade.html" }, "Privacidade"))));
     sortearVitrine();
+    aoTrocarConta(telaInicio);
     if (!rede.ligada) return;
     const meus = () => registros().filter((g) => g.papel === "b" || g.enviado).slice(0, 12);
     const pintar = () => {
@@ -694,8 +705,118 @@
       novidades.replaceChildren(...(novas.length ? [listaDeDuelos("Novidades", novas)] : []));
       duelos.replaceChildren(...(outras.length ? [listaDeDuelos(gente.length ? "Outros duelos" : "Seus duelos", outras)] : []));
     };
-    if (meus().length || C.rivais(historico()).length) pintar();
+    repintar = pintar;
+    pintar();
     if (meus().length) acompanhar(meus, 20000, pintar);
+  }
+
+  // ---------- Conta (opcional) ----------
+  // Antes de subir para 2: criar o novo aceite para quem já tem conta, como termos.html promete.
+  const TERMOS_V = 1;
+  const aoTrocarConta = (f) => { aoSair.push(conta.aoMudar(f)); };
+
+  // Junta o histórico do aparelho com o da conta. Se falhar, a próxima partida ou visita tenta de novo.
+  let juntando = null, maisUma = false;
+  function sincronizar() {
+    if (!conta.atual()) return;
+    if (juntando) { maisUma = true; return; }
+    juntando = juntar().finally(() => { juntando = null; if (maisUma) { maisUma = false; sincronizar(); } });
+  }
+  async function juntar() {
+    const { uid } = conta.atual(), r = await banco.ler(`historico/${uid}`);
+    // Enquanto o banco respondia, outra pessoa pode ter entrado neste aparelho.
+    if (!r.ok || !conta.atual() || conta.atual().uid !== uid) return;
+    const antes = JSON.stringify(historico()), { lista, enviar } = C.juntar(historico(), r.valor);
+    guardar("historico", lista);
+    if (repintar && JSON.stringify(lista) !== antes) repintar();
+    await banco.gravar(Object.fromEntries(Object.entries(enviar).map(([k, v]) => [`historico/${uid}/${k}`, v])));
+  }
+
+  // Botão que abre a janela do Google. O recado de erro já vem pronto de conta.js.
+  function botaoEntrar(classe, rotulo, retorno) {
+    const b = h("button", { class: classe, type: "button", onclick: async () => {
+      b.disabled = true;
+      retorno.textContent = "Abrindo o Google...";
+      try { retorno.textContent = (await conta.entrar()) ? "" : "Nenhuma conta foi criada."; }
+      catch (e) { retorno.textContent = e.message; }
+      b.disabled = false;
+    } }, rotulo);
+    return b;
+  }
+  function botaoConta(retorno) {
+    if (!conta.ligada) return null;
+    return conta.atual() ? h("button", { class: "leve", type: "button", onclick: telaConta }, "Minha conta") : botaoEntrar("leve", "Entrar", retorno);
+  }
+  // No fim de um duelo com amigo, para quem ainda não entrou.
+  function convidarParaConta(duelo) {
+    if (!conta.ligada || conta.atual()) return null;
+    const retorno = h("p", { role: "status" });
+    const caixa = h("div", { class: "nota-local" }, h("p", null, "Seu retrospecto está só neste aparelho."), botaoEntrar("leve", "Entrar para salvar meu histórico", retorno), retorno);
+    aoTrocarConta((eu) => { if (eu) caixa.replaceChildren(h("p", { role: "status" }, C.limpar(historico()).some((e) => e.duelo === duelo) ? "Pronto. Seu histórico fica salvo na sua conta."
+      : "Você entrou. Este duelo ficou com a conta que já usava este aparelho; os próximos ficam na sua.")); });
+    return caixa;
+  }
+
+  // Aparece por cima da tela, depois da janela do Google e só na primeira vez. Devolve { nome, v } ou null.
+  function pedirAceite() {
+    return new Promise((pronto) => {
+      const erro = h("p", { class: "recado erro", role: "alert", hidden: true });
+      // Se outra conta já entrou aqui, o nome guardado é daquela pessoa.
+      const nome = h("input", { class: "campo-nome", type: "text", maxlength: 24, autocomplete: "off", value: ler("dono", null) ? "" : ler("nome", "") });
+      const aceito = h("input", { type: "checkbox" });
+      const fora = (href, texto) => h("a", { href, target: "_blank", rel: "noopener" }, texto);
+      let resposta = null;
+      const criar = () => {
+        const limpo = R.limparNome(nome.value);
+        erro.hidden = false;
+        if (!limpo) { erro.textContent = "Escolha um nome para o jogo."; return nome.focus(); }
+        if (!aceito.checked) { erro.textContent = "Para criar a conta, marque a caixa acima."; return aceito.focus(); }
+        resposta = { nome: limpo, v: TERMOS_V };
+        janela.close();
+      };
+      const janela = h("dialog", { class: "aceite", "aria-labelledby": "titulo-aceite", onclose: () => { janela.remove(); pronto(resposta); } }, h("div", { class: "pilha" },
+        h("h2", { id: "titulo-aceite" }, "Criar sua conta"),
+        h("label", { class: "rotulo" }, "Seu nome no jogo", nome),
+        h("p", null, "É o que seus adversários veem. A conta guarda esse nome e o resultado dos seus duelos. O jogo não copia seu e-mail, nome ou foto do Google."),
+        h("label", { class: "caixa-aceite" }, aceito, h("span", null, "Tenho 18 anos ou mais e aceito os ", fora("termos.html", "Termos"), " e a ", fora("privacidade.html", "Política de Privacidade"), ".")),
+        erro,
+        h("button", { class: "acao", type: "button", onclick: criar }, "Criar conta"),
+        h("button", { class: "leve", type: "button", onclick: () => janela.close() }, "Cancelar")));
+      document.body.append(janela);
+      janela.showModal();
+    });
+  }
+
+  function telaConta() {
+    const eu = conta.atual();
+    if (!eu) return telaInicio();
+    const nome = h("input", { class: "campo-nome", type: "text", maxlength: 24, autocomplete: "off", value: eu.nome });
+    const retorno = h("p", { role: "status" }), retornoApagar = h("p", { role: "alert" });
+    const salvarNome = async () => {
+      if (!R.limparNome(nome.value)) { retorno.textContent = "Escolha um nome para o jogo."; return; }
+      retorno.textContent = "Salvando...";
+      const ok = await conta.renomear(nome.value);
+      if (ok) nome.value = conta.atual() ? conta.atual().nome : nome.value;
+      retorno.textContent = ok ? "Nome salvo. Vale para os próximos duelos." : "Não deu para salvar agora. Confira a internet e tente de novo.";
+    };
+    const apagar = h("button", { class: "acao segunda", type: "button", onclick: async () => {
+      apagar.disabled = true;
+      retornoApagar.textContent = "Confirme na janela do Google...";
+      try { if (await conta.apagar()) avisar("Conta apagada."); }
+      catch (e) { retornoApagar.textContent = e.message; }
+      apagar.disabled = false;
+    } }, "Apagar minha conta para sempre");
+    mostrar(h("div", { class: "pilha" },
+      h("header", { class: "topo" }, h("h1", null, "Minha conta"), h("button", { class: "leve", type: "button", onclick: telaInicio }, "Início")),
+      h("p", null, "Seu histórico fica salvo aqui e aparece em qualquer aparelho em que você entrar."),
+      h("label", { class: "rotulo" }, "Seu nome no jogo", nome),
+      h("button", { class: "acao", type: "button", onclick: salvarNome }, "Salvar nome"), retorno,
+      h("button", { class: "acao segunda", type: "button", onclick: () => conta.sair() }, "Sair da conta"),
+      h("p", null, "Ao sair, os duelos que já estão neste aparelho continuam nele."),
+      h("details", { class: "lembrar" }, h("summary", null, "Apagar minha conta"), h("div", { class: "pilha" },
+        h("p", null, "Apaga seu login, seu nome, seu histórico e a lista de duelos deste aparelho. Não dá para desfazer. Continuam existindo os duelos por link e o que seus adversários já têm."), apagar, retornoApagar)),
+      h("p", { class: "rodape" }, h("a", { href: "termos.html" }, "Termos de uso"), h("a", { href: "privacidade.html" }, "Privacidade"))));
+    aoTrocarConta((agora) => { if (!agora || agora.uid !== eu.uid) telaInicio(); });
   }
 
   function partidaSalva() {
@@ -706,7 +827,7 @@
 
   function abrir() {
     const salva = partidaSalva();
-    const m = /^#([dr])=([^.]+)(?:\.([a-z0-9]{22}))?$/.exec(location.hash);
+    const m = /^#([dnr])=([^.]+)(?:\.([a-z0-9]{22}))?$/.exec(location.hash);
     if (!m) {
       if (salva) { P = salva; return telaRodada(); }
       return location.hash.length > 1 ? telaLinkRuim() : telaInicio();
@@ -715,6 +836,7 @@
     if (!d || (m[1] === "r") !== Boolean(d.b)) return telaLinkRuim();
     if (m[1] === "r") return telaDuelos({ eu: d.a, rival: d.b, neutro: true, pacote: d.pacote, ids: d.ids }, true);
     d.duelo = m[3];
+    if (m[1] === "n") d.bd = 2;
     const chave = chaveDe(d);
     if (salva && salva.chave === chave) { P = salva; return telaRodada(); }
     const feito = ler("feitos", {})[chave];
@@ -728,8 +850,10 @@
   // Ferramentas de tela para os módulos que têm telas próprias.
   window.Jogo = { h, mostrar, avisar, ler, guardar, botao, escolha, iniciar, telaInicio, meuId };
 
+  conta.aoMudar(sincronizar);
   rede.reenviar();
-  addEventListener("online", () => rede.reenviar());
+  sincronizar();
+  addEventListener("online", () => { rede.reenviar(); sincronizar(); });
   addEventListener("hashchange", () => { P = null; abrir(); });
   abrir();
 })();

@@ -1,0 +1,13 @@
+{
+  "name": "duelo-5x5-emulador",
+  "private": true,
+  "description": "Ataques às regras do banco e ao login, no emulador. Só para desenvolvimento.",
+  "scripts": {
+    "test": "node rodar.js",
+    "ligar": "node rodar.js --ligar"
+  },
+  "devDependencies": {
+    "firebase": "13.5.1",
+    "firebase-tools": "16.0.1"
+  }
+}

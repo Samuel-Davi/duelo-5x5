@@ -76,3 +76,37 @@ test("sem banco configurado, nada é enviado", async () => {
   assert.equal(rede.ligada, false);
   assert.equal(await rede.enviar(N.novoId(), N.novoId(), "b", "x"), false);
 });
+
+// ---------- Dois bancos ----------
+// Dois bancos falsos atrás do mesmo `buscar`, separados pelo endereço.
+function doisBancos() {
+  const novo = bancoFalso(), antigo = bancoFalso(), c = caixa();
+  const buscar = (url, o) => (url.startsWith("https://novo.test/") ? novo : antigo).buscar(url, o);
+  return { novo, antigo, c, rede: (x = {}) => N.criar({ banco: "https://novo.test", bancoAntigo: "https://antigo.test", ...c, buscar, ...x }) };
+}
+test("registro novo usa o banco novo; registro sem bd usa o antigo", async () => {
+  const { novo, antigo, rede: criar } = doisBancos(), rede = criar();
+  const d1 = N.novoId(), d2 = N.novoId(), r = N.novoId();
+  assert.deepEqual(rede.marca, { bd: 2 });
+  assert.equal(await rede.enviar(d1, r, "b", resposta, 2), true);
+  assert.equal(await rede.enviar(d2, r, "b", resposta), true);
+  assert.deepEqual([Object.keys(novo.dados), Object.keys(antigo.dados)], [[`${d1}/${r}/b`], [`${d2}/${r}/b`]]);
+  assert.equal((await rede.respostas(d1, 2))[r].b, resposta);
+  assert.equal((await rede.respostas(d2))[r].b, resposta);
+  assert.deepEqual(await rede.respostas(d1), {});
+});
+test("fila guardada antes da troca vai para o banco antigo", async () => {
+  const { novo, antigo, c, rede } = doisBancos();
+  const d = N.novoId(), r = N.novoId(), d2 = N.novoId();
+  c.m.pendentes = [{ duelo: d, resposta: r, campo: "b", valor: resposta }, { duelo: d2, resposta: r, campo: "b", valor: resposta, bd: 2 }];
+  assert.equal(await rede().reenviar(), true);
+  assert.deepEqual([Object.keys(antigo.dados), Object.keys(novo.dados)], [[`${d}/${r}/b`], [`${d2}/${r}/b`]]);
+});
+test("com um banco só, nada muda: tudo vai para ele e nada é marcado", async () => {
+  const { novo, antigo, c, rede: criar } = doisBancos(), rede = criar({ bancoAntigo: "" });
+  assert.deepEqual(rede.marca, {});
+  await rede.enviar(N.novoId(), N.novoId(), "b", resposta);
+  await rede.enviar(N.novoId(), N.novoId(), "b", resposta, 2);
+  assert.deepEqual([Object.keys(novo.dados).length, Object.keys(antigo.dados).length], [2, 0]);
+  assert.deepEqual(c.m.pendentes, []);
+});

@@ -50,7 +50,35 @@
     return [...new Set(limpar(lista).map((e) => e.rival))].map((id) => resumir(lista, id)).sort((x, y) => y.jogos[0].t - x.jogos[0].t);
   }
 
-  const api = { incluir, mudou, resumir, rivais, limpar };
+  // ---------- Conta ----------
+  // No banco, cada duelo é um texto JSON em historico/{uid}/{duelo}_{resposta}.
+  const chaveNoBanco = (e) => `${e.duelo}_${e.resposta}`;
+  const enxuto = ({ duelo, resposta, papel, rival, nome, t, v, p, d }) => ({ duelo, resposta, papel, rival, nome: R.limparNome(nome) || "Rival", t, v, p, d });
+  function lerDoBanco(chave, texto) {
+    try {
+      const e = JSON.parse(texto);
+      const ok = valido(e) && [e.duelo, e.resposta, e.rival, e.v, e.d].every((x) => typeof x === "string") && /^[ab]$/.test(e.papel) && chaveNoBanco(e) === chave;
+      return ok ? enxuto(e) : null;
+    } catch { return null; }
+  }
+  // Une o histórico do aparelho com o da conta. No mesmo duelo vale o que já está no banco.
+  // `enviar` traz só o que falta lá: { "duelo_resposta": texto }.
+  function juntar(local, remoto) {
+    const todos = new Map(), enviar = {};
+    for (const [chave, texto] of Object.entries(remoto && typeof remoto === "object" ? remoto : {})) {
+      const e = lerDoBanco(chave, texto);
+      if (e) todos.set(chave, e);
+    }
+    for (const x of limpar(local)) {
+      const e = enxuto(x), chave = chaveNoBanco(e), texto = JSON.stringify(e);
+      // Só entra o que o banco devolveria igual e as regras aceitam; o resto fica só no aparelho.
+      if (!todos.has(chave) && texto.length <= 400 && lerDoBanco(chave, texto)) enviar[chave] = texto;
+      if (!todos.has(chave)) todos.set(chave, e);
+    }
+    return { lista: [...todos.values()].sort((a, b) => a.t - b.t || (chaveNoBanco(a) < chaveNoBanco(b) ? -1 : 1)).slice(-LIMITE), enviar };
+  }
+
+  const api = { incluir, mudou, resumir, rivais, limpar, juntar };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.Confronto = api;
 })(typeof window !== "undefined" ? window : globalThis);

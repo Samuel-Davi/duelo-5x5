@@ -1,0 +1,45 @@
+/* Termos e privacidade: as mesmas cores do jogo (estilo.css). */
+:root {
+  --campo: #0f6a3b;
+  --campo-fundo: #0a5230;
+  --cal: #f4f8f0;
+  --tinta: #17213a;
+  --caixa: #ffc82e;
+  --madeira: #6b3d1e;
+  --placa: "HelveticaNeue-CondensedBlack", "Roboto Condensed", "sans-serif-condensed", "Arial Narrow", "Liberation Sans Narrow", "Helvetica Neue", Arial, sans-serif;
+  --texto: "Avenir Next", "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--madeira); color: var(--cal); font: 400 16px/1.45 var(--texto); }
+main { max-width: 480px; min-height: 100dvh; margin: 0 auto; padding: 8px 16px 32px; background: var(--campo); overflow-wrap: break-word; }
+@media (min-width: 520px) { main { box-shadow: 0 0 0 10px #8a5429, 0 0 0 12px #4c2a13; } }
+h1 { margin: 8px 0 4px; font: 900 2.1rem/1.08 var(--placa); text-wrap: balance; }
+h2 { margin: 24px 0 8px; font: 900 1.25rem/1.1 var(--placa); }
+p, ul { margin: 0 0 10px; }
+ul { padding-left: 20px; }
+li { margin-bottom: 4px; }
+a { color: inherit; text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--caixa); outline-offset: 3px; }
+nav { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0 16px; }
+nav a { display: inline-flex; align-items: center; min-height: 44px; }
+nav.fim { margin-top: 24px; border-top: 1px solid rgb(244 248 240 / .28); }
+.data { font-size: .95rem; }
+
+/* No celular, cada linha da tabela vira um bloco. */
+table, tbody, tr, th, td { display: block; }
+table { width: 100%; margin-bottom: 10px; border-collapse: collapse; font-size: .95rem; }
+thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+tr { margin-bottom: 8px; padding: 10px 12px; border-radius: 10px; background: var(--campo-fundo); }
+th { margin-bottom: 4px; text-align: left; line-height: 1.25; }
+td::before { content: attr(data-r) ": "; font-weight: 700; color: var(--caixa); }
+
+@media (min-width: 900px) {
+  main { max-width: 860px; }
+  table { display: table; }
+  thead { display: table-header-group; position: static; width: auto; height: auto; clip-path: none; }
+  tbody { display: table-row-group; }
+  tr { display: table-row; }
+  th, td { display: table-cell; margin: 0; padding: 8px; border-bottom: 1px solid rgb(244 248 240 / .28); text-align: left; vertical-align: top; }
+  td::before { content: none; }
+}

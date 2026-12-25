@@ -3,6 +3,7 @@
 //   b  = times dos dois, gravado por quem respondeu ao desafio
 //   va = revanche pedida por quem criou o desafio; vb = revanche pedida por quem respondeu ("idDoNovoDuelo.time")
 // O id do duelo é sorteado e só está no link: sem ele não dá para ler nem listar nada.
+// Com dois bancos, `bd` diz onde o duelo está: 2 = banco novo; sem `bd` = banco antigo.
 (function (raiz) {
   "use strict";
   const R = raiz.Regras || (typeof require === "function" ? require("./regras.js") : null);
@@ -28,13 +29,13 @@
     return d && !d.b ? { ...d, duelo: m[1] } : null;
   }
 
-  function criar({ banco, guardar, ler, buscar }) {
-    const base = String(banco || "").replace(/\/+$/, "");
-    const url = (caminho) => `${base}/duelos/${caminho}`;
-    const pedir = async (caminho, opcoes) => {
+  function criar({ banco, bancoAntigo, guardar, ler, buscar }) {
+    const limpo = (x) => String(x || "").replace(/\/+$/, "");
+    const base = limpo(banco), antigo = limpo(bancoAntigo);
+    const pedir = async (caminho, bd, opcoes) => {
       const corta = new AbortController(), t = setTimeout(() => corta.abort(), 8000);
       try {
-        const r = await buscar(url(caminho), { ...opcoes, signal: corta.signal, credentials: "omit", referrerPolicy: "no-referrer" });
+        const r = await buscar(`${antigo && bd !== 2 ? antigo : base}/duelos/${caminho}`, { ...opcoes, signal: corta.signal, credentials: "omit", referrerPolicy: "no-referrer" });
         return { ok: r.ok, status: r.status, valor: await r.json().catch(() => null) };
       } finally { clearTimeout(t); }
     };
@@ -47,7 +48,7 @@
       for (const item of ler("pendentes", [])) {
         const caminho = `${item.duelo}/r/${item.resposta}/${item.campo}.json`;
         try {
-          const r = await pedir(caminho, { method: "PUT", body: JSON.stringify(item.valor) });
+          const r = await pedir(caminho, item.bd, { method: "PUT", body: JSON.stringify(item.valor) });
           // Recusado com 4xx: ou já estava gravado, ou nunca será aceito. Repetir não adianta.
           if (r.ok || (r.status >= 400 && r.status < 500 && r.status !== 429 && r.status !== 402)) feitos.add(caminho);
           else faltou = true;
@@ -60,24 +61,25 @@
       if (!base || !ler("pendentes", []).length) return Promise.resolve(true);
       return (emCurso ||= esvaziar().finally(() => { emCurso = null; }));
     }
-    async function enviar(duelo, resposta, campo, valor) {
+    async function enviar(duelo, resposta, campo, valor, bd) {
       if (!base) return false;
-      guardar("pendentes", [...ler("pendentes", []), { duelo, resposta, campo, valor }].slice(-40));
+      guardar("pendentes", [...ler("pendentes", []), { duelo, resposta, campo, valor, bd }].slice(-40));
       if (emCurso) await emCurso;
       await reenviar();
       // Só confirma o que está mesmo no banco.
-      try { return (await pedir(`${duelo}/r/${resposta}/${campo}.json`)).valor === valor; } catch { return false; }
+      try { return (await pedir(`${duelo}/r/${resposta}/${campo}.json`, bd)).valor === valor; } catch { return false; }
     }
     // Baixa no máximo 60 respostas: um link enchido de lixo não pode travar o celular.
-    async function respostas(duelo) {
+    async function respostas(duelo, bd) {
       if (!base || !ID.test(duelo)) return null;
       try {
-        const r = await pedir(`${duelo}/r.json?orderBy=%22$key%22&limitToFirst=60`);
+        const r = await pedir(`${duelo}/r.json?orderBy=%22$key%22&limitToFirst=60`, bd);
         if (!r.ok) return null;
         return r.valor && typeof r.valor === "object" ? r.valor : {};
       } catch { return null; }
     }
-    return { ligada: Boolean(base), enviar, reenviar, respostas };
+    // `marca` entra em todo registro novo. Vazia enquanto só existe um banco: assim os de hoje ficam como antigos na troca.
+    return { ligada: Boolean(base), marca: antigo ? { bd: 2 } : {}, enviar, reenviar, respostas };
   }
 
   const api = { criar, novoId, lerResposta, lerRevanche, chaveDe, ID };
