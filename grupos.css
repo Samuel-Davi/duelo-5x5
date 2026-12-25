@@ -1,0 +1,17 @@
+/* Desafio do dia, grupos e rankings. */
+.do-dia, .geral { display: grid; gap: 10px; padding-top: 14px; border-top: 2px solid rgb(244 248 240 / .28); }
+.do-dia h2, .geral h2 { font: 900 1.25rem/1 var(--placa); }
+.do-dia .leve { justify-self: start; }
+.pontos-do-dia b { font: 900 3rem/1 var(--placa); font-variant-numeric: tabular-nums; color: var(--caixa); }
+
+.ranking li { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 52px; padding: 6px 8px; border-top: 1px solid rgb(244 248 240 / .28); }
+.ranking li > span { overflow-wrap: anywhere; line-height: 1.25; }
+.ranking small { display: block; font-size: .85rem; }
+.ranking b { font: 900 1.4rem/1 var(--placa); font-variant-numeric: tabular-nums; }
+.ranking .lugar { font-size: 1.15rem; }
+.ranking .eu { border-radius: 10px; border-color: transparent; background: var(--campo-fundo); }
+.ranking .eu > b, .ranking li:first-child > b { color: var(--caixa); }
+
+.pessoas > ul > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; overflow-wrap: anywhere; }
+.pessoas .botoes { display: flex; gap: 16px; }
+.pessoas .botoes button { min-height: 44px; padding: 6px 0; border: 0; background: none; text-decoration: underline; text-underline-offset: 3px; }

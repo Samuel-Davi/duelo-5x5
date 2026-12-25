@@ -7,7 +7,7 @@
   const LUGARES = [{ x: 50, y: 88 }, { x: 50, y: 66 }, { x: 24, y: 42 }, { x: 76, y: 42 }, { x: 50, y: 16 }];
 
   // itens: 5 posições `{ nome, forca, bonus, sorteio } | null`.
-  // `forca` mostra os números também na compacta. `h` e `botao` são os de window.Jogo; `destaque` é o índice de quem acabou de chegar.
+  // `forca` mostra os números também na compacta. `h` e `botao` são os de jogo.js; `destaque` é o índice de quem acabou de chegar.
   function desenhar(h, itens, { compacta, forca = !compacta, titulo, botao, destaque } = {}) {
     const vaga = (lugar, i) => {
       const j = itens[i];

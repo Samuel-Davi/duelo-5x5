@@ -91,8 +91,15 @@
   const salvar = () => guardar("partida", P);
 
   function iniciar(opcoes) {
+    // O desafio do dia vale uma vez só: outra partida por cima não pode fazer a tentativa sumir.
+    const aberta = partidaSalva();
+    if (aberta && aberta.modo === "dia") {
+      if (opcoes.modo !== "dia" && !confirm("Você está no meio do desafio do dia. Se começar outra partida, vale o time que você montou até aqui. Quer continuar?")) return;
+      turma.fechar(aberta, { nome: ler("nome", ""), time: aberta.time, tempo: Math.round(aberta.tempo) });
+      turma.reenviar();
+    }
     const nova = opcoes.ids ? { ids: opcoes.ids, reserva: opcoes.reserva } : R.sortear(opcoes.pacote, Math.random, ler("recentes", []));
-    P = { modo: opcoes.modo, pacote: opcoes.pacote, nivel: opcoes.nivel, chave: opcoes.chave, duelo: opcoes.duelo, bd: opcoes.bd, revanche: opcoes.revanche, rival: opcoes.rival || null, ids: nova.ids, reserva: nova.reserva,
+    P = { modo: opcoes.modo, pacote: opcoes.pacote, nivel: opcoes.nivel, chave: opcoes.chave, duelo: opcoes.duelo, bd: opcoes.bd, revanche: opcoes.revanche, dia: opcoes.dia, rival: opcoes.rival || null, ids: nova.ids, reserva: nova.reserva,
       rodada: 0, atual: nova.ids[0], trocou: false, fase: "girar", fim: 0, tempo: 0, time: [], ultimo: null, contestados: [] };
     // O computador escala antes da sua primeira resposta, para não se adaptar a ela.
     if (P.modo === "pc") P.rival = R.montarComputador(P.ids, P.nivel);
@@ -250,16 +257,17 @@
       P.fase = "girar";
       salvar();
       telaRodada();
-    } }, !ultima ? "Próximo sorteio" : P.modo === "criar" ? "Ver meu time" : "Ver os duelos");
+    } }, !ultima ? "Próximo sorteio" : P.modo === "criar" || P.modo === "dia" ? "Ver meu time" : "Ver os duelos");
     painel.append(placas(s, false), h("div", { class: "saida" }, h("div", null, h("strong", null, titulo), h("p", null, texto)), seguir));
     avisar(`${titulo}. ${texto}`);
     seguir.focus({ preventScroll: true });
   }
 
   function sair() {
-    if (!confirm("Sair da partida? O que você jogou até aqui será perdido.")) return;
     // Num desafio, sair conta como a sua tentativa: os sorteios já foram vistos.
-    if (P.modo === "desafio") return terminar();
+    const vale = P.modo === "desafio" || P.modo === "dia";
+    if (!confirm(vale ? "Sair agora? Vale o time que você montou até aqui." : "Sair da partida? O que você jogou até aqui será perdido.")) return;
+    if (vale) return terminar();
     P = null;
     guardar("partida", null);
     telaInicio();
@@ -271,6 +279,7 @@
     guardar("partida", null);
     if (fim.contestados.length) guardar("conferir", [...ler("conferir", []), ...fim.contestados].slice(-60));
     const eu = { nome: ler("nome", ""), time: fim.time, tempo: Math.round(fim.tempo), id: meuId() };
+    if (fim.modo === "dia") return turma.fimDoDia(fim, eu);
     if (fim.modo === "criar") {
       if (fim.revanche && rede.ligada) {
         const v = fim.revanche;
@@ -417,7 +426,7 @@
   }
 
   // ---------- Desafio por link ----------
-  // #n= desafio no banco novo; #d= desafio no banco antigo ou sem banco; #r= resultado.
+  // #g= convite de grupo; #n= desafio no banco novo; #d= desafio no banco antigo ou sem banco; #r= resultado.
   const linkDe = (tipo, codigo, duelo) => `${location.href.split("#")[0]}#${tipo}=${codigo}${duelo ? "." + duelo : ""}`;
   const limparEndereco = () => { if (location.hash) history.replaceState(null, "", location.href.split("#")[0]); };
   const soNestePC = () => location.protocol === "file:" || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
@@ -689,6 +698,7 @@
       h("button", { class: "acao segunda", type: "button", onclick: () => iniciar({ modo: "criar", pacote: pref.pacote }) }, "Desafiar um amigo"),
       confrontos,
       duelos,
+      turma.cartaoDoDia(),
       regras(),
       h("p", { class: "rodape" }, h("a", { href: "termos.html" }, "Termos de uso"), h("a", { href: "privacidade.html" }, "Privacidade"))));
     sortearVitrine();
@@ -711,9 +721,14 @@
   }
 
   // ---------- Conta (opcional) ----------
-  // Antes de subir para 2: criar o novo aceite para quem já tem conta, como termos.html promete.
-  const TERMOS_V = 1;
-  const aoTrocarConta = (f) => { aoSair.push(conta.aoMudar(f)); };
+  // Ao mudar os termos, subir a versão: quem já tem conta aceita de novo antes de usar o que mudou (garantirTermos).
+  const TERMOS_V = 2;
+  // Só troca de pessoa ou de nome redesenha a tela. O aceite de termos novos não: apagaria o que está em andamento nela.
+  const aoTrocarConta = (f) => {
+    const quem = (eu) => (eu ? `${eu.uid} ${eu.nome}` : "");
+    let antes = quem(conta.atual());
+    aoSair.push(conta.aoMudar((eu) => { if (quem(eu) !== antes) { antes = quem(eu); f(eu); } }));
+  };
 
   // Junta o histórico do aparelho com o da conta. Se falhar, a próxima partida ou visita tenta de novo.
   let juntando = null, maisUma = false;
@@ -777,11 +792,37 @@
       const janela = h("dialog", { class: "aceite", "aria-labelledby": "titulo-aceite", onclose: () => { janela.remove(); pronto(resposta); } }, h("div", { class: "pilha" },
         h("h2", { id: "titulo-aceite" }, "Criar sua conta"),
         h("label", { class: "rotulo" }, "Seu nome no jogo", nome),
-        h("p", null, "É o que seus adversários veem. A conta guarda esse nome e o resultado dos seus duelos. O jogo não copia seu e-mail, nome ou foto do Google."),
+        h("p", null, "É o que seus adversários veem. A conta guarda esse nome, o resultado dos seus duelos e, se você participar de grupos ou rankings, seus pontos e times. O jogo não copia seu e-mail, nome ou foto do Google."),
         h("label", { class: "caixa-aceite" }, aceito, h("span", null, "Tenho 18 anos ou mais e aceito os ", fora("termos.html", "Termos"), " e a ", fora("privacidade.html", "Política de Privacidade"), ".")),
         erro,
         h("button", { class: "acao", type: "button", onclick: criar }, "Criar conta"),
         h("button", { class: "leve", type: "button", onclick: () => janela.close() }, "Cancelar")));
+      document.body.append(janela);
+      janela.showModal();
+    });
+  }
+
+  // Quem criou a conta com termos antigos aceita os novos antes de usar grupos e rankings. Devolve true se pode seguir.
+  function garantirTermos() {
+    const eu = conta.atual();
+    if (!eu || eu.termos >= TERMOS_V) return Promise.resolve(Boolean(eu));
+    return new Promise((pronto) => {
+      let aceitou = false;
+      const erro = h("p", { class: "recado erro", role: "alert", hidden: true }), aceito = h("input", { type: "checkbox" });
+      const fora = (href, texto) => h("a", { href, target: "_blank", rel: "noopener" }, texto);
+      const falhar = (texto) => { erro.hidden = false; erro.textContent = texto; };
+      const aceitar = h("button", { class: "acao", type: "button", onclick: async () => {
+        if (!aceito.checked) { falhar("Para continuar, marque a caixa acima."); return aceito.focus(); }
+        aceitar.disabled = true;
+        aceitou = await conta.aceitarTermos(TERMOS_V);
+        aceitar.disabled = false;
+        if (aceitou) janela.close(); else falhar("Não deu certo agora. Confira a internet e tente de novo.");
+      } }, "Aceitar e continuar");
+      const janela = h("dialog", { class: "aceite", "aria-labelledby": "titulo-termos", onclose: () => { janela.remove(); pronto(aceitou); } }, h("div", { class: "pilha" },
+        h("h2", { id: "titulo-termos" }, "Os termos mudaram"),
+        h("p", null, "Agora o jogo tem desafio do dia, grupos e rankings. Quem está no mesmo grupo vê seu nome no jogo, seus pontos, seu tempo e, depois de jogar, seu time do dia."),
+        h("label", { class: "caixa-aceite" }, aceito, h("span", null, "Aceito os novos ", fora("termos.html", "Termos"), " e a ", fora("privacidade.html", "Política de Privacidade"), ".")),
+        erro, aceitar, h("button", { class: "leve", type: "button", onclick: () => janela.close() }, "Agora não")));
       document.body.append(janela);
       janela.showModal();
     });
@@ -796,8 +837,10 @@
       if (!R.limparNome(nome.value)) { retorno.textContent = "Escolha um nome para o jogo."; return; }
       retorno.textContent = "Salvando...";
       const ok = await conta.renomear(nome.value);
+      // Nos grupos o nome é uma cópia. Se falhar aqui, salvar de novo resolve.
+      const nosGrupos = ok && await turma.renomear(conta.atual().nome).then(() => true, () => false);
       if (ok) nome.value = conta.atual() ? conta.atual().nome : nome.value;
-      retorno.textContent = ok ? "Nome salvo. Vale para os próximos duelos." : "Não deu para salvar agora. Confira a internet e tente de novo.";
+      retorno.textContent = ok && !nosGrupos ? "Nome salvo na conta, mas não nos seus grupos. Toque em Salvar nome de novo." : ok ? "Nome salvo. Vale para os próximos duelos e para os seus grupos." : "Não deu para salvar agora. Confira a internet e tente de novo.";
     };
     const apagar = h("button", { class: "acao segunda", type: "button", onclick: async () => {
       apagar.disabled = true;
@@ -814,7 +857,7 @@
       h("button", { class: "acao segunda", type: "button", onclick: () => conta.sair() }, "Sair da conta"),
       h("p", null, "Ao sair, os duelos que já estão neste aparelho continuam nele."),
       h("details", { class: "lembrar" }, h("summary", null, "Apagar minha conta"), h("div", { class: "pilha" },
-        h("p", null, "Apaga seu login, seu nome, seu histórico e a lista de duelos deste aparelho. Não dá para desfazer. Continuam existindo os duelos por link e o que seus adversários já têm."), apagar, retornoApagar)),
+        h("p", null, "Apaga seu login, seu nome, seu histórico, seus pontos e times nos grupos e a lista de duelos deste aparelho. Não dá para desfazer. Continuam existindo os duelos por link e o que seus adversários já têm."), apagar, retornoApagar)),
       h("p", { class: "rodape" }, h("a", { href: "termos.html" }, "Termos de uso"), h("a", { href: "privacidade.html" }, "Privacidade"))));
     aoTrocarConta((agora) => { if (!agora || agora.uid !== eu.uid) telaInicio(); });
   }
@@ -827,6 +870,8 @@
 
   function abrir() {
     const salva = partidaSalva();
+    const convite = /^#g=([a-z0-9]{22})$/.exec(location.hash);
+    if (convite) return turma.telaConviteDeGrupo(convite[1]);
     const m = /^#([dnr])=([^.]+)(?:\.([a-z0-9]{22}))?$/.exec(location.hash);
     if (!m) {
       if (salva) { P = salva; return telaRodada(); }
@@ -847,13 +892,15 @@
     }
     telaConvite(d);
   }
-  // Ferramentas de tela para os módulos que têm telas próprias.
-  window.Jogo = { h, mostrar, avisar, ler, guardar, botao, escolha, iniciar, telaInicio, meuId };
+  // Continua a partida guardada, se houver.
+  const retomar = () => { const salva = partidaSalva(); if (salva) { P = salva; telaRodada(); } return Boolean(salva); };
+  const turma = window.GruposTela.criar({ h, mostrar, avisar, quandoSair: (f) => aoSair.push(f), ler, guardar, escolha, iniciar, retomar, telaInicio, limparEndereco, compartilhar, linkDe, quemDava, contestados,
+    quadraDe: (time) => Quadra.desenhar(h, naQuadra(R.escalar(time)), { compacta: true, forca: true, botao }), conta, banco, botaoEntrar, aoTrocarConta, garantirTermos });
 
-  conta.aoMudar(sincronizar);
-  rede.reenviar();
-  sincronizar();
-  addEventListener("online", () => { rede.reenviar(); sincronizar(); });
+  const emDia = () => { rede.reenviar(); sincronizar(); turma.reenviar(); };
+  conta.aoMudar(emDia);
+  emDia();
+  addEventListener("online", emDia);
   addEventListener("hashchange", () => { P = null; abrir(); });
   abrir();
 })();

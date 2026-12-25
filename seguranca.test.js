@@ -30,7 +30,7 @@ test("página só carrega e só fala com os endereços desta lista", () => {
   assert.doesNotMatch(html, /<script(?![^>]*\ssrc=)|\son\w+=/);
   // Nenhum arquivo de fora: tudo o que a página carrega está nesta pasta, com a mesma versão.
   const arquivos = [...html.matchAll(/(?:script src|stylesheet" href)="([^"]+)"/g)].map((m) => m[1]);
-  for (const f of arquivos) { assert.match(f, /^[a-z]+\.(js|css)\?v=\d+$/); assert.ok(fs.existsSync(path.join(__dirname, f.split("?")[0])), f); }
+  for (const f of arquivos) { assert.match(f, /^[a-z-]+\.(js|css)\?v=\d+$/); assert.ok(fs.existsSync(path.join(__dirname, f.split("?")[0])), f); }
   assert.equal(new Set(arquivos.map((f) => f.split("=")[1])).size, 1);
 });
 test("termos e privacidade não rodam nenhum script e não têm campo por preencher", () => {

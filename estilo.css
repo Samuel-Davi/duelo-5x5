@@ -96,7 +96,8 @@ button { cursor: pointer; touch-action: manipulation; }
 
 /* ---------- Rodada ---------- */
 .topo { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
-.topo h1 { font: 900 1.25rem/1 var(--placa); }
+.topo { gap: 12px; }
+.topo h1 { min-width: 0; overflow-wrap: anywhere; font: 900 1.25rem/1 var(--placa); }
 .escalacao { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin: 2px 0 12px; }
 .escalacao li { display: grid; justify-items: center; align-content: start; gap: 6px; min-width: 0; font-size: .8rem; line-height: 1.15; text-align: center; }
 .escalacao .assento { display: grid; place-items: center; height: 48px; }

@@ -157,6 +157,8 @@
         if (!(await banco.gravar(Object.fromEntries(caminhos.map((c) => [c, null])))).ok) throw erro("rede");
         // Antes de user.delete(), que já avisa as telas.
         for (const k of [...DA_PESSOA, "dono", "nome"]) guardar(k, null);
+        if ((ler("dia", null) || {}).uid === uid) guardar("dia", null);
+        guardar("diaPendente", (ler("diaPendente", null) || []).filter((d) => d.uid !== uid));
         await user.delete();
       } catch (e) { throw traduzir(e); }
       mudar(null);
@@ -169,6 +171,15 @@
       const { uid } = eu;
       if (!(await banco.gravar({ [`usuarios/${uid}/nome`]: limpo })).ok) return false;
       if (eu && eu.uid === uid) { guardar("nome", limpo); mudar({ ...eu, nome: limpo }); }
+      return true;
+    }
+
+    // Novo aceite, quando os termos mudam.
+    async function aceitarTermos(v) {
+      if (!eu) return false;
+      const { uid } = eu;
+      if (!(await banco.gravar({ [`usuarios/${uid}/termos`]: { v, em: AGORA } })).ok) return false;
+      if (eu && eu.uid === uid) mudar({ ...eu, termos: v });
       return true;
     }
 
@@ -194,7 +205,7 @@
     if (eu) Promise.resolve().then(conferir).catch(() => {});
 
     const umaVez = (f) => { let emCurso = null; return () => (emCurso ||= f().finally(() => { emCurso = null; })); };
-    return { ligada, atual: () => eu, entrar: umaVez(entrarJa), sair, apagar: umaVez(apagar), renomear, token, aoMudar: (f) => { ouvintes.add(f); return () => ouvintes.delete(f); } };
+    return { ligada, atual: () => eu, entrar: umaVez(entrarJa), sair, apagar: umaVez(apagar), renomear, aceitarTermos, token, aoMudar: (f) => { ouvintes.add(f); return () => ouvintes.delete(f); } };
   }
 
   // Põe os dois arquivos do SDK na página, em ordem, só quando alguém for entrar.

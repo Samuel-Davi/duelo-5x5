@@ -60,6 +60,14 @@ test("trocar o nome vale no banco e aparece no outro celular", async () => {
   assert.deepEqual([(await admin.ler(`usuarios/${uid}`)).nome, a.local.nome, a.conta.atual().nome], ["Aninha b", "Aninha b", "Aninha b"]);
   assert.equal((await aparelho("ana").conta.entrar()).nome, "Aninha b");
 });
+test("novo aceite dos termos vale no banco, e não dá para voltar a versão", async () => {
+  await zerar();
+  const a = aparelho("ana"), { uid } = await a.conta.entrar();
+  assert.equal(await a.conta.aceitarTermos(2), true);
+  assert.deepEqual([(await admin.ler(`usuarios/${uid}`)).termos.v, a.conta.atual().termos], [2, 2]);
+  assert.equal(await a.conta.aceitarTermos(1), false);
+  assert.equal(a.conta.atual().termos, 2);
+});
 test("cancelar o aceite não deixa nada, nem no banco nem no cadastro", async () => {
   await zerar();
   assert.equal(await aparelho("ana", { aceitar: async () => null }).conta.entrar(), null);
