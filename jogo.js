@@ -2,6 +2,7 @@
 (function () {
   "use strict";
   const R = window.Regras;
+  const { novoId, lerResposta, lerRevanche, chaveDe } = window.Rede;
   const mesa = document.getElementById("mesa");
   const avisar = (t) => { document.getElementById("aviso").textContent = t; };
   const calmo = matchMedia("(prefers-reduced-motion: reduce)");
@@ -27,12 +28,16 @@
   const guardar = (k, v) => { try { v === null ? localStorage.removeItem("duelo5x5:" + k) : localStorage.setItem("duelo5x5:" + k, JSON.stringify(v)); } catch { /* sem armazenamento, o jogo segue */ } };
   const ler = (k, padrao) => { try { return JSON.parse(localStorage.getItem("duelo5x5:" + k)) ?? padrao; } catch { return padrao; } };
 
-  let timers = [];
+  const rede = window.Rede.criar({ banco: window.DUELO_BANCO, guardar, ler, buscar: (u, o) => fetch(u, o) });
+
+  let timers = [], aoSair = [];
   const depois = (ms, f) => { timers.push(setTimeout(f, ms)); };
   const aCada = (ms, f) => { timers.push(setInterval(f, ms)); };
   function mostrar(...filhos) {
     for (const t of timers) { clearTimeout(t); clearInterval(t); }
     timers = [];
+    for (const f of aoSair) f();
+    aoSair = [];
     mesa.replaceChildren(...filhos);
     scrollTo(0, 0);
   }
@@ -82,7 +87,7 @@
 
   function iniciar(opcoes) {
     const nova = opcoes.ids ? { ids: opcoes.ids, reserva: opcoes.reserva } : R.sortear(opcoes.pacote, Math.random, ler("recentes", []));
-    P = { modo: opcoes.modo, pacote: opcoes.pacote, nivel: opcoes.nivel, chave: opcoes.chave, rival: opcoes.rival || null, ids: nova.ids, reserva: nova.reserva,
+    P = { modo: opcoes.modo, pacote: opcoes.pacote, nivel: opcoes.nivel, chave: opcoes.chave, duelo: opcoes.duelo, revanche: opcoes.revanche, rival: opcoes.rival || null, ids: nova.ids, reserva: nova.reserva,
       rodada: 0, atual: nova.ids[0], trocou: false, fase: "girar", fim: 0, tempo: 0, time: [], ultimo: null, contestados: [] };
     // O computador escala antes da sua primeira resposta, para não se adaptar a ela.
     if (P.modo === "pc") P.rival = R.montarComputador(P.ids, P.nivel);
@@ -255,11 +260,23 @@
     guardar("partida", null);
     if (fim.contestados.length) guardar("conferir", [...ler("conferir", []), ...fim.contestados].slice(-60));
     const eu = { nome: ler("nome", ""), time: fim.time, tempo: Math.round(fim.tempo) };
-    if (fim.modo === "criar") return telaMeuTime(fim, eu);
+    if (fim.modo === "criar") {
+      if (fim.revanche && rede.ligada) {
+        fim.reg = registrar({ papel: "a", codigo: codigoDe(fim, eu), enviado: true });
+        const v = fim.revanche;
+        fim.envio = rede.enviar(v.duelo, v.resposta, "v" + v.lado, `${fim.reg.duelo}.${fim.reg.codigo}`);
+      }
+      return telaMeuTime(fim, eu);
+    }
     if (fim.modo === "desafio") {
       const codigo = R.codificar({ ids: fim.ids, reserva: fim.reserva, a: fim.rival, b: { ...eu, nome: eu.nome || "Amigo" } });
       guardar("feitos", { ...ler("feitos", {}), [fim.chave]: codigo });
-      return telaDuelos({ ...fim, eu, rival: fim.rival, codigo }, true);
+      let reg = null, envio = null;
+      if (fim.duelo && rede.ligada) {
+        reg = registrar({ papel: "b", duelo: fim.duelo, resposta: novoId(), codigo, visto: { b: 1 } });
+        envio = rede.enviar(reg.duelo, reg.resposta, "b", codigo);
+      }
+      return telaDuelos({ ...fim, eu, rival: fim.rival, codigo, reg, resposta: reg && reg.resposta, envio }, true);
     }
     telaDuelos({ ...fim, eu, rival: fim.rival }, true);
   }
@@ -331,6 +348,8 @@
     if (jogo.modo === "pc") {
       itens.push(h("button", { class: "acao", type: "button", onclick: () => iniciar({ modo: "pc", pacote: jogo.pacote, nivel: jogo.nivel }) }, "Jogar de novo"),
         h("button", { class: "acao segunda", type: "button", onclick: () => telaMeuTime(jogo, jogo.eu) }, "Desafiar um amigo com este time"));
+    } else if (jogo.reg) {
+      itens.push(areaOnline(jogo));
     } else if (jogo.codigo) {
       const link = linkDe("r", jogo.codigo);
       itens.push(...compartilhar(`Mandar o resultado para ${jogo.rival.nome}`, "O resultado do nosso Duelo 5x5 está aqui:", () => link),
@@ -355,10 +374,9 @@
   }
 
   // ---------- Desafio por link ----------
-  const linkDe = (tipo, codigo) => `${location.href.split("#")[0]}#${tipo}=${codigo}`;
+  const linkDe = (tipo, codigo, duelo) => `${location.href.split("#")[0]}#${tipo}=${codigo}${duelo ? "." + duelo : ""}`;
   const limparEndereco = () => { if (location.hash) history.replaceState(null, "", location.href.split("#")[0]); };
   const soNestePC = () => location.protocol === "file:" || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
-  const chaveDe = (d) => JSON.stringify([d.ids, d.a.tempo, d.a.time.map((j) => j.n)]);
 
   function compartilhar(rotulo, texto, link) {
     const retorno = h("p", { role: "status" });
@@ -383,17 +401,136 @@
     return h("label", { class: "rotulo" }, "Seu nome", h("input", { class: "campo-nome", type: "text", maxlength: 24, autocomplete: "given-name", value: ler("nome", ""), oninput: (e) => { guardar("nome", R.limparNome(e.target.value)); if (aoMudar) aoMudar(); } }));
   }
 
+  const codigoDe = (jogo, eu) => R.codificar({ ids: jogo.ids, reserva: jogo.reserva, a: { ...eu, nome: ler("nome", "") || "Seu amigo" } });
+
   function telaMeuTime(jogo, eu) {
-    const codigo = () => R.codificar({ ids: jogo.ids, reserva: jogo.reserva, a: { ...eu, nome: ler("nome", "") || "Seu amigo" } });
     guardar("criados", [...ler("criados", []), chaveDe({ ids: jogo.ids, a: eu })].slice(-30));
+    if (rede.ligada && !jogo.reg) jogo.reg = registrar({ papel: "a", codigo: codigoDe(jogo, eu), enviado: false });
+    const reg = jogo.reg, v = jogo.revanche;
     const time = R.escalar(eu.time);
+    // O registro só entra em "Seus duelos" depois que o link sai daqui.
+    const link = () => {
+      if (reg) { reg.codigo = codigoDe(jogo, eu); reg.enviado = true; salvarRegistro(reg); }
+      return linkDe("d", codigoDe(jogo, eu), reg && reg.duelo);
+    };
+    const chegou = h("div", { class: "pilha" });
+    const situacao = v && jogo.envio ? h("p", { class: "nota-local", role: "status" }, "Enviando a revanche...") : null;
+    if (situacao) jogo.envio.then((ok) => { situacao.textContent = ok ? `${v.nome} já vê o seu pedido de revanche no site. Quando jogar, o resultado aparece aqui.` : "Sem conexão agora. O pedido vai ser enviado quando você abrir o jogo com internet. Se preferir, mande o link."; });
     mostrar(h("div", { class: "pilha" },
       h("header", { class: "topo" }, h("h1", null, "Seu time está pronto"), h("button", { class: "leve", type: "button", onclick: telaInicio }, "Início")),
+      chegou,
       h("ol", { class: "escalacao", style: { "--t": "46px" } }, time.map((j, i) => h("li", null, h("span", { class: "assento" }, botao(i, j && j.s)), h("span", null, j ? j.n : "Vaga vazia"), h("strong", null, j ? String(j.forca) : "0")))),
-      h("p", null, "Seu amigo joga os mesmos cinco sorteios, sem ver o seu time. Os duelos aparecem quando ele terminar."),
-      campoDeNome(),
-      compartilhar("Mandar o desafio", "Te desafio no Duelo 5x5. São cinco sorteios e 20 segundos para lembrar de cada jogador:", () => linkDe("d", codigo())),
+      situacao || h("p", null, reg ? "Seu amigo joga os mesmos cinco sorteios, sem ver o seu time. Quando ele terminar, o resultado aparece aqui e na tela inicial." : "Seu amigo joga os mesmos cinco sorteios, sem ver o seu time. Os duelos aparecem quando ele terminar."),
+      v ? null : campoDeNome(),
+      compartilhar(v ? `Avisar ${v.nome} com o link` : "Mandar o desafio", "Te desafio no Duelo 5x5. São cinco sorteios e 20 segundos para lembrar de cada jogador:", link),
       quemDava(jogo), contestados(jogo)));
+    if (reg) acompanhar(() => [reg], 8000, () => {
+      const linhas = linhasDe(reg).filter((l) => l.acao);
+      chegou.replaceChildren(...(linhas.length ? [listaDeDuelos("Já jogaram", linhas)] : []));
+    });
+  }
+
+  // ---------- Duelos guardados online ----------
+  // Registro local: { papel: "a" criou | "b" respondeu, duelo, resposta, codigo, enviado, r: respostas do banco, visto }
+  const mesmo = (x, y) => x.duelo === y.duelo && x.papel === y.papel;
+  const registros = () => ler("duelos", []).filter((g) => g && window.Rede.ID.test(g.duelo) && typeof g.codigo === "string" && R.decodificar(g.codigo));
+  function salvarRegistro(reg) {
+    const lista = registros();
+    const i = lista.findIndex((g) => mesmo(g, reg));
+    if (i >= 0) lista[i] = reg; else lista.unshift(reg);
+    guardar("duelos", lista.slice(0, 20));
+  }
+  function registrar(dados) {
+    const reg = { duelo: novoId(), r: {}, visto: {}, ...dados };
+    salvarRegistro(reg);
+    return reg;
+  }
+
+  // Consulta o banco só com a página visível, e avisa quando chega algo.
+  function acompanhar(quais, ms, aoMudar) {
+    let vivo = true, ocupado = false;
+    const olhar = async () => {
+      if (!vivo || ocupado || document.hidden) return;
+      ocupado = true;
+      await rede.reenviar();
+      await Promise.all(quais().map(async (reg) => {
+        const r = await rede.respostas(reg.duelo);
+        if (!r) return;
+        // Quem respondeu só precisa da própria resposta; quem criou vê todas.
+        reg.r = reg.papel === "b" ? (r[reg.resposta] ? { [reg.resposta]: r[reg.resposta] } : {}) : Object.fromEntries(Object.entries(r).slice(0, 30));
+        const guardado = registros().find((g) => mesmo(g, reg));
+        if (guardado) salvarRegistro({ ...guardado, r: reg.r });
+      }));
+      ocupado = false;
+      if (vivo) aoMudar();
+    };
+    const volta = () => { if (!document.hidden) olhar(); };
+    document.addEventListener("visibilitychange", volta);
+    aoSair.push(() => { vivo = false; document.removeEventListener("visibilitychange", volta); });
+    if (Object.keys(quais()[0]?.r || {}).length) aoMudar();
+    olhar();
+    aCada(ms, olhar);
+  }
+
+  const feitoNoLink = (d) => Boolean(ler("feitos", {})[chaveDe(d)]);
+  const jogarRevanche = (d) => iniciar({ modo: "desafio", pacote: d.pacote, ids: d.ids, reserva: d.reserva, rival: d.a, chave: chaveDe(d), duelo: d.duelo });
+
+  // Uma linha por adversário: o duelo e, se houver, o pedido de revanche dele.
+  function linhasDe(reg) {
+    const linhas = [];
+    const minhas = reg.papel === "b" ? [[reg.resposta, { ...(reg.r || {})[reg.resposta], b: reg.codigo }]] : Object.entries(reg.r || {});
+    for (const [resposta, campos] of minhas) {
+      const d = lerResposta(reg.papel === "b" ? { codigo: R.codificar({ ...R.decodificar(reg.codigo), b: null }) } : reg, campos && campos.b);
+      if (!d) continue;
+      const eu = reg.papel === "a" ? d.a : d.b, rival = reg.papel === "a" ? d.b : d.a;
+      const pedido = lerRevanche(campos[reg.papel === "a" ? "vb" : "va"]);
+      const visto = reg.papel === "b" || Boolean(reg.visto[resposta]);
+      const abrir = () => {
+        const atual = registros().find((g) => mesmo(g, reg)) || reg;
+        atual.visto = { ...atual.visto, [resposta]: 1 };
+        salvarRegistro(atual);
+        limparEndereco();
+        telaDuelos({ modo: "online", eu, rival, pacote: d.pacote, ids: d.ids, reg: atual, resposta }, !visto);
+      };
+      const p = R.comparar(eu, rival).placar;
+      if (pedido && !feitoNoLink(pedido) && visto) linhas.push({ novo: true, texto: `${rival.nome} pediu revanche`, acao: "Jogar", fazer: () => { limparEndereco(); jogarRevanche(pedido); } });
+      linhas.push(visto ? { texto: `Você ${p.a} a ${p.b} ${rival.nome}`, acao: "Rever", fazer: abrir } : { novo: true, texto: `${rival.nome} jogou o seu desafio`, acao: "Ver os duelos", fazer: abrir });
+    }
+    if (!linhas.length && reg.papel === "a") linhas.push({ texto: `Desafio de ${PACOTES[R.decodificar(reg.codigo).pacote]} esperando alguém jogar` });
+    return linhas;
+  }
+  const listaDeDuelos = (titulo, linhas) => h("section", { class: "seus-duelos" }, h("h2", null, titulo), h("ul", null, linhas.map((l) =>
+    h("li", { class: l.novo ? "novo" : null }, h("span", null, l.texto), l.acao ? h("button", { type: "button", onclick: l.fazer }, l.acao) : null))));
+
+  // Rodapé do resultado: se o outro já vê, e a revanche dos dois lados.
+  function areaOnline(jogo) {
+    const { reg, resposta, rival } = jogo, lado = reg.papel;
+    const caixa = h("div", { class: "pilha" });
+    const situacao = h("div", { class: "pilha" });
+    const pedir = () => { limparEndereco(); iniciar({ modo: "criar", pacote: jogo.pacote, revanche: { duelo: reg.duelo, resposta, lado, nome: rival.nome } }); };
+    let pintado = "";
+    const pintar = () => {
+      const campos = (reg.r || {})[resposta] || {};
+      const dele = lerRevanche(campos[lado === "a" ? "vb" : "va"]), meu = lerRevanche(campos["v" + lado]);
+      const estado = JSON.stringify([Boolean(dele && !feitoNoLink(dele)), Boolean(meu)]);
+      if (estado === pintado) return;
+      pintado = estado;
+      const itens = [];
+      if (dele && !feitoNoLink(dele)) {
+        itens.push(h("button", { class: "acao", type: "button", onclick: () => { limparEndereco(); jogarRevanche(dele); } }, `${rival.nome} pediu revanche. Jogar agora`));
+        avisar(`${rival.nome} pediu revanche.`);
+      } else if (meu) itens.push(h("p", { class: "nota-local" }, `Você já pediu revanche. O resultado aparece na tela inicial quando ${rival.nome} jogar.`));
+      else itens.push(h("button", { class: "acao", type: "button", onclick: pedir }, "Pedir revanche"), h("p", null, `Você joga cinco sorteios novos e o pedido aparece para ${rival.nome} aqui no site.`));
+      caixa.replaceChildren(...itens);
+    };
+    pintar();
+    if (jogo.envio) {
+      situacao.replaceChildren(h("p", { role: "status" }, "Enviando o resultado..."));
+      jogo.envio.then((ok) => situacao.replaceChildren(...(ok ? [h("p", { role: "status" }, `${rival.nome} já pode ver este resultado no site.`)]
+        : [h("p", { role: "status" }, "Sem conexão agora. O resultado vai ser enviado quando você abrir o jogo com internet."), ...compartilhar(`Mandar o resultado para ${rival.nome}`, "O resultado do nosso Duelo 5x5 está aqui:", () => linkDe("r", jogo.codigo)).filter(Boolean)])));
+    }
+    acompanhar(() => [reg], 8000, pintar);
+    return h("div", { class: "pilha" }, situacao, caixa);
   }
 
   function telaConvite(d) {
@@ -402,9 +539,9 @@
     mostrar(h("div", { class: "pilha inicio" },
       h("p", { class: "marca" }, "Duelo 5x5"),
       h("h1", { class: "pergunta" }, meu ? "Este desafio é seu" : `${d.a.nome} desafiou você`),
-      h("p", { class: "sub" }, meu ? "Mande o link para um amigo. Se jogar aqui, você enfrenta o seu próprio time." : `${PACOTES[d.pacote]}: cinco sorteios, 20 segundos para lembrar um jogador em cada um. Vale só a primeira tentativa.`),
+      h("p", { class: "sub" }, meu ? "Mande o link para um amigo. Se jogar aqui, você enfrenta o seu próprio time." : `${PACOTES[d.pacote]}: cinco sorteios, 20 segundos para lembrar um jogador em cada um. Vale só a primeira tentativa.${rede.ligada && d.duelo ? ` ${d.a.nome} vai ver o resultado no site.` : ""}`),
       meu ? null : campoDeNome(),
-      h("button", { class: "acao", type: "button", onclick: () => iniciar({ modo: "desafio", pacote: d.pacote, ids: d.ids, reserva: d.reserva, rival: d.a, chave }) }, meu ? "Jogar mesmo assim" : "Aceitar o desafio"),
+      h("button", { class: "acao", type: "button", onclick: () => iniciar({ modo: "desafio", pacote: d.pacote, ids: d.ids, reserva: d.reserva, rival: d.a, chave, duelo: meu ? undefined : d.duelo }) }, meu ? "Jogar mesmo assim" : "Aceitar o desafio"),
       regras(),
       h("button", { class: "leve", type: "button", onclick: telaInicio }, "Ir para o início")));
   }
@@ -429,20 +566,32 @@
     const pref = { pacote: "BR", nivel: "normal", ...ler("pref", {}) };
     if (!PACOTES[pref.pacote]) pref.pacote = "BR";
     if (!NIVEIS[pref.nivel]) pref.nivel = "normal";
+    const novidades = h("div"), duelos = h("div");
     const vitrine = h("div");
     const sortearVitrine = () => { const l = [...R.sorteios.values()].filter((s) => s.pacote === pref.pacote); const s = l[Math.floor(Math.random() * l.length)];
       vitrine.replaceChildren(placas(s, true), h("div", { class: "meio-campo" }, CAMISA.map((_, i) => botao(i, s.id)))); };
     const mudar = (k) => (v) => { pref[k] = v; guardar("pref", pref); if (k === "pacote") sortearVitrine(); };
     mostrar(h("div", { class: "pilha inicio" },
       h("p", { class: "marca" }, "Duelo 5x5"),
+      novidades,
       h("div", { class: "abertura" }, h("h1", { class: "pergunta" }, "Quem você lembra que jogou aqui?"), vitrine,
         h("p", { class: "sub" }, "Você tem 20 segundos por sorteio. Monte um time de cinco e dispute posição por posição.")),
       escolha("Sorteios", "pacote", PACOTES, pref.pacote, mudar("pacote")),
       escolha("Computador", "nivel", NIVEIS, pref.nivel, mudar("nivel")),
       h("button", { class: "acao", type: "button", onclick: () => iniciar({ modo: "pc", ...pref }) }, "Jogar contra o computador"),
       h("button", { class: "acao segunda", type: "button", onclick: () => iniciar({ modo: "criar", pacote: pref.pacote }) }, "Desafiar um amigo"),
+      duelos,
       regras()));
     sortearVitrine();
+    if (!rede.ligada) return;
+    const meus = () => registros().filter((g) => g.papel === "b" || g.enviado).slice(0, 12);
+    const pintar = () => {
+      const linhas = meus().flatMap(linhasDe);
+      const novas = linhas.filter((l) => l.novo), outras = linhas.filter((l) => !l.novo).slice(0, 10);
+      novidades.replaceChildren(...(novas.length ? [listaDeDuelos("Novidades", novas)] : []));
+      duelos.replaceChildren(...(outras.length ? [listaDeDuelos("Seus duelos", outras)] : []));
+    };
+    if (meus().length) { pintar(); acompanhar(meus, 20000, pintar); }
   }
 
   function partidaSalva() {
@@ -453,21 +602,27 @@
 
   function abrir() {
     const salva = partidaSalva();
-    const m = /^#([dr])=(.+)$/.exec(location.hash);
+    const m = /^#([dr])=([^.]+)(?:\.([a-z0-9]{22}))?$/.exec(location.hash);
     if (!m) {
       if (salva) { P = salva; return telaRodada(); }
-      return telaInicio();
+      return location.hash.length > 1 ? telaLinkRuim() : telaInicio();
     }
     const d = R.decodificar(m[2]);
     if (!d || (m[1] === "r") !== Boolean(d.b)) return telaLinkRuim();
     if (m[1] === "r") return telaDuelos({ eu: d.a, rival: d.b, neutro: true, pacote: d.pacote, ids: d.ids }, true);
+    d.duelo = m[3];
     const chave = chaveDe(d);
     if (salva && salva.chave === chave) { P = salva; return telaRodada(); }
     const feito = ler("feitos", {})[chave];
     const f = feito && R.decodificar(feito);
-    if (f && f.b) return telaDuelos({ modo: "desafio", eu: f.b, rival: f.a, pacote: f.pacote, ids: f.ids, codigo: feito }, false);
+    if (f && f.b) {
+      const reg = rede.ligada && registros().find((g) => g.papel === "b" && g.duelo === d.duelo);
+      return telaDuelos({ modo: "desafio", eu: f.b, rival: f.a, pacote: f.pacote, ids: f.ids, codigo: feito, reg, resposta: reg && reg.resposta }, false);
+    }
     telaConvite(d);
   }
+  rede.reenviar();
+  addEventListener("online", () => rede.reenviar());
   addEventListener("hashchange", () => { P = null; abrir(); });
   abrir();
 })();

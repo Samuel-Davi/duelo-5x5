@@ -1,0 +1,17 @@
+{
+  "rules": {
+    "duelos": {
+      "$duelo": {
+        ".read": "$duelo.matches(/^[a-z0-9]{22}$/)",
+        "r": {
+          "$resposta": {
+            "$campo": {
+              ".write": "$duelo.matches(/^[a-z0-9]{22}$/) && $resposta.matches(/^[a-z0-9]{22}$/) && !data.exists()",
+              ".validate": "newData.isString() && newData.val().length < 3000 && ($campo == 'b' || (($campo == 'va' || $campo == 'vb') && data.parent().child('b').exists()))"
+            }
+          }
+        }
+      }
+    }
+  }
+}

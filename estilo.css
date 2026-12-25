@@ -79,6 +79,13 @@ button { cursor: pointer; touch-action: manipulation; }
 .meio-campo::after { content: ""; position: absolute; left: 50%; top: 50%; width: 100px; height: 100px; transform: translate(-50%, -50%); border: 2px solid rgb(244 248 240 / .35); border-radius: 50%; }
 .meio-campo .botao { z-index: 1; }
 
+.seus-duelos h2 { font: 900 1.25rem/1 var(--placa); margin-bottom: 8px; }
+.seus-duelos li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 6px 0; border-top: 1px solid rgb(244 248 240 / .28); }
+.seus-duelos li span { min-width: 0; overflow-wrap: anywhere; }
+.seus-duelos button { flex: none; min-height: 44px; padding: 6px 14px; border: 2px solid rgb(244 248 240 / .7); border-radius: 10px; background: none; font-weight: 700; }
+.seus-duelos .novo span { font-weight: 700; }
+.seus-duelos .novo button { border-color: var(--caixa); background: var(--caixa); color: var(--tinta); }
+
 /* ---------- Rodada ---------- */
 .topo { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
 .topo h1 { font: 900 1.25rem/1 var(--placa); }
