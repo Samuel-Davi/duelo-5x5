@@ -11,7 +11,8 @@
     bloqueado: "O navegador bloqueou a janela do Google. Toque no botão de novo.",
     fechado: "Você fechou a janela antes de terminar. Se quiser, tente de novo.",
     navegador: "Abra no Chrome ou no Safari para entrar.",
-    rede: "Não deu para entrar agora. Confira a internet e tente de novo.",
+    // O SDK guarda a falha até recarregar: sem isso, "tente de novo" nunca funcionaria.
+    rede: "Não deu certo agora. Confira a internet, recarregue a página e tente de novo.",
     outra: "Escolha a mesma conta Google com que você entrou.",
     grupo: "Você é dono de um grupo. Passe ou apague o grupo antes de apagar a conta.",
   };
