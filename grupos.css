@@ -1,16 +1,20 @@
 /* Desafio do dia, grupos e rankings. */
-.do-dia, .geral { display: grid; gap: 10px; padding-top: 14px; border-top: 2px solid rgb(244 248 240 / .28); }
-.do-dia h2, .geral h2 { font: 900 1.25rem/1 var(--placa); }
+/* O desafio do dia é o único bloco de tinta da tela inicial. */
+.do-dia { display: grid; gap: 10px; padding: 18px 16px; background: var(--tinta); color: var(--papel-claro); clip-path: var(--corte); }
+.do-dia h2 { font-size: 2.1rem; color: var(--papel); }
 .do-dia .leve { justify-self: start; }
-.pontos-do-dia b { font: 900 3rem/1 var(--placa); font-variant-numeric: tabular-nums; color: var(--caixa); }
+.do-dia :focus-visible { outline-color: var(--papel); }
+.geral { display: grid; gap: 10px; padding-top: 16px; border-top: 3px solid var(--tinta); }
+.pontos-do-dia { font: 800 1.6rem/1 var(--titulo); }
+.pontos-do-dia .numero { height: 6rem; }
+.pontos-do-dia b { display: block; margin-bottom: 6px; }
 
-.ranking li { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 52px; padding: 6px 8px; border-top: 1px solid rgb(244 248 240 / .28); }
-.ranking li > span { overflow-wrap: anywhere; line-height: 1.25; }
-.ranking small { display: block; font-size: .85rem; }
-.ranking b { font: 900 1.4rem/1 var(--placa); font-variant-numeric: tabular-nums; }
-.ranking .lugar { font-size: 1.15rem; }
-.ranking .eu { border-radius: 10px; border-color: transparent; background: var(--campo-fundo); }
-.ranking .eu > b, .ranking li:first-child > b { color: var(--caixa); }
+.ranking li { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 56px; padding: 6px 10px; border-top: 2px solid var(--linha); }
+.ranking li > span { overflow-wrap: anywhere; line-height: 1.2; font: 600 1.25rem/1.1 var(--titulo); }
+.ranking small { display: block; font: 400 .85rem/1.3 var(--texto); }
+.ranking b { font: 800 1.8rem/1 var(--titulo); font-variant-numeric: tabular-nums; }
+.ranking .lugar { font-size: 1.4rem; }
+.ranking .eu { border-color: transparent; background: var(--tinta); color: var(--papel-claro); }
 
 .pessoas > ul > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; overflow-wrap: anywhere; }
 .pessoas .botoes { display: flex; gap: 16px; }

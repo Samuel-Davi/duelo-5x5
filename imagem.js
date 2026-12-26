@@ -1,26 +1,24 @@
-// Imagem 1080 x 1350 do time, para mandar no WhatsApp. Só fontes do sistema, sem escudo e sem foto.
+// Imagem 1080 x 1350 do time, para mandar no WhatsApp. As camisas vêm de camisa.js. Sem escudo e sem foto.
 (function (raiz) {
   "use strict";
   const R = raiz.Regras || (typeof require === "function" ? require("./regras.js") : null);
   const Q = raiz.Quadra || (typeof require === "function" ? require("./quadra.js") : null);
+  const M = raiz.Camisa || (typeof require === "function" ? require("./camisa.js") : null);
 
-  // As mesmas cores de estilo.css: o canvas não lê as variáveis.
-  const CAMPO = "#0f6a3b", CAMPO_FUNDO = "#0a5230", CAL = "#f4f8f0", TINTA = "#17213a", CAIXA = "#ffc82e", MADEIRA = "#6b3d1e";
-  const LINHA = "rgba(244, 248, 240, .4)";
-  const PLACA = '"HelveticaNeue-CondensedBlack", "Roboto Condensed", "sans-serif-condensed", "Arial Narrow", "Liberation Sans Narrow", "Helvetica Neue", Arial, sans-serif';
-  const TEXTO = '"Avenir Next", "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif';
+  // As mesmas cores e fontes de fontes.css: o canvas não lê as variáveis.
+  const PAPEL = "#f9c3ca", TINTA = "#0b3d2c", LINHA = "rgba(249, 195, 202, .45)";
+  const TITULO = '"Barlow Condensed", "Arial Narrow", "Liberation Sans Narrow", Arial, sans-serif';
+  const TEXTO = '"Public Sans", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 
   const LARGURA = 1080, ALTURA = 1350;
-  const CAMPO_X = 60, CAMPO_Y = 170, CAMPO_L = 960, CAMPO_A = 1020;
+  const CAMPO_X = 60, CAMPO_Y = 184, CAMPO_L = 960, CAMPO_A = 970;
   const CAMISA = [1, 3, 8, 10, 9];
   const POSICOES = { GOL: "Goleiro", DEF: "Defensor", MEI: "Meia", ATA: "Atacante" };
-  const RAIO = 56, NOME_MAXIMO = 300;
+  const LADO = 126, NOME_MAXIMO = 300;
   const ARQUIVO = "meu-time.png";
 
-  const escuro = (hex) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)); return r * 0.299 + g * 0.587 + b * 0.114 < 150; };
-
   // Escreve centralizado, diminuindo a fonte até caber em `maximo`.
-  function escrever(c, texto, x, y, { corpo, maximo, cor, peso = 700, familia = TEXTO }) {
+  function escrever(c, texto, x, y, { corpo, maximo, cor, peso = 800, familia = TITULO }) {
     let px = corpo;
     do { c.font = `${peso} ${px}px ${familia}`; } while (c.measureText(texto).width > maximo && px-- > 8);
     c.fillStyle = cor;
@@ -28,29 +26,10 @@
     return c.measureText(texto).width;
   }
 
-  function retangulo(c, x, y, l, a, r, cor) {
-    c.beginPath();
-    c.moveTo(x + r, y);
-    c.arcTo(x + l, y, x + l, y + a, r);
-    c.arcTo(x + l, y + a, x, y + a, r);
-    c.arcTo(x, y + a, x, y, r);
-    c.arcTo(x, y, x + l, y, r);
-    c.closePath();
-    if (cor) { c.fillStyle = cor; c.fill(); }
-  }
-
-  function circulo(c, x, y, r, cor) {
-    c.beginPath();
-    c.arc(x, y, r, 0, Math.PI * 2);
-    c.fillStyle = cor;
-    c.fill();
-  }
-
   function linhas(c) {
     const meio = CAMPO_Y + CAMPO_A / 2;
     c.strokeStyle = LINHA;
     c.lineWidth = 4;
-    c.strokeRect(CAMPO_X, CAMPO_Y, CAMPO_L, CAMPO_A);
     c.beginPath();
     c.moveTo(CAMPO_X, meio);
     c.lineTo(CAMPO_X + CAMPO_L, meio);
@@ -63,77 +42,48 @@
       const y = borda + sentido * fundo;
       c.beginPath();
       c.moveTo(x, borda);
-      c.arcTo(x, y, x + area, y, 80);
-      c.arcTo(x + area, y, x + area, borda, 80);
+      c.lineTo(x, y);
+      c.lineTo(x + area, y);
       c.lineTo(x + area, borda);
       c.stroke();
     }
   }
 
-  // O botão de futebol de mesa, com as mesmas proporções de estilo.css. No goleiro, é uma caixinha.
-  function botaoDe(c, i, x, y, cores) {
-    const goleiro = i === 0;
-    const l = goleiro ? RAIO * 2.24 : RAIO * 2, a = goleiro ? RAIO * 1.64 : RAIO * 2;
-    const contorno = (cor, sobra, desce = 0) => {
-      if (goleiro) retangulo(c, x - l / 2 - sobra, y - a / 2 - sobra + desce, l + sobra * 2, a + sobra * 2, 12 + sobra, cor);
-      else circulo(c, x, y + desce, RAIO + sobra, cor);
-    };
-    if (!cores) {
-      contorno(CAMPO_FUNDO, 0);
-      c.setLineDash([14, 10]);
-      c.strokeStyle = CAL;
-      c.lineWidth = 4;
-      c.stroke();
-      c.setLineDash([]);
-    } else {
-      const [c1, c2, c3] = cores;
-      contorno("rgba(0, 0, 0, .28)", 3, 8);
-      contorno(CAL, 4);
-      contorno(c1, 0);
-      if (goleiro) {
-        for (const [de, ate, cor] of [[0.2, 0.8, c2], [0.28, 0.72, c3]]) {
-          c.fillStyle = cor;
-          c.fillRect(x - l / 2, y - a / 2 + a * de, l, a * (ate - de));
-        }
-      } else {
-        circulo(c, x, y, RAIO * 0.85, c2);
-        circulo(c, x, y, RAIO * 0.61, c3);
-      }
-    }
-    escrever(c, String(CAMISA[i]), x, y, { corpo: 40, maximo: l, peso: 900, familia: PLACA, cor: !cores ? CAL : escuro(cores[2]) ? "#ffffff" : TINTA });
-  }
-
-  function jogador(c, i, j, cores) {
+  function jogador(c, i, j, camisa) {
     const x = CAMPO_X + (CAMPO_L * Q.LUGARES[i].x) / 100;
     const y = CAMPO_Y + (CAMPO_A * Q.LUGARES[i].y) / 100;
-    botaoDe(c, i, x, y - 42, j ? cores(j.sorteio) : null);
+    M.pintar(c, { camisa: j ? camisa(j.sorteio) : null, numero: CAMISA[i], goleiro: i === 0, cx: x, cy: y - 46, t: LADO, contorno: PAPEL });
 
     const nome = j ? j.nome : "Vaga vazia";
-    const abaixo = j ? `${j.forca}${j.bonus ? `  (bônus ${j.bonus})` : ""}` : POSICOES[R.FORMACAO[i]];
-    c.font = `700 36px ${TEXTO}`;
-    const placa = Math.max(Math.min(c.measureText(nome).width, NOME_MAXIMO), 200) + 28;
-    retangulo(c, x - placa / 2, y + 26, placa, 88, 10, j ? TINTA : CAMPO_FUNDO);
-    escrever(c, nome, x, y + 51, { corpo: 36, maximo: NOME_MAXIMO, cor: "#ffffff" });
-    escrever(c, abaixo, x, y + 91, { corpo: j ? 38 : 30, maximo: NOME_MAXIMO, cor: "#ffffff", peso: j ? 900 : 400, familia: j ? PLACA : TEXTO });
+    const abaixo = j ? String(j.forca) : POSICOES[R.FORMACAO[i]];
+    const medir = (texto, letra) => { c.font = `${letra}px ${TITULO}`; return c.measureText(texto).width; };
+    const placa = Math.min(Math.max(medir(nome, "600 40"), medir(abaixo, j ? "800 42" : "600 34")), NOME_MAXIMO) + 32;
+    c.fillStyle = j ? PAPEL : TINTA;
+    c.fillRect(x - placa / 2, y + 22, placa, 84);
+    const cor = j ? TINTA : PAPEL;
+    escrever(c, nome, x, y + 44, { corpo: 40, maximo: NOME_MAXIMO, cor, peso: 600 });
+    escrever(c, abaixo, x, y + 83, { corpo: j ? 42 : 34, maximo: NOME_MAXIMO, cor, peso: j ? 800 : 600 });
   }
 
-  // itens como em Quadra.desenhar; `cores(sorteio)` devolve [c1, c2, c3].
+  // itens como em Quadra.desenhar; `camisa(sorteio)` devolve { clube, cores }.
   // `titulo` leva o nome escolhido no jogo, nunca o da conta Google.
-  function montar(canvas, { titulo, itens, total, link, cores }) {
+  function montar(canvas, { titulo, itens, total, link, camisa }) {
     canvas.width = LARGURA;
     canvas.height = ALTURA;
     const c = canvas.getContext("2d");
     c.textAlign = "center";
     c.textBaseline = "middle";
-    c.fillStyle = MADEIRA;
+    c.fillStyle = PAPEL;
     c.fillRect(0, 0, LARGURA, ALTURA);
-    c.fillStyle = CAMPO;
-    c.fillRect(20, 20, LARGURA - 40, ALTURA - 40);
+    c.fillStyle = TINTA;
+    c.fillRect(CAMPO_X, CAMPO_Y, CAMPO_L, CAMPO_A);
     linhas(c);
-    escrever(c, titulo, LARGURA / 2, 100, { corpo: 76, maximo: CAMPO_L, cor: CAL, peso: 900, familia: PLACA });
-    Q.LUGARES.forEach((_, i) => jogador(c, i, itens[i], cores));
-    escrever(c, `Força total ${total}`, LARGURA / 2, 1242, { corpo: 62, maximo: CAMPO_L, cor: CAIXA, peso: 900, familia: PLACA });
-    escrever(c, link, LARGURA / 2, 1298, { corpo: 34, maximo: CAMPO_L, cor: CAL, peso: 400 });
+    escrever(c, "Duelo 5x5", LARGURA / 2, 42, { corpo: 46, maximo: CAMPO_L, cor: TINTA });
+    escrever(c, titulo, LARGURA / 2, 118, { corpo: 100, maximo: CAMPO_L, cor: TINTA });
+    Q.LUGARES.forEach((_, i) => jogador(c, i, itens[i], camisa));
+    escrever(c, `Força total ${total}`, LARGURA / 2, 1204, { corpo: 74, maximo: CAMPO_L, cor: TINTA });
+    escrever(c, "Consegue montar um melhor?", LARGURA / 2, 1262, { corpo: 50, maximo: CAMPO_L, cor: TINTA, peso: 600 });
+    escrever(c, link, LARGURA / 2, 1314, { corpo: 34, maximo: CAMPO_L, cor: TINTA, peso: 400, familia: TEXTO });
   }
 
   function baixar(blob) {

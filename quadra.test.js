@@ -43,15 +43,15 @@ test("vaga vazia diz que está vazia e qual é a posição", () => {
 
 test("a inteira mostra força e bônus; a compacta, só botão e nome", () => {
   const inteira = vagas(desenhar());
-  assert.match(texto(inteira[1]), /Emerson Palmieri 81 bônus 4/);
-  assert.doesNotMatch(texto(inteira[0]), /bônus/);
-  assert.equal(inteira[1].props["aria-label"], "Defensor: Emerson Palmieri, força 81, bônus 4");
+  assert.match(texto(inteira[1]), /Emerson Palmieri 81 inclui \+4/);
+  assert.doesNotMatch(texto(inteira[0]), /inclui/);
+  assert.equal(inteira[1].props["aria-label"], "Defensor: Emerson Palmieri, força 81, já com 4 de bônus");
   const compacta = desenhar(ITENS, { compacta: true });
   assert.match(compacta.props.class, /compacta/);
   // A posição vai junto só para leitores de tela.
   assert.equal(texto(vagas(compacta)[1]).replace(/\s+/g, " ").trim(), "Defensor: Emerson Palmieri");
   assert.equal(vagas(compacta)[1].props["aria-label"], "Defensor: Emerson Palmieri");
-  assert.match(texto(vagas(desenhar(ITENS, { compacta: true, forca: true }))[1]), /Emerson Palmieri 81 bônus 4/);
+  assert.match(texto(vagas(desenhar(ITENS, { compacta: true, forca: true }))[1]), /Emerson Palmieri 81 inclui \+4/);
 });
 
 test("título opcional e destaque do recém-chegado", () => {
@@ -81,7 +81,7 @@ function telaFalsa() {
 const CORES = () => ["#c4161c", "#141414", "#ffffff"];
 const montar = (mais = {}) => {
   const tela = telaFalsa();
-  I.montar(tela.canvas, { titulo: "Time da Ana", itens: ITENS, total: 327, link: "exemplo.io/duelo", cores: CORES, ...mais });
+  I.montar(tela.canvas, { titulo: "Time da Ana", itens: ITENS, total: 327, link: "exemplo.io/duelo", camisa: () => ({ clube: "Flamengo", cores: CORES() }), ...mais });
   return tela;
 };
 

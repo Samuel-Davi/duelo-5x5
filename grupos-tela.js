@@ -6,7 +6,7 @@
   const segundos = (ms) => `${Math.round(ms / 1000)} s`;
   const plural = (n, um, muitos) => `${n} ${n === 1 ? um : muitos}`;
 
-  function criar({ h, mostrar, avisar, quandoSair, ler, guardar, escolha, iniciar, retomar, telaInicio, limparEndereco, compartilhar, linkDe, quadraDe, quemDava, contestados, conta, banco, botaoEntrar, aoTrocarConta, garantirTermos }) {
+  function criar({ h, numero, camisaDaCasa, mostrar, avisar, quandoSair, ler, guardar, escolha, iniciar, retomar, telaInicio, limparEndereco, compartilhar, linkDe, quadraDe, quemDava, contestados, conta, banco, botaoEntrar, aoTrocarConta, garantirTermos }) {
     const grupos = Grupos.criar(banco, conta.atual);
     const hoje = () => Dia.numero(Date.now());
     const uid = () => (conta.atual() || {}).uid || null;
@@ -120,7 +120,7 @@
         situacao.replaceChildren(h("p", { role: "status" }, texto), botao("acao", "Ver grupos e rankings", telaGrupos));
       };
       mostrar(h("div", { class: "pilha" }, topo("Desafio do dia"),
-        h("div", { class: "veredito" }, h("p", { class: "pontos-do-dia" }, h("b", null, String(d.f)), " pontos"), h("p", null, `Tempo: ${segundos(d.t)}`)),
+        h("div", { class: "veredito" }, h("p", { class: "pontos-do-dia" }, h("b", null, numero(d.f)), " pontos"), h("p", null, `Tempo: ${segundos(d.t)}`)),
         quadraDe(lido.a.time), situacao, h("p", { class: "nota-local" }, "Não conte os sorteios de hoje para quem ainda vai jogar."), quemDava(lido), contestados({ contestados: duvidas })));
       aoTrocarConta(() => telaDia(d, duvidas));
       if (d.uid && pendente() && d.uid === uid()) {
@@ -135,7 +135,7 @@
     // ---------- Lista de grupos ----------
     function pedirConta(titulo, texto, depoisDeEntrar, voltar) {
       const retorno = h("p", { role: "status" });
-      mostrar(h("div", { class: "pilha" }, topo(titulo, voltar), h("p", null, texto), conta.ligada ? botaoEntrar("acao", "Entrar com o Google", retorno) : h("p", null, "Abra o jogo pelo site para entrar."), retorno));
+      mostrar(h("div", { class: "pilha" }, topo(titulo, voltar), titulo.startsWith("Convite") ? camisaDaCasa("Você", "no grupo", 10) : null, h("p", null, texto), conta.ligada ? botaoEntrar("acao", "Entrar com o Google", retorno) : h("p", null, "Abra o jogo pelo site para entrar."), retorno));
       aoTrocarConta((eu) => { if (eu) depoisDeEntrar(); });
     }
     // Só segue com conta e com os termos atuais aceitos.
@@ -155,7 +155,7 @@
             : h("p", null, "Você ainda não está em nenhum grupo. Crie um e mande o convite, ou abra o convite de um amigo."),
           h("label", { class: "rotulo" }, "Criar um grupo", nome),
           acaoNoBanco("acao", "Criar grupo", retorno, async () => { telaGrupo(await grupos.criarGrupo(nome.value)); }), retorno,
-          h("section", { class: "geral" }, h("h2", null, "Ranking geral"), h("p", null, "Sem garantia contra trapaça."),
+          h("section", { class: "geral" }, h("h2", null, "Ranking geral"), h("p", null, "Aberto a quem quiser. Não dá para impedir trapaça, então leve na esportiva."),
             geral ? botao("acao segunda", "Ver o ranking geral", () => telaGrupo(GERAL))
               : [h("label", { class: "caixa-aceite" }, participar, h("span", null, "Quero participar. Seu nome no jogo, seus pontos e, depois de cada dia, seu time ficam visíveis para quem participa do ranking geral.")),
                 acaoNoBanco("acao segunda", "Entrar no ranking geral", retornoGeral, async () => { if (!participar.checked) return "Marque a caixa para participar."; await grupos.entrarNoGeral(); telaGrupo(GERAL); }), retornoGeral])));
@@ -168,7 +168,7 @@
       const voltar = () => { limparEndereco(); if (!retomar()) telaInicio(); };
       if (!conta.atual()) return pedirConta("Convite para um grupo", "Um amigo chamou você para um grupo do Duelo 5x5. Todo dia vocês jogam os mesmos sorteios e disputam o ranking da semana.", () => telaConviteDeGrupo(codigo), voltar);
       const retorno = h("p", { role: "status" });
-      mostrar(h("div", { class: "pilha" }, topo("Convite para um grupo", voltar),
+      mostrar(h("div", { class: "pilha" }, topo("Convite para um grupo", voltar), camisaDaCasa("Você", "no grupo", 10),
         h("p", null, "Todo dia vocês jogam os mesmos sorteios e disputam o ranking da semana."),
         h("p", null, "Quem está no grupo vê seu nome no jogo, seus pontos, seu tempo e, depois de jogar, seu time do dia."),
         acaoNoBanco("acao", "Entrar no grupo", retorno, async () => { if (!(await garantirTermos())) return "Para entrar é preciso aceitar os termos novos."; telaGrupo(await grupos.entrar(codigo)); }), retorno));
@@ -195,17 +195,17 @@
             confirmar(`Passar o grupo para ${nomes.get(quem)}? Você deixa de ser dono.`, null, "Passar o grupo", async () => { await grupos.passar(gid, quem); atualizar(); }),
             confirmar(`Remover ${nomes.get(quem)}? O convite atual deixa de valer.`, null, "Remover", async () => { await grupos.remover(gid, quem); atualizar(); })) : null);
         mostrar(h("div", { class: "pilha" }, topo(g.nome, telaGrupos, "Grupos"),
-          geral ? h("p", null, `Sem garantia contra trapaça. Mostra até ${Grupos.NO_GERAL} pessoas.`) : null,
+          geral ? h("p", null, `Não dá para impedir trapaça, então leve na esportiva. Mostra até ${Grupos.NO_GERAL} pessoas.`) : null,
           escolha("Semana", "semana", { atual: "Esta semana", passada: "Semana passada" }, passada ? "passada" : "atual", (v) => telaGrupo(gid, v === "passada", true)),
           lista.length ? h("ol", { class: "ranking" }, lista.map((x) => h("li", { class: x.uid === eu ? "eu" : null }, h("b", { class: "lugar" }, `${x.posicao}º`),
             h("span", null, x.nome, h("small", null, `${plural(x.dias, "dia", "dias")}, ${segundos(x.tempo)}`)), h("b", null, String(x.pontos), h("span", { class: "so-leitor" }, " pontos")))))
             : h("p", { class: "nota-local" }, passada ? "Ninguém jogou na semana passada." : feito ? "Ninguém jogou esta semana. Seu próximo desafio já entra aqui." : "Ninguém jogou esta semana. Comece você."),
           h("p", null, `Contam os ${Dia.MELHORES} melhores dias da semana. No empate, vence o menor tempo.`),
           passada ? null : [feito ? null : acaoNoBanco("acao", "Jogar o desafio de hoje", retornoDia, comecar), retornoDia, verTimes, retornoTimes, times],
-          geral ? null : compartilhar("Convidar para o grupo", `Entre no grupo ${g.nome} do Duelo 5x5. Todo dia, os mesmos sorteios para todo mundo:`, () => linkDe("g", g.convite)),
+          geral ? null : compartilhar("Convidar para o grupo", `Entre no grupo ${g.nome} do Duelo 5x5. Todo dia, os mesmos sorteios para todo mundo:`, () => linkDe("g", g.convite), feito || passada ? "acao" : "acao segunda"),
           h("details", { class: "lembrar pessoas" }, h("summary", null, plural(nomes.size, "pessoa", "pessoas")), h("ul", null, [...nomes.keys()].map(pessoa))),
           dono ? [confirmar("Trocar o convite? O link antigo deixa de valer.", "leve", "Trocar o convite", async () => { await grupos.trocarConvite(gid); atualizar(); }),
-            confirmar(`Apagar o grupo ${g.nome} para todo mundo? O ranking dele some e não dá para desfazer.`, "leve", "Apagar o grupo", async () => { await grupos.apagar(gid); telaGrupos(); })]
+            confirmar(`Apagar o grupo ${g.nome} para todo mundo? O ranking dele some e não dá para desfazer.`, "leve perigo", "Apagar o grupo", async () => { await grupos.apagar(gid); telaGrupos(); })]
             : confirmar(geral ? "Sair do ranking geral?" : `Sair do grupo ${g.nome}?`, "leve", geral ? "Sair do ranking geral" : "Sair do grupo", async () => { await grupos.sair(gid); telaGrupos(); }),
           retorno));
         if (focar) document.querySelector("input[name=semana]:checked").focus();

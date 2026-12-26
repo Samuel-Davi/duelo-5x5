@@ -16,8 +16,8 @@
       let extra = null;
       if (!j) extra = h("span", { class: "quadra-extra" }, posicao);
       else if (forca) {
-        rotulo += `, força ${j.forca}` + (j.bonus ? `, bônus ${j.bonus}` : "");
-        extra = h("span", { class: "quadra-extra" }, h("b", null, String(j.forca)), j.bonus ? h("small", null, `bônus ${j.bonus}`) : null);
+        rotulo += `, força ${j.forca}` + (j.bonus ? `, já com ${j.bonus} de bônus` : "");
+        extra = h("span", { class: "quadra-extra" }, h("b", null, String(j.forca)), j.bonus ? h("small", null, `inclui +${j.bonus}`) : null);
       }
       return h("li", { class: i === destaque ? "novo" : null, "aria-label": rotulo, style: { "--x": lugar.x + "%", "--y": lugar.y + "%" } },
         j ? h("span", { class: "so-leitor" }, posicao + ": ") : null,

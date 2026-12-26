@@ -12,6 +12,8 @@ Jogar: https://samuel-davi.github.io/duelo-5x5/
 - `confronto.js`: retrospecto entre dois jogadores
 - `banco.regras.json`: regras de acesso do banco (publicadas à mão no console)
 - `quadra.js`, `quadra.css`, `imagem.js`: o time na quadra e a imagem para compartilhar
+- `camisa.js`: as camisas e os números, desenhados em código (página e imagem)
+- `fontes.css`, `fontes/`: cores e fontes, com as licenças
 - `jogo.js`, `estilo.css`, `index.html`: a página
 - Testes: `node --test`; ataques às regras do banco, no emulador: `cd emulador && npm install && npm test`
 

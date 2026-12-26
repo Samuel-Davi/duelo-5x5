@@ -24,7 +24,7 @@ test("página só carrega e só fala com os endereços desta lista", () => {
   const config = fs.readFileSync(path.join(__dirname, "config.js"), "utf8");
   const [novo, antigo] = ["DUELO_BANCO", "DUELO_BANCO_ANTIGO"].map((n) => new RegExp(`${n} = "([^"]*)"`).exec(config)[1]);
   const login = /authDomain: "([^"]+)"/.exec(config)[1];
-  assert.equal(/Content-Security-Policy" content="([^"]+)"/.exec(html)[1], ["default-src 'none'", "script-src 'self' https://apis.google.com", "style-src 'self'", "img-src 'self' data:",
+  assert.equal(/Content-Security-Policy" content="([^"]+)"/.exec(html)[1], ["default-src 'none'", "script-src 'self' https://apis.google.com", "style-src 'self'", "font-src 'self'", "img-src 'self' data:",
     ["connect-src 'self'", novo, antigo, "https://identitytoolkit.googleapis.com", "https://securetoken.googleapis.com"].filter(Boolean).join(" "),
     `frame-src https://${login}`, "base-uri 'none'", "form-action 'none'"].join("; "));
   assert.doesNotMatch(html, /<script(?![^>]*\ssrc=)|\son\w+=/);

@@ -1,0 +1,19 @@
+/* Fontes guardadas aqui, sem pedir nada a outro site. Licença SIL OFL 1.1, em fontes/. */
+@font-face { font-family: "Barlow Condensed"; font-weight: 600; font-display: swap; src: url("fontes/barlow-condensed-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 800; font-display: swap; src: url("fontes/barlow-condensed-latin-800-normal.woff2") format("woff2"); }
+@font-face { font-family: "Public Sans"; font-weight: 100 900; font-display: swap; src: url("fontes/public-sans-latin-wght-normal.woff2") format("woff2"); }
+
+/* As cores e as fontes do jogo. Papel cor-de-rosa de jornal de esporte, tinta verde. As outras cores vêm das camisas. */
+:root {
+  --papel: #f9c3ca;
+  --papel-claro: #ffe6e8;
+  --tinta: #0b3d2c;
+  --branco: #ffffff;
+  --cartao: #ffd22e;
+  --falta: #8f0b1c;
+  --linha: rgb(11 61 44 / .3);
+  --titulo: "Barlow Condensed", "Arial Narrow", "Liberation Sans Narrow", Arial, sans-serif;
+  --texto: "Public Sans", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* O canto cortado dos números de camisa. */
+  --corte: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px);
+}
