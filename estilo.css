@@ -103,6 +103,8 @@ button { cursor: pointer; touch-action: manipulation; }
 .modo-detalhes { display: grid; border-top: 2px solid var(--tinta); border-bottom: 2px solid var(--tinta); }
 .modo-detalhes li { padding: 12px 0; font: 600 1.2rem/1.2 var(--titulo); }
 .modo-detalhes li + li { border-top: 2px solid var(--linha); }
+.modo-etapa { font: 600 1.15rem/1.15 var(--titulo); }
+.modo-etapa.centro { margin: -6px 0 12px; text-align: center; }
 
 /* ---------- Rodada ---------- */
 .topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }

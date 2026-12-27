@@ -331,7 +331,7 @@
     P.fase = "resposta";
     if (item) P.time.push(item);
     P.ultimo = item;
-    P.passou = !item && Boolean(passou);
+    P.passou = !item && Boolean(passou) && Date.now() < P.fim;
     salvar();
     telaRodada();
   }
@@ -418,6 +418,7 @@
     const pular = h("button", { class: "leve", type: "button", onclick: () => abrirTudo() }, "Pular para o resultado");
 
     mostrar(h("div", { class: "placar" }, h("span", { class: "quem" }, nomeEu), numeros, h("span", { class: "quem" }, rival.nome)),
+      h("p", { class: "modo-etapa centro" }, vence(disputa)),
       h("ol", { class: "duelos" }, linhas), fim);
 
     let feitos = 0;
@@ -576,6 +577,7 @@
     if (situacao) jogo.envio.then((ok) => { situacao.textContent = ok ? `${v.nome} já vê o seu pedido de revanche no site. Quando jogar, o resultado aparece aqui.` : "Sem conexão agora. O pedido vai ser enviado quando você abrir o jogo com internet. Se preferir, mande o link."; });
     mostrar(h("div", { class: "pilha" },
       h("header", { class: "topo" }, h("h1", null, "Seu time está pronto"), h("button", { class: "leve", type: "button", onclick: telaInicio }, "Início")),
+      h("p", { class: "modo-etapa" }, `${vence(jogo.disputa)} · ${R.soClube(jogo.ids) ? "Só o clube" : "Clube e época"}`),
       chegou,
       Quadra.desenhar(h, naQuadra(time, jogo.disputa), { compacta: true, forca: true, botao }),
       situacao || h("p", null, reg ? "Seu amigo joga os mesmos cinco sorteios, sem ver o seu time. Quando ele terminar, o resultado aparece aqui e na tela inicial." : "Seu amigo joga os mesmos cinco sorteios, sem ver o seu time. Os duelos aparecem quando ele terminar."),
