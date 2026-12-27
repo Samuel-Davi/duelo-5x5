@@ -410,10 +410,10 @@ test("ao vivo: sincronizarRelogio e passar rodada funcionam contra as regras rea
   assert.equal(conf.b.motivo, "tempo");
 });
 
-test("ao vivo (SSE real): partida completa de 5 rodadas comparando estado dos avisos com GET em cada passo", async () => {
+for (const [modo, opcoes] of [["clube e época", { pacote: "BR", disputa: "forca", clube: false }], ["letra inicial", { pacote: "TODOS", disputa: "alto", clube: false }]])
+test(`ao vivo (SSE real), ${modo}: partida completa de 5 rodadas comparando estado dos avisos com GET em cada passo`, async () => {
   await admin.limpar();
   const ana = cliente("ana", "Ana"), bia = cliente("bia", "Bia");
-  const opcoes = { pacote: "BR", disputa: "forca", clube: false };
   const c = await ana.criarSala(opcoes);
   assert.equal(c.ok, true);
   const sala = c.sala;
@@ -527,4 +527,34 @@ test("ao vivo (SSE real): partida completa de 5 rodadas comparando estado dos av
     subA.fechar();
     subB.fechar();
   }
+});
+
+test("ao vivo, letra inicial: sala só nasce com opções que combinam, e o modo não muda depois", async () => {
+  await admin.limpar();
+  const ana = cliente("ana", "Ana");
+  const pedido = (vivo) => {
+    const sala = novoId();
+    return [sala, juntos("ana", {
+      [`salas/${sala}/donos/a`]: "ana",
+      [`salas/${sala}/vivo`]: { criada: AGORA, pacote: "TODOS", disputa: "forca", clube: false, modoSala: "duelo", estado: "esperando", jogadores: { a: { nome: "Ana", em: AGORA } }, ...vivo },
+      ...Object.fromEntries([0, 1, 2, 3, 4].map((i) => [`salas/${sala}/segredos/${i}/a`, novoId()])),
+    })];
+  };
+  const [sala, certo] = pedido({});
+  await passa(certo, "letra inicial, time mais forte");
+  for (const vivo of [{ disputa: "velho" }, { clube: true }, { disputa: "antigo" }, { pacote: "LETRA" }, { pacote: "todos" }, { pacote: true }, { letra: true }]) await recusa(pedido(vivo)[1], JSON.stringify(vivo));
+  await passa(pedido({ pacote: "BR", disputa: "velho" })[1], "clube e época, mais velho, segue valendo");
+  await passa(pedido({ pacote: "EU", clube: true })[1], "só o clube segue valendo");
+  await recusa(por("ana", `salas/${sala}/vivo/pacote`, "BR"), "trocar o modo da sala pronta");
+  assert.equal((await ana.criarSala({ pacote: "TODOS", disputa: "velho" })).motivo, "invalido");
+  assert.equal((await ana.criarSala({ pacote: "TODOS", clube: true })).motivo, "invalido");
+  assert.equal((await ana.criarSala({ pacote: "TODOS", disputa: "baixo" })).ok, true);
+});
+test("ao vivo: nome com a posição escrita entre parênteses é aceito e conferido", async () => {
+  const { ana, bia, sala } = await salaEmAndamento({ pacote: "TODOS", disputa: "forca", clube: false });
+  const r = await ana.responder({ salaId: sala, r: 0, lado: "a", sorteioId: "P-MEI", nome: "Pinga (defensor)", vaga: "MEI" });
+  assert.equal(r.ok, true, r.motivo);
+  assert.equal((await bia.passar({ salaId: sala, r: 0, lado: "b" })).ok, true);
+  const rev = await bia.lerRevelacao(sala, 0);
+  assert.equal(V.conferirRodada("P-MEI", rev.lances, rev.trava).a.item.n, "Pinga (defensor)");
 });

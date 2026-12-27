@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const R = require("./regras.js");
 const V = require("./vivo.js");
 const B = require("./banco.js");
+const { novoId } = require("./rede.js");
 
 test("chavePessoa bate com mesmaPessoa em todas as épocas e clubes", () => {
   const todos = [];
@@ -349,4 +350,37 @@ test("julgar: quem sumiu por duas rodadas perde qualquer que seja o placar, e sa
   assert.equal(V.julgar({ ...sala, vivo: { ...sala.vivo, estado: "jogando" } }), null);
   assert.equal(V.julgar({ ...sala, segredos: null }), null);
   assert.equal(V.julgar(null), null);
+});
+
+test("letra inicial ao vivo: os dois veem as mesmas letras, sem repetir, uma para cada vaga do time", () => {
+  const opcoes = { pacote: "TODOS", clube: false }, vistas = new Set();
+  assert.equal(V.tipoDaSala(opcoes), "letra");
+  for (let n = 0; n < 400; n++) {
+    const segredos = Array.from({ length: 5 }, () => ({ a: novoId(), b: novoId() }));
+    const ids = V.sorteiosAte(segredos, 4, opcoes);
+    assert.deepEqual(V.sorteiosAte(segredos, 4, opcoes), ids);
+    assert.equal(new Set(ids.map((id) => id[0])).size, 5);
+    assert.deepEqual(ids.map((id) => R.sorteioDe(id).vaga).sort(), [...R.FORMACAO].sort());
+    // Cada rodada só depende das anteriores: os segredos seguintes não mudam o que já saiu.
+    for (let r = 0; r < 5; r++) assert.deepEqual(V.sorteiosAte(segredos.slice(0, r + 1), r, opcoes), ids.slice(0, r + 1));
+    vistas.add(ids[0]);
+  }
+  assert.ok(vistas.size > 40, "a primeira rodada varia");
+});
+test("nome com posição escrita vai ao banco sem parênteses e volta como a mesma pessoa", async () => {
+  const aceito = /^[^ <>&"`=\\/{}()[\];]{1}[^<>&"`=\\/{}()[\];]{0,39}$/;
+  let vistos = 0;
+  for (const mapa of [R.clubes, R.letras().por]) for (const [id, s] of mapa) for (const j of s.jogadores.values()) {
+    const vai = j.nome.replace(/[()]/g, "");
+    assert.match(vai, aceito);
+    if (vai !== j.nome) vistos++;
+    assert.equal(R.avaliar([], id, vai).jogador, j, `${id} ${j.nome}`);
+    assert.match(R.chavePessoa(j.nome, id), /^[a-z0-9_]{1,48}$/);
+  }
+  assert.ok(vistos > 50);
+  const mapas = [], banco = { gravarValor: async (m) => { mapas.push(m); return { ok: true, valor: {} }; } };
+  await V.criar({ banco, pessoa: () => ({ uid: "u" }) }).responder({ salaId: "s", r: 0, lado: "a", sorteioId: "P-MEI", nome: "Pinga (defensor)", vaga: "MEI" });
+  const lance = mapas[0]["salas/s/lances/0/a"], trava = { [lance.p]: { lado: "a" } };
+  assert.equal(lance.n, "Pinga defensor");
+  assert.deepEqual(V.conferirLance("a", "P-MEI", { ...lance, em: 1 }, trava, []).item, { v: "MEI", s: "P-MEI", n: "Pinga (defensor)" });
 });

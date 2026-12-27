@@ -8,16 +8,17 @@
   const calmo = matchMedia("(prefers-reduced-motion: reduce)");
   const VAGA = { GOL: "Goleiro", DEF: "Defensor", MEI: "Meia", ATA: "Atacante" };
   const CAMISA = [1, 3, 8, 10, 9];
-  // O que cada sorteio traz. Os dois primeiros também valem ao vivo.
+  // O que cada sorteio traz. Só as maletas não valem ao vivo.
   const DE_CLUBE = { epoca: "Clube e época", clube: "Só o clube" };
-  const TIPOS = { ...DE_CLUBE, letra: "Letra inicial", maletas: "Maletas" };
+  const AO_VIVO = { ...DE_CLUBE, letra: "Letra inicial" };
+  const TIPOS = { ...AO_VIVO, maletas: "Maletas" };
   const SOBRE_O_TIPO = {
     epoca: "Lembre quem jogou no clube naqueles anos.",
     clube: "Vale jogador de qualquer época do clube.",
     letra: "Vem uma letra e uma posição. Vale jogador de qualquer clube.",
     maletas: "Cada um abre uma maleta por posição e fica com quem estiver dentro. Só contra o computador.",
   };
-  const CONTRA_DE = { epoca: ["vivo", "amigo", "pc"], clube: ["vivo", "amigo", "pc"], letra: ["amigo", "pc"], maletas: ["pc"] };
+  const CONTRA_DE = { epoca: ["vivo", "amigo", "pc"], clube: ["vivo", "amigo", "pc"], letra: ["vivo", "amigo", "pc"], maletas: ["pc"] };
   const PACOTES = { BR: "Brasileirão", EU: "Gigantes da Europa" };
   const NIVEIS = { facil: "Fácil", normal: "Normal", dificil: "Difícil" };
   // O que decide os duelos (Regras.DISPUTAS).
@@ -1269,7 +1270,7 @@
   const trofeus = window.Trofeus.criar({ banco, ler, guardar });
   const turma = window.GruposTela.criar({ h, numero, cabeca, pagina, vazio, telaDeEntrada, Cena, medalha, barraDeTrofeus: (...x) => aoVivo.barraDeTrofeus(...x), mostrar, avisar, quandoSair: (f) => aoSair.push(f), ler, guardar, escolha, iniciar, retomar, telaInicio, limparEndereco, compartilhar, linkDe, quemDava, contestados,
     quadraDe: (time) => Quadra.desenhar(h, naQuadra(R.escalar(time)), { compacta: true, forca: true, botao }), conta, banco, botaoEntrar, aoTrocarConta, garantirTermos, menu, icone, trofeus, jogarAoVivo: (gid) => aoVivo.telaCriar({ grupo: gid }), avisarDesafios: (...x) => aoVivo.avisarDesafios(...x) });
-  const aoVivo = window.VivoTela.criar({ h, camisaDaCasa, vestir, botao, cabeca, pagina, entrada, Cena, icone, som, calmo, ICONES_DE, mostrar, avisar, quandoSair: (f) => aoSair.push(f), depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl: window.DUELO_BANCO, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS: DE_CLUBE, PACOTES, DISPUTAS, EXPLICACAO, VAGA, CAMISA, epoca, mais, vence, vagasDe, anotar, trofeus, meusGrupos: turma.meus, telaTrofeus: turma.telaTrofeus });
+  const aoVivo = window.VivoTela.criar({ h, camisaDaCasa, vestir, botao, cabeca, pagina, entrada, Cena, icone, som, calmo, ICONES_DE, mostrar, avisar, quandoSair: (f) => aoSair.push(f), depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl: window.DUELO_BANCO, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS: AO_VIVO, PACOTES, DISPUTAS, EXPLICACAO, rotuloDe, deOnde, veste, semVelho, VAGA, CAMISA, mais, vence, vagasDe, anotar, trofeus, meusGrupos: turma.meus, telaTrofeus: turma.telaTrofeus });
 
   const maletas = window.MaletasTela.criar({ h, botao, icone, Cena, Camisa, VAGA, NIVEIS, EXPLICACAO, som, mostrar, avisar, depois, ler, guardar, quadrado, marca, botaoDeSom, vence, mais, telaInicio, telaDuelos });
 

@@ -39,7 +39,7 @@ async function terminar(sala, quem, vence) {
     assert.equal((await quem.a.vivo.iniciarRodada(sala, r)).ok, true, `iniciar ${r}`);
     for (const lado of ["a", "b"]) {
       if (r === 0 && lado === vence) {
-        const s = V.sorteioDaRodada({ 0: (await quem[lado].vivo.lerSegredos(sala, 0)).valor }, 0, { pacote: "BR" });
+        const s = V.sorteioDaRodada({ 0: (await quem[lado].vivo.lerSegredos(sala, 0)).valor }, 0, await admin.ler(`salas/${sala}/vivo`));
         const [j] = require("../regras.js").sorteioDe(s).jogadores.values();
         assert.equal((await quem[lado].vivo.responder({ salaId: sala, r, lado, sorteioId: s, nome: j.nome, vaga: j.vagas[0] })).ok, true);
       } else assert.equal((await quem[lado].vivo.passar({ salaId: sala, r, lado })).ok, true);
@@ -176,4 +176,14 @@ test("troféus: registro só de partida de verdade, uma vez, e a conta sai igual
   await assert.rejects(bia.trofeus.abrir(gid, mes()), { motivo: "fora" });
   await ana.grupos.apagar(gid);
   assert.equal(await admin.ler("trofeus"), null, "apagar o grupo leva os troféus");
+});
+
+test("troféus: partida de letra inicial conta como as outras", async () => {
+  const { ana, bia, gid } = await turma();
+  const letra = await jogar(ana, bia, "b", { grupo: gid, pacote: "TODOS" }), clube = await jogar(ana, bia, "a", { grupo: gid });
+  await Promise.all([ana.trofeus.registrar(gid, letra), bia.trofeus.registrar(gid, clube)]);
+  const [pa, pb] = await Promise.all([ana.trofeus.abrir(gid, mes()), bia.trofeus.abrir(gid, mes())]);
+  assert.deepEqual([...pa.pessoas], [...pb.pessoas]);
+  assert.deepEqual([pa.mudou.get(letra).a, pa.mudou.get(letra).b], [0, 30]);
+  assert.equal(pa.mudou.get(clube).vale, true);
 });

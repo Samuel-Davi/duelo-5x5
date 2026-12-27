@@ -20,6 +20,8 @@
   const nomeSeguro = (s) => R.limparNome(s, 24) || "Jogador";
 
   // ---------- Sorteio determinístico por rodada a partir dos dois segredos ----------
+  // O que cada sorteio da sala traz. Pacote "TODOS" é a letra inicial, que usa a base inteira.
+  const tipoDaSala = ({ pacote, clube }) => (pacote === "TODOS" ? "letra" : clube ? "clube" : "epoca");
   // FNV-1a 32 bits + mulberry32: gera o mesmo clube nos dois clientes sem revelar rodadas futuras.
   function sementeDe(texto) {
     let h = 0x811c9dc5;
@@ -41,16 +43,18 @@
   }
   // Calcula os sorteios das rodadas 0..ate usando apenas os segredos revelados até `ate`.
   function sorteiosAte(segredos, ate, opcoes) {
-    const todos = candidatosDe(opcoes);
+    const letra = tipoDaSala(opcoes) === "letra", todos = letra ? [] : candidatosDe(opcoes);
     const usados = new Set(), ids = [];
     for (let i = 0; i <= ate; i++) {
       const par = segredos && segredos[i];
       if (!par || typeof par.a !== "string" || typeof par.b !== "string") return null;
-      const livres = todos.filter((s) => !usados.has(s.clube));
+      // Nas letras: uma letra que ainda não saiu, em uma vaga do time que ainda não foi sorteada.
+      const livres = letra ? R.vagasLivres(ids.map((id) => ({ v: R.sorteioDe(id).vaga }))).flatMap((v) => R.letras().lista.filter((l) => !usados.has(l)).map((l) => R.sorteioDe(`${l}-${v}`)))
+        : todos.filter((s) => !usados.has(s.clube));
       if (!livres.length) return null;
       const k = Math.floor(proximoNumero(sementeDe(`${par.a}:${par.b}:${i}`)) * livres.length);
       const escolhido = livres[k];
-      usados.add(escolhido.clube);
+      usados.add(escolhido.letra || escolhido.clube);
       ids.push(escolhido.id);
     }
     return ids;
@@ -235,7 +239,7 @@
       const p = eu();
       if (!p) return { ok: false, motivo: "login" };
       const d = R.disputaDe(disputa);
-      if (clube && d === "velho") return { ok: false, motivo: "invalido" };
+      if ((clube && pacote === "TODOS") || (d === "velho" && tipoDaSala({ pacote, clube }) !== "epoca")) return { ok: false, motivo: "invalido" };
       const sala = gerarId();
       const limpo = nomeSeguro(nome || p.nome);
       const segredos = Array.from({ length: RODADAS }, () => gerarId());
@@ -393,7 +397,8 @@
       const chavePronto = `salas/${salaId}/vivo/rodadas/${r}/pronto/${lado}`;
       const mapa = {
         [`salas/${salaId}/trava/${r}/${chave}`]: { lado, em: AGORA },
-        [`salas/${salaId}/lances/${r}/${lado}`]: { n: nome, v: vaga, p: chave, em: AGORA, pena },
+        // O banco não aceita parênteses: "Felipe (goleiro)" vai como "Felipe goleiro", que avaliar() reconhece.
+        [`salas/${salaId}/lances/${r}/${lado}`]: { n: nome.replace(/[()]/g, ""), v: vaga, p: chave, em: AGORA, pena },
         [chavePronto]: AGORA,
       };
       const res = await gravarComRelogio(mapa, chavePronto);
@@ -497,7 +502,7 @@
 
   const api = {
     GIRO, TEMPO, EXTRA, MARGEM, INTERVALO, RODADAS, LIMITE_BASE, LIMITE_EXTRA,
-    outroLado, sorteiosAte, sorteioDaRodada, temExtra, limiteDe, fimDaRodada, rodadaEncerrada,
+    outroLado, tipoDaSala, sorteiosAte, sorteioDaRodada, temExtra, limiteDe, fimDaRodada, rodadaEncerrada,
     podeIniciarRodada, tempoPessoal, rivalSumiu, salaLembrada, conferirLance, conferirRodada, montarTimes, julgar,
     aplicarEvento, criar,
   };
