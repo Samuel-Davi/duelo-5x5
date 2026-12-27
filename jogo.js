@@ -482,6 +482,8 @@
     if (jogo.modo === "pc") {
       itens.push(h("button", { class: "acao", type: "button", onclick: () => iniciar({ modo: "pc", nivel: jogo.nivel, ...igual(jogo) }) }, "Jogar de novo"),
         h("button", { class: "acao segunda", type: "button", onclick: () => telaMeuTime(jogo, jogo.eu) }, "Desafiar um amigo com este time"));
+    } else if (jogo.modo === "vivo") {
+      if (jogo.jogarDeNovo) itens.push(h("button", { class: "acao", type: "button", onclick: jogo.jogarDeNovo }, "Jogar de novo"));
     } else if (jogo.reg) {
       itens.push(areaOnline(jogo), convidarParaConta(jogo.reg.duelo));
     } else if (jogo.codigo) {
@@ -828,6 +830,7 @@
       escolha("Nível do computador", "nivel", NIVEIS, pref.nivel, mudar("nivel")),
       h("button", { class: "acao", type: "button", onclick: () => iniciar({ modo: "pc", ...pref, clube: pref.tipo === "clube" }) }, "Jogar contra o computador"),
       h("button", { class: "acao segunda", type: "button", onclick: () => iniciar({ modo: "criar", pacote: pref.pacote, disputa: pref.disputa, clube: pref.tipo === "clube" }) }, "Desafiar um amigo"),
+      conta.ligada && banco.ligado ? h("button", { class: "acao segunda", type: "button", onclick: () => aoVivo.telaCriar(pref) }, "Jogar ao vivo") : null,
       confrontos,
       duelos,
       turma.cartaoDoDia(),
@@ -854,7 +857,7 @@
 
   // ---------- Conta (opcional) ----------
   // Ao mudar os termos, subir a versão: quem já tem conta aceita de novo antes de usar o que mudou (garantirTermos).
-  const TERMOS_V = 2;
+  const TERMOS_V = 3;
   // Só troca de pessoa ou de nome redesenha a tela. O aceite de termos novos não: apagaria o que está em andamento nela.
   const aoTrocarConta = (f) => {
     const quem = (eu) => (eu ? `${eu.uid} ${eu.nome}` : "");
@@ -952,7 +955,7 @@
       } }, "Aceitar e continuar");
       const janela = h("dialog", { class: "aceite", "aria-labelledby": "titulo-termos", onclose: () => { janela.remove(); pronto(aceitou); } }, h("div", { class: "pilha" },
         h("h2", { id: "titulo-termos" }, "Os termos mudaram"),
-        h("p", null, "Agora o jogo tem desafio do dia, grupos e rankings. Quem está no mesmo grupo vê seu nome no jogo, seus pontos, seu tempo e, depois de jogar, seu time do dia."),
+        h("p", null, "Agora o jogo tem desafio do dia, grupos, rankings e salas ao vivo. Quem tem o link da sala ao vivo vê seu nome no jogo, suas escolhas e o resultado."),
         h("label", { class: "caixa-aceite" }, aceito, h("span", null, "Aceito os novos ", fora("termos.html", "Termos"), " e a ", fora("privacidade.html", "Política de Privacidade"), ".")),
         erro, aceitar, h("button", { class: "leve", type: "button", onclick: () => janela.close() }, "Agora não")));
       document.body.append(janela);
@@ -1004,6 +1007,8 @@
     const salva = partidaSalva();
     const convite = /^#g=([a-z0-9]{22})$/.exec(location.hash);
     if (convite) return turma.telaConviteDeGrupo(convite[1]);
+    const sala = /^#v=([a-z0-9]{22})$/.exec(location.hash);
+    if (sala) return aoVivo.abrirSala(sala[1]);
     const m = /^#([dnr])=([^.]+)(?:\.([a-z0-9]{22}))?$/.exec(location.hash);
     if (!m) {
       if (salva) { P = salva; return telaRodada(); }
@@ -1026,8 +1031,16 @@
   }
   // Continua a partida guardada, se houver.
   const retomar = () => { const salva = partidaSalva(); if (salva) { P = salva; telaRodada(); } return Boolean(salva); };
+  const vagasDe = (lista) => {
+    const copia = lista.slice();
+    return R.FORMACAO.map((v, i) => {
+      const k = copia.findIndex((j) => j.v === v);
+      return { i, v, j: k >= 0 ? copia.splice(k, 1)[0] : null };
+    });
+  };
   const turma = window.GruposTela.criar({ h, numero, camisaDaCasa, mostrar, avisar, quandoSair: (f) => aoSair.push(f), ler, guardar, escolha, iniciar, retomar, telaInicio, limparEndereco, compartilhar, linkDe, quemDava, contestados,
     quadraDe: (time) => Quadra.desenhar(h, naQuadra(R.escalar(time)), { compacta: true, forca: true, botao }), conta, banco, botaoEntrar, aoTrocarConta, garantirTermos });
+  const aoVivo = window.VivoTela.criar({ h, marca, camisaDaCasa, vestir, botao, mostrar, avisar, quandoSair: (f) => aoSair.push(f), depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl: window.DUELO_BANCO, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS, PACOTES, DISPUTAS, EXPLICACAO, VAGA, CAMISA, epoca, mais, vence, vagasDe });
 
   const emDia = () => { rede.reenviar(); sincronizar(); turma.reenviar(); };
   conta.aoMudar(emDia);

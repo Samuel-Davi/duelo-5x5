@@ -1,0 +1,25 @@
+/* Modo ao vivo: sala de espera, avisos em tempo real e revelação entre rodadas. */
+.vivo-raiz { display: grid; gap: 14px; }
+.vivo-rede { padding: 10px 14px; margin-bottom: 10px; background: var(--cartao); color: var(--tinta); font-weight: 600; }
+.vivo-dupla { font: 800 1.45rem/1.1 var(--titulo); text-align: center; }
+.vivo-status { font: 600 1.15rem/1.2 var(--titulo); min-height: 0; }
+.vivo-extra { padding: 12px 14px; background: var(--tinta); color: var(--papel-claro); font-weight: 600; }
+.vivo-aguarde { display: grid; gap: 6px; padding: 16px 14px; background: var(--papel-claro); border: 2px solid var(--tinta); text-align: center; }
+.vivo-raiz [hidden] { display: none; }
+.vivo-confirmado { font: 800 1.35rem/1.1 var(--titulo); }
+.vivo-revelacao { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.vivo-carta { display: grid; gap: 4px; padding: 14px 12px; background: var(--branco); border: 2px solid var(--tinta); min-width: 0; }
+.vivo-carta.minha { background: var(--tinta); color: var(--papel-claro); }
+.vivo-carta strong { font: 800 1.45rem/1.05 var(--titulo); overflow-wrap: anywhere; }
+.vivo-dono { font: 600 1rem/1.1 var(--titulo); opacity: .85; overflow-wrap: anywhere; }
+.vivo-detalhe { font-size: .95rem; line-height: 1.25; }
+.vivo-proxima { font: 600 1.15rem/1.2 var(--titulo); text-align: center; }
+
+@media (max-width: 350px) {
+  .vivo-revelacao { gap: 8px; }
+  .vivo-carta { padding: 10px 8px; }
+  .vivo-carta strong { font-size: 1.25rem; }
+}
+@media (max-height: 470px) and (max-width: 520px) {
+  .vivo-status { font-size: 1rem; }
+}
