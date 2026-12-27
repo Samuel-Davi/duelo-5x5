@@ -88,12 +88,13 @@
     if (agora < inicioJogo) return { fase: "giro", giro: inicioJogo - agora, resta: Math.max(0, total - Math.max(0, pena || 0)), fim: fimNominal };
     return { fase: agora < fimNominal ? "jogando" : "esgotado", giro: 0, resta: Math.max(0, fimNominal - agora), fim: fimNominal };
   }
-  // Devolve o índice da rodada (1..4) se o rival ficou 2 rodadas seguidas encerradas sem responder, ou null.
+  // Devolve o índice da rodada (1..4) se o rival ficou 2 rodadas seguidas encerradas sem responder e não voltou depois, ou null.
   function rivalSumiu(vivo, meuLado, agora) {
     if (!vivo || vivo.estado !== "jogando" || !vivo.rodadas) return null;
     const rival = outroLado(meuLado);
     for (let r = RODADAS - 1; r >= 1; r--) {
       const cur = vivo.rodadas[r], prev = vivo.rodadas[r - 1];
+      if (cur && cur.pronto && cur.pronto[rival]) return null;
       if (!cur || !prev || !rodadaEncerrada(cur, agora)) continue;
       const semCur = !(cur.pronto && cur.pronto[rival]);
       const semPrev = !(prev.pronto && prev.pronto[rival]);
@@ -101,6 +102,10 @@
     }
     return null;
   }
+
+  // ---------- Sala lembrada no aparelho, para voltar depois de sair ----------
+  const LEMBRAR_SALA = 3 * 60 * 60 * 1000;
+  const salaLembrada = (g, uid, agora) => (g && uid && g.uid === uid && R.ID.test(g.sala) && agora >= g.em && agora - g.em < LEMBRAR_SALA ? g.sala : null);
 
   // ---------- Conferência de lances revelados (chavePessoa + trava) ----------
   function conferirLance(lado, sorteioId, lance, trava, timeAnterior) {
@@ -181,7 +186,7 @@
   }
 
   // ---------- Cliente da sala (REST + EventSource) ----------
-  function criar({ banco, pessoa, url = "", consulta = "", EventSourceImpl = raiz.EventSource, agoraLocal = () => Date.now(), gerarId = novoId }) {
+  function criar({ banco, pessoa, url = "", consulta = "", EventSourceImpl = raiz.EventSource, agoraLocal = () => Date.now(), gerarId = novoId, esperar = (ms) => new Promise((f) => setTimeout(f, ms)) }) {
     const base = String(url || "").replace(/\/+$/, "");
     const sufixo = consulta ? `?${String(consulta).replace(/^\?/, "")}` : "";
     let desvio = 0, sincronizado = false;
@@ -294,6 +299,37 @@
       return { ok: true, lances: lances.valor || {}, trava: trava.valor || {} };
     }
 
+    // Lê tudo o que o placar final precisa. Se faltar qualquer parte devolve { ok: false }: nunca um placar pela metade.
+    async function lerResultado(salaId) {
+      const rv = await lerVivo(salaId);
+      if (!rv.ok || !rv.valor) return { ok: false, motivo: rv.ok || !rv.tentarDepois ? "recusado" : "rede" };
+      const vivo = rv.valor, info = vivo.rodadas || [];
+      const segredos = {}, lances = {}, travas = {};
+      const indices = Array.from({ length: RODADAS }, (_, i) => i).filter((i) => info[i] && Number.isFinite(info[i].inicio));
+      const partes = await Promise.all(indices.flatMap((i) => [
+        lerSegredos(salaId, i).then((s) => {
+          if (!s.ok || !s.valor || !s.valor.a || !s.valor.b) return false;
+          segredos[i] = s.valor;
+          return true;
+        }),
+        (async () => {
+          // Ninguém respondeu: não há o que ler, e a partida já está parada.
+          if (!info[i].pronto) { lances[i] = {}; travas[i] = {}; return true; }
+          // Encerrada no meio de uma rodada: o banco só abre as respostas no limite dela.
+          for (let gasto = 0; ; gasto += 2000) {
+            const rev = await lerRevelacao(salaId, i);
+            if (rev.ok) { lances[i] = rev.lances; travas[i] = rev.trava; return true; }
+            if (rev.motivo !== "fechada" || gasto > LIMITE_EXTRA) return false;
+            await esperar(2000);
+          }
+        })(),
+      ]));
+      if (partes.includes(false)) return { ok: false, motivo: "rede" };
+      const ids = indices.length ? sorteiosAte(segredos, indices.length - 1, { pacote: vivo.pacote, clube: Boolean(vivo.clube) }) : [];
+      if (!ids) return { ok: false, motivo: "recusado" };
+      return { ok: true, vivo, ids, lances, travas };
+    }
+
     // Responde uma rodada: grava trava + lance + pronto atomicamente.
     // Se recusado (401) e ainda sem extra na rodada, pede `extra/$r/$lado` ao banco;
     // só retorna { motivo: "pegado", extra: true } se o banco confirmar a gravação do extra.
@@ -364,7 +400,7 @@
 
     // Abre 1 único EventSource em /salas/{salaId}/vivo.json (sem token na URL, compatível com plateia).
     function acompanhar(salaId, aoMudar, aoErro) {
-      if (!base || !EventSourceImpl || !R.ID.test(salaId)) return { fechar() {}, reconectar() {} };
+      if (!base || !EventSourceImpl || !R.ID.test(salaId)) return { fechar() {}, pausar() {}, reconectar() {} };
       let es = null, vivo = null, ativo = true, espera = 500, timer = null;
       const limpar = () => { if (timer) { clearTimeout(timer); timer = null; } if (es) { es.close(); es = null; } };
       const abrir = () => {
@@ -395,13 +431,15 @@
       abrir();
       return {
         fechar() { ativo = false; limpar(); },
+        // Solta a conexão ao sair da página; `reconectar` a abre de novo se o navegador trouxer a página de volta.
+        pausar() { limpar(); },
         reconectar() { if (ativo) { espera = 500; abrir(); } },
       };
     }
 
     return {
       criarSala, entrarSala, identificarLado, sincronizarRelogio, iniciarRodada,
-      lerVivo, lerSegredos, lerMeuExtra, lerMeuLance, lerRevelacao,
+      lerVivo, lerSegredos, lerMeuExtra, lerMeuLance, lerRevelacao, lerResultado,
       responder, passar, encerrar, acompanhar,
       agoraServidor, desvio: () => desvio, sincronizado: () => sincronizado,
     };
@@ -410,7 +448,7 @@
   const api = {
     GIRO, TEMPO, EXTRA, MARGEM, INTERVALO, RODADAS, LIMITE_BASE, LIMITE_EXTRA,
     outroLado, sorteiosAte, sorteioDaRodada, temExtra, limiteDe, fimDaRodada, rodadaEncerrada,
-    podeIniciarRodada, tempoPessoal, rivalSumiu, conferirLance, conferirRodada, montarTimes,
+    podeIniciarRodada, tempoPessoal, rivalSumiu, salaLembrada, conferirLance, conferirRodada, montarTimes,
     aplicarEvento, criar,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

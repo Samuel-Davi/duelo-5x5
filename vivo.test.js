@@ -132,6 +132,11 @@ test("rivalSumiu só libera após 2 rodadas seguidas encerradas sem resposta do 
   assert.equal(V.rivalSumiu({ estado: "jogando", rodadas: { 0: r0SemB, 1: r1SemB } }, "a", 53499), null);
   assert.equal(V.rivalSumiu({ estado: "jogando", rodadas: { 0: r0SemB, 1: r1SemB } }, "a", 53500), 1);
   assert.equal(V.rivalSumiu({ estado: "jogando", rodadas: { 0: r0SemB, 1: r1ComB } }, "a", 53500), null);
+  // O rival voltou e respondeu depois: a ausência antiga não vale mais, nem com rodada nova aberta em seguida.
+  const r2ComB = { inicio: 60000, pronto: { b: 65000 } }, r2SemB = { inicio: 60000, pronto: { a: 65000 } };
+  assert.equal(V.rivalSumiu({ estado: "jogando", rodadas: [r0SemB, r1SemB, r2SemB] }, "a", 66000), 1);
+  assert.equal(V.rivalSumiu({ estado: "jogando", rodadas: [r0SemB, r1SemB, r2ComB] }, "a", 66000), null);
+  assert.equal(V.rivalSumiu({ estado: "jogando", rodadas: [r0SemB, r1SemB, r2ComB, { inicio: 90000 }] }, "a", 91000), null);
 });
 
 test("conferirRodada rejeita chave p falsificada e resolve duplicata pela trava", () => {
@@ -287,6 +292,57 @@ test("acompanhar aplica eventos put/patch do EventSource, reconecta em erro e fe
   assert.deepEqual(erros, ["rede"]);
   h.reconectar();
   assert.equal(abertos.length, 2);
-  h.fechar();
+  // Sair da página solta a conexão, e voltar pelo navegador a abre de novo.
+  h.pausar();
   assert.equal(abertos[1].closed, true);
+  h.reconectar();
+  assert.equal(abertos.length, 3);
+  abertos[2].emit("put", { data: JSON.stringify({ path: "/", data: { estado: "jogando" } }) });
+  assert.equal(estados.at(-1).estado, "jogando");
+  h.fechar();
+  assert.equal(abertos[2].closed, true);
+  h.reconectar();
+  assert.equal(abertos.length, 3);
+});
+
+test("salaLembrada só devolve a sala para a mesma pessoa e por 3 horas", () => {
+  const g = { sala: "a".repeat(22), uid: "ana", em: 1000 }, hora = 3600000;
+  assert.equal(V.salaLembrada(g, "ana", 2000), g.sala);
+  assert.equal(V.salaLembrada(g, "bia", 2000), null);
+  assert.equal(V.salaLembrada(g, null, 2000), null);
+  assert.equal(V.salaLembrada(g, "ana", 1000 + 3 * hora), null);
+  assert.equal(V.salaLembrada({ ...g, sala: "<b>" }, "ana", 2000), null);
+  assert.equal(V.salaLembrada(null, "ana", 2000), null);
+});
+
+test("lerResultado nunca devolve placar pela metade: qualquer leitura que falha vira erro", async () => {
+  const sala = "a".repeat(22), seg = { a: "x".repeat(22), b: "y".repeat(22) };
+  const vivo = { estado: "fim", pacote: "BR", disputa: "forca", clube: false, jogadores: { a: { nome: "Ana" }, b: { nome: "Bia" } },
+    rodadas: [{ inicio: 1, pronto: { a: 2, b: 3 } }, { inicio: 30000, pronto: { a: 30002 } }, { inicio: 60000 }] };
+  const montar = (falha, fechadas = 0) => {
+    const lidos = [], esperas = [];
+    const buscar = async (u) => {
+      const caminho = new URL(u).pathname.replace(/^\/salas\/[^/]+\/|\.json$/g, "");
+      lidos.push(caminho);
+      if (caminho === falha) throw new Error("sem rede");
+      if (caminho === "lances/1" && fechadas-- > 0) return { ok: false, status: 401, json: async () => ({ error: "Permission denied" }) };
+      const valor = caminho === "vivo" ? vivo : caminho.startsWith("segredos/") ? seg : {};
+      return { ok: true, status: 200, json: async () => valor };
+    };
+    return { lidos, esperas, v: V.criar({ banco: B.criar({ url: "https://x.test", buscar }), url: "https://x.test", esperar: async (ms) => { esperas.push(ms); } }) };
+  };
+  const bom = montar(null), r = await bom.v.lerResultado(sala);
+  assert.equal(r.ok, true);
+  assert.equal(r.ids.length, 3);
+  assert.equal(bom.lidos.includes("lances/2"), false, "rodada sem resposta nenhuma não precisa de leitura");
+  for (const falha of ["vivo", "segredos/0", "segredos/2", "lances/0", "trava/0", "lances/1"]) {
+    assert.deepEqual(await montar(falha).v.lerResultado(sala), { ok: false, motivo: "rede" }, falha);
+  }
+  // Rodada ainda aberta no banco: espera e tenta de novo, mas não para sempre.
+  const aberta = montar(null, 3);
+  assert.equal((await aberta.v.lerResultado(sala)).ok, true);
+  assert.equal(aberta.esperas.length, 3);
+  const nunca = montar(null, Infinity);
+  assert.equal((await nunca.v.lerResultado(sala)).ok, false);
+  assert.ok(nunca.esperas.length < 20);
 });

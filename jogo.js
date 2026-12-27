@@ -821,6 +821,7 @@
     mostrar(h("div", { class: "pilha inicio casa" },
       h("header", { class: "topo" }, marca(), botaoConta(retornoConta)),
       retornoConta,
+      conta.ligada && banco.ligado ? aoVivo.voltarParaSala() : null,
       novidades,
       h("div", { class: "abertura" }, h("h1", { class: "pergunta" }, "Quem vestiu esta camisa?"), vitrine,
         h("p", { class: "sub" }, "Você tem 20 segundos por sorteio. Monte um time de cinco e dispute posição por posição.")),

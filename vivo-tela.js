@@ -102,7 +102,10 @@
         return telaErro("Sala não encontrada", "Esta sala não existe ou o link veio incompleto.");
       }
       const dados = rv.valor;
-      if (!dados || !dados.jogadores || !dados.jogadores.a) return telaErro("Sala não encontrada", "Esta sala não existe ou o link veio incompleto.");
+      if (!dados || !dados.jogadores || !dados.jogadores.a) {
+        if ((ler("vivoSala", null) || {}).sala === salaId) guardar("vivoSala", null);
+        return telaErro("Sala não encontrada", "Esta sala não existe ou o link veio incompleto.");
+      }
 
       const eu = conta.atual();
       const donoNome = dados.jogadores.a.nome;
@@ -176,8 +179,10 @@
       const rival = V.outroLado(lado);
       let estado = inicial;
       const segredos = {}, sorteios = [], lances = {}, travas = {}, meuExtra = {}, meuLance = {}, contestados = [];
-      let telaAtual = "", rodadaEmTela = -1, faseEmTela = "", encerrando = false, iniciandoRodada = -1, buscandoFim = false, desconectado = false;
+      let telaAtual = "", rodadaEmTela = -1, faseEmTela = "", encerrando = false, iniciandoRodada = -1, naSala = true, desconectado = false;
       const buscouSeg = new Set(), buscouRev = new Set(), buscouMeu = new Set();
+
+      guardar("vivoSala", { sala: salaId, uid: conta.atual().uid, em: Date.now() });
 
       const raizTela = h("div", { class: "vivo-raiz" });
       const bannerRede = h("p", { class: "vivo-rede", role: "alert" });
@@ -185,7 +190,7 @@
 
       const avisoRede = (txt) => { bannerRede.textContent = txt || ""; };
       const sairDaSala = () => {
-        if (estado && estado.estado === "jogando" && !confirm("Sair da sala ao vivo? O relógio continua correndo para o seu adversário.")) return;
+        if (estado && estado.estado === "jogando" && !confirm("Sair da sala ao vivo? O relógio continua correndo. Dá para voltar pela tela inicial.")) return;
         sub.fechar();
         limparEndereco();
         telaInicio();
@@ -206,6 +211,7 @@
         if (estado && estado.estado === "fim") return;
         await vivo.sincronizarRelogio(salaId, lado);
         const rv = await vivo.lerVivo(salaId);
+        if (!naSala || (estado && estado.estado === "fim")) return;
         if (rv.ok && rv.valor) {
           desconectado = false;
           avisoRede("");
@@ -219,17 +225,22 @@
         resincronizar();
       };
       const aoFicarOffline = () => { desconectado = true; avisoRede("Sem internet. Tentando voltar..."); };
-      const aoFecharPagina = () => sub.fechar();
+      // O navegador pode guardar a página ao sair e trazê-la de volta como estava: solta a conexão e reabre na volta.
+      const aoFecharPagina = () => sub.pausar();
+      const aoReabrirPagina = (ev) => { if (ev.persisted) aoVoltar(); };
       document.addEventListener("visibilitychange", aoVoltar);
       addEventListener("online", aoVoltar);
       addEventListener("offline", aoFicarOffline);
       addEventListener("pagehide", aoFecharPagina);
+      addEventListener("pageshow", aoReabrirPagina);
       quandoSair(() => {
+        naSala = false;
         sub.fechar();
         document.removeEventListener("visibilitychange", aoVoltar);
         removeEventListener("online", aoVoltar);
         removeEventListener("offline", aoFicarOffline);
         removeEventListener("pagehide", aoFecharPagina);
+        removeEventListener("pageshow", aoReabrirPagina);
       });
       resincronizar();
 
@@ -310,6 +321,26 @@
         return tm[lado].time;
       }
 
+      // Aviso de rival ausente. Some sozinho se ele voltar a responder.
+      function caixaAbandono() {
+        const caixa = h("div", { class: "pilha" });
+        let mostrada = null;
+        const pintar = () => {
+          const rodada = V.rivalSumiu(estado, lado, vivo.agoraServidor());
+          if (rodada === mostrada) return;
+          mostrada = rodada;
+          if (rodada === null) return caixa.replaceChildren();
+          const encBtn = btn("acao segunda perigo", "Encerrar a partida", async () => {
+            encBtn.disabled = true;
+            const res = await vivo.encerrar(salaId, { lado, r: rodada });
+            if (!res.ok) encBtn.disabled = false;
+          });
+          caixa.replaceChildren(h("p", { class: "nota-local" }, `${estado.jogadores[rival].nome} não respondeu nas últimas duas rodadas.`), encBtn);
+        };
+        pintar();
+        return { caixa, pintar };
+      }
+
       function pintarEspera() {
         onTick = null;
         const link = () => linkDe("v", salaId);
@@ -332,6 +363,8 @@
         const d = R.disputaDe(estado.disputa);
         const tipoTxt = estado.clube ? "Só o clube: vale jogador de qualquer época" : "Clube e época";
         const retorno = h("p", { role: "status" });
+        // Só quem criou a sala começa: ele pode estar fora da tela, mandando o convite.
+        const dono = lado === "a", nomeA = estado.jogadores.a.nome, nomeB = estado.jogadores.b.nome;
         const comecar = btn("acao", "Começar", async () => {
           comecar.disabled = true;
           retorno.textContent = "Começando...";
@@ -344,15 +377,16 @@
         raizTela.replaceChildren(h("section", { class: "tela-modo", "aria-labelledby": "modo-titulo" },
           topo(marca(), sairDaSala),
           h("div", { class: "modo-corpo" },
-            h("p", { class: "vivo-dupla" }, `${estado.jogadores.a.nome} x ${estado.jogadores.b.nome}`),
+            h("p", { class: "vivo-dupla" }, `${nomeA} x ${nomeB}`),
             quadroModo(d, false),
             h("ul", { class: "modo-detalhes" },
               h("li", null, tipoTxt),
               h("li", null, PACOTES[estado.pacote]),
               h("li", null, "20 segundos por sorteio")),
-            comecar, retorno)));
-        avisar(`${vence(d)}. ${EXPLICACAO[d]} ${estado.jogadores.a.nome} contra ${estado.jogadores.b.nome}. Toque em Começar.`);
-        comecar.focus({ preventScroll: true });
+            h("p", { class: "vivo-status", role: "status" }, dono ? `${nomeB} entrou na sala.` : `Esperando ${nomeA} começar...`),
+            dono ? comecar : null, retorno)));
+        avisar(`${vence(d)}. ${EXPLICACAO[d]} ${nomeA} contra ${nomeB}. ${dono ? "Toque em Começar." : `Esperando ${nomeA} começar.`}`);
+        if (dono) comecar.focus({ preventScroll: true });
       }
 
       function pintarJogada(r) {
@@ -404,18 +438,7 @@
         const camisa = s ? vestir(s, { girar: emGiro }) : { caixa: h("div", { class: "cabide" }, camisaDaCasa("Sorteando...", "Ao vivo", "?")), trocar() {} };
         const areaInteracao = h("div");
         const areaEspera = h("div", { class: "vivo-aguarde" });
-        const boxAbandono = h("div", { class: "pilha" });
-        const rAbandonoIni = V.rivalSumiu(estado, lado, vivo.agoraServidor());
-        if (rAbandonoIni !== null) {
-          const encBtn = btn("acao segunda perigo", "Encerrar a partida", async () => {
-            encBtn.disabled = true;
-            const res = await vivo.encerrar(salaId, { lado, r: rAbandonoIni });
-            if (!res.ok) encBtn.disabled = false;
-          });
-          boxAbandono.replaceChildren(
-            h("p", { class: "nota-local" }, `${estado.jogadores[rival].nome} não respondeu nas últimas duas rodadas.`),
-            encBtn);
-        }
+        const abandono = caixaAbandono();
 
         let aguardeTexto = "";
         const pintarAguarde = () => {
@@ -430,7 +453,7 @@
         };
 
         areaInteracao.append(faltam, campo, lista, recado, h("div", { class: "atalhos" }, passarBtn));
-        painel.append(camisa.caixa, relogio, statusRival, areaInteracao, areaEspera, boxAbandono);
+        painel.append(camisa.caixa, relogio, statusRival, areaInteracao, areaEspera, abandono.caixa);
         if (jaRespondi()) pintarAguarde();
         else areaEspera.hidden = true;
 
@@ -569,6 +592,7 @@
           const cur = estado && estado.rodadas && estado.rodadas[r];
           if (!cur) return;
           atualizarAvisosRival();
+          abandono.pintar();
           const tp = V.tempoPessoal(cur, lado, pena, agora);
           const total = V.TEMPO + (cur.extra && cur.extra[lado] ? V.EXTRA : 0);
           if (tp.fase === "giro") {
@@ -604,7 +628,7 @@
         const sId = sorteios[r], s = sId && R.sorteioDe(sId);
         const rev = lances[r];
         const contagem = h("p", { class: "vivo-proxima", role: "status" });
-        const boxAbandono = h("div", { class: "pilha" });
+        const abandono = caixaAbandono();
         let corpo;
 
         if (!rev || !sId) {
@@ -628,26 +652,15 @@
           avisar(`Fim da rodada ${r + 1}. Você: ${euTxt}. ${estado.jogadores[rival].nome}: ${eleTxt}.`);
         }
 
-        const rAbandono = V.rivalSumiu(estado, lado, vivo.agoraServidor());
-        if (rAbandono !== null && r < V.RODADAS - 1) {
-          const encBtn = btn("acao segunda perigo", "Encerrar a partida", async () => {
-            encBtn.disabled = true;
-            const res = await vivo.encerrar(salaId, { lado, r: rAbandono });
-            if (!res.ok) encBtn.disabled = false;
-          });
-          boxAbandono.replaceChildren(
-            h("p", { class: "nota-local" }, `${estado.jogadores[rival].nome} não respondeu nas últimas duas rodadas.`),
-            encBtn);
-        }
-
         raizTela.replaceChildren(h("div", { class: "pilha" },
           topo(`Rodada ${r + 1} de ${V.RODADAS}: ${mais(estado.disputa)}`, sairDaSala),
           s ? vestir(s, { n: r + 1 }).caixa : null,
           corpo,
           contagem,
-          boxAbandono));
+          abandono.caixa));
 
         onTick = (agora) => {
+          if (r < V.RODADAS - 1) abandono.pintar();
           const fim = V.fimDaRodada(info);
           const falta = Math.max(0, Math.ceil((fim + V.INTERVALO - agora) / 1000));
           contagem.textContent = r + 1 < V.RODADAS ? (falta > 0 ? `Próximo sorteio em ${falta} s...` : "Abrindo próximo sorteio...")
@@ -657,37 +670,34 @@
       }
 
       async function mostrarResultadoFinal() {
-        if (buscandoFim) return;
-        buscandoFim = true;
         sub.fechar();
         onTick = null;
-        raizTela.replaceChildren(h("div", { class: "pilha" }, topo(marca(), () => { limparEndereco(); telaInicio(); }, "Início"), h("p", { role: "status" }, "Montando o resultado...")));
-
-        const ult = rodadaAtualIndice();
-        for (let i = 0; i <= ult; i++) {
-          if (!segredos[i]) {
-            const rs = await vivo.lerSegredos(salaId, i);
-            if (rs.ok && rs.valor) segredos[i] = rs.valor;
-          }
-          if (!lances[i]) {
-            const rv = await vivo.lerRevelacao(salaId, i);
-            if (rv.ok) { lances[i] = rv.lances; travas[i] = rv.trava; }
-          }
+        const casca = (...partes) => raizTela.replaceChildren(h("div", { class: "pilha inicio" }, topo(marca(), () => { limparEndereco(); telaInicio(); }, "Início"), ...partes));
+        const ultima = (estado.rodadas || [])[rodadaAtualIndice()], fechando = ultima && ultima.pronto && !V.rodadaEncerrada(ultima, vivo.agoraServidor());
+        casca(h("p", { role: "status" }, fechando ? "Montando o resultado. Pode levar até 30 segundos, enquanto a última rodada fecha." : "Montando o resultado..."));
+        const res = await vivo.lerResultado(salaId);
+        if (!naSala) return;
+        if (!res.ok) {
+          const repetir = btn("acao", "Tentar de novo", mostrarResultadoFinal);
+          casca(h("h1", { class: "pergunta" }, "Não deu para montar o resultado"),
+            h("p", { role: "alert" }, "A partida está salva. Confira a internet e tente de novo."), repetir);
+          repetir.focus({ preventScroll: true });
+          return;
         }
-        const ids = ult >= 0 ? (V.sorteiosAte(segredos, ult, opcoes()) || []) : [];
-        const times = V.montarTimes(estado, ids, lances, travas);
+        const times = V.montarTimes(res.vivo, res.ids, res.lances, res.travas);
         guardarPena(salaId, -1, 0);
+        guardar("vivoSala", null);
         limparEndereco();
         telaDuelos({
           modo: "vivo",
           eu: times[lado],
           rival: times[rival],
-          disputa: estado.disputa,
-          pacote: estado.pacote,
-          clube: Boolean(estado.clube),
-          ids,
+          disputa: res.vivo.disputa,
+          pacote: res.vivo.pacote,
+          clube: Boolean(res.vivo.clube),
+          ids: res.ids,
           contestados,
-          jogarDeNovo: () => telaCriar({ pacote: estado.pacote, disputa: estado.disputa, tipo: estado.clube ? "clube" : "epoca" }),
+          jogarDeNovo: () => telaCriar({ pacote: res.vivo.pacote, disputa: res.vivo.disputa, tipo: res.vivo.clube ? "clube" : "epoca" }),
         }, true);
       }
 
@@ -730,7 +740,13 @@
       if (estado) atualizar();
     }
 
-    return { telaCriar, abrirSala };
+    // Atalho da tela inicial para a sala de onde a pessoa saiu antes de a partida acabar.
+    function voltarParaSala() {
+      const eu = conta.atual(), sala = V.salaLembrada(ler("vivoSala", null), eu && eu.uid, Date.now());
+      return sala ? btn("acao", "Voltar para a sala ao vivo", () => { history.replaceState(null, "", linkDe("v", sala)); abrirSala(sala); }) : null;
+    }
+
+    return { telaCriar, abrirSala, voltarParaSala };
   }
 
   raiz.VivoTela = { criar };

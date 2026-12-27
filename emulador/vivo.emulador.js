@@ -355,6 +355,43 @@ test("ao vivo: encerrar partida quando rival some por 2 rodadas seguidas (e recu
   assert.equal(final.encerrada.r, 1);
 });
 
+test("ao vivo: rival que sumiu e voltou a responder não pode mais ser encerrado por ausência antiga", async () => {
+  for (const volta of [2, 3, 4]) {
+    const { ana, bia, sala } = await salaEmAndamento();
+    const fechar = (r) => admin.por(`salas/${sala}/vivo/rodadas/${r}/inicio`, Date.now() - V.LIMITE_BASE - V.INTERVALO - 200);
+    for (let r = 0; r <= volta; r++) {
+      if (r) assert.equal((await ana.iniciarRodada(sala, r)).ok, true, `iniciar ${r}`);
+      if (r < volta) await fechar(r);
+    }
+    assert.equal((await bia.passar({ salaId: sala, r: volta, lado: "b" })).ok, true, "Bia voltou");
+    assert.equal(V.rivalSumiu((await ana.lerVivo(sala)).valor, "a", Date.now()), null);
+    // Mesmo com o cliente adulterado, o banco recusa toda ausência anterior à volta.
+    for (let r = 1; r < volta; r++) {
+      assert.deepEqual(await ana.encerrar(sala, { lado: "a", r }), { ok: false, motivo: "recusado" }, `volta ${volta}, ausência ${r}`);
+    }
+    assert.equal(await admin.ler(`salas/${sala}/vivo/estado`), "jogando");
+  }
+});
+
+test("ao vivo: rival continua ausente com rodada aberta, dá para encerrar e os dois leem o mesmo resultado", async () => {
+  const { ana, bia, sala } = await salaEmAndamento();
+  for (const r of [0, 1, 2]) {
+    if (r) assert.equal((await ana.iniciarRodada(sala, r)).ok, true);
+    if (r < 2) await admin.por(`salas/${sala}/vivo/rodadas/${r}/inicio`, Date.now() - V.LIMITE_BASE - V.INTERVALO - 200);
+  }
+  assert.equal((await ana.passar({ salaId: sala, r: 2, lado: "a" })).ok, true);
+  const vivo = (await ana.lerVivo(sala)).valor;
+  assert.equal(V.rivalSumiu(vivo, "a", Date.now()), 1);
+  assert.equal((await ana.encerrar(sala, { lado: "a", r: 1 })).ok, true);
+  await recusa(juntos("bia", { [`salas/${sala}/lances/2/b`]: { passou: true, em: AGORA, pena: 0 }, [`salas/${sala}/vivo/rodadas/2/pronto/b`]: AGORA }), "responder depois de encerrada");
+  // Falta pouco para a rodada aberta chegar ao limite: os dois esperam por ela e leem a mesma coisa.
+  await admin.por(`salas/${sala}/vivo/rodadas/2/inicio`, Date.now() - V.LIMITE_BASE + 1500);
+  const [a, b] = await Promise.all([ana.lerResultado(sala), bia.lerResultado(sala)]);
+  assert.equal(a.ok, true);
+  assert.equal(a.lances[2].a.passou, true);
+  assert.deepEqual(a, b);
+});
+
 test("ao vivo: sincronizarRelogio e passar rodada funcionam contra as regras reais", async () => {
   const { ana, bia, sala, s0 } = await salaEmAndamento();
   const sync = await ana.sincronizarRelogio(sala, "a");
