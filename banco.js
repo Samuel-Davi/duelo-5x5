@@ -42,6 +42,11 @@
         const r = await pedir("", {}, { method: "PATCH", body: JSON.stringify(mapa) });
         return r.ok ? { ok: true } : r;
       },
+      // Igual a gravar, mas devolve o JSON gravado pelo servidor (inclusive timestamps resolvidos).
+      async gravarValor(mapa) {
+        if (base && !Object.keys(mapa).length) return { ok: true, valor: {} };
+        return pedir("", {}, { method: "PATCH", body: JSON.stringify(mapa) });
+      },
     };
   }
 

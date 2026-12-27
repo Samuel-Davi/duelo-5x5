@@ -140,6 +140,11 @@
   // ---------- Partida ----------
   const origem = (n, s) => sorteioDe(s)?.jogadores.get(n)?.de || { n, s };
   const mesmaPessoa = (nomeA, sA, nomeB, sB) => mesma(origem(nomeA, sA), origem(nomeB, sB));
+  // Chave estável por pessoa, segura como chave no banco: duas entradas coincidem se e só se mesmaPessoa for verdadeiro.
+  function chavePessoa(nome, sorteio) {
+    const de = origem(nome, sorteio), base = normalizar(de.n).replace(/ /g, "_"), g = grupo(de.n, de.s);
+    return g >= 0 ? `${base}__${g}` : base;
+  }
 
   function vagasLivres(time) {
     const livres = FORMACAO.slice();
@@ -343,7 +348,7 @@
     }
   }
 
-  const api = { DISPUTAS, disputaDe, resumo, ID, FORMACAO, RODADAS, TEMPO, PENA, NOMES, sorteios, clubes, sorteioDe, soClube, normalizar, buscar, vagasLivres, avaliar, ficha, sortear, montarComputador, escalar, comparar, codificar, decodificar, limparNome, nomeValido, mesmaPessoa };
+  const api = { DISPUTAS, disputaDe, resumo, ID, FORMACAO, RODADAS, TEMPO, PENA, NOMES, sorteios, clubes, sorteioDe, soClube, normalizar, buscar, vagasLivres, avaliar, ficha, sortear, montarComputador, escalar, comparar, codificar, decodificar, limparNome, nomeValido, mesmaPessoa, chavePessoa };
   if (typeof module !== "undefined") module.exports = api;
   else raiz.Regras = api;
 })(this);
