@@ -5,6 +5,7 @@ Um clube, uma época e 20 segundos para lembrar um jogador. Monte um time de cin
 Jogar: https://samuel-davi.github.io/duelo-5x5/
 
 - `dados.js`: sorteios, jogadores e notas
+- `clubes.js`: ídolos de outras épocas, usados só no jogo "Só o clube", que junta também todas as épocas do clube
 - `corpo.js`: altura e ano de nascimento, da Wikidata (CC0); gerado por `ferramentas/corpo/`
 - `regras.js`: regras do jogo e dos modos (mais forte, mais alto, mais baixo, mais velho), sem tela
 - `rede.js`, `config.js`: resultados e revanches no Firebase Realtime Database

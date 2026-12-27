@@ -143,7 +143,7 @@ button { cursor: pointer; touch-action: manipulation; }
 .lado .dados { min-width: 0; line-height: 1.15; }
 .lado .nome { display: block; font: 600 1.1rem/1.05 var(--titulo); overflow-wrap: anywhere; }
 .lado .forca { font: 800 1.8rem/1 var(--titulo); font-variant-numeric: tabular-nums; }
-.lado .bonus { font: 600 1rem/1 var(--titulo); margin-inline: 5px; white-space: nowrap; }
+.lado .bonus { font: 600 1rem/1 var(--titulo); display: inline-block; white-space: nowrap; }
 .duelo.fechado .lado { visibility: hidden; }
 /* Quem vence o duelo fica no bloco de tinta. */
 .duelo .venceu { background: var(--tinta); color: var(--papel-claro); }

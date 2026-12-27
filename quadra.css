@@ -22,9 +22,9 @@
 .quadra-placa.vaga { background: var(--tinta); color: var(--papel); }
 /* Até duas linhas; o que passar vira reticências. O nome inteiro fica no aria-label. */
 .quadra-nome { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; max-width: 100%; font: 600 1.1rem/1.05 var(--titulo); overflow-wrap: anywhere; }
-.quadra-extra { display: flex; align-items: baseline; justify-content: center; gap: 6px; font: 600 1rem/1.1 var(--titulo); }
+.quadra-extra { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 6px; font: 600 1rem/1.1 var(--titulo); }
 .quadra-extra b { font: 800 1.4rem/1 var(--titulo); font-variant-numeric: tabular-nums; }
-.quadra-extra small { font-size: 1rem; }
+.quadra-extra small { font-size: 1rem; white-space: nowrap; }
 
 /* Compacta: camisa e nome lado a lado, para um não cobrir o outro. */
 .quadra.compacta { margin-bottom: 12px; }

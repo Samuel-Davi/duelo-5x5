@@ -1,6 +1,6 @@
 // Regras do Duelo 5x5. Sem tela aqui: tudo pode ser testado com `node --test`.
 (function (raiz) {
-  const dados = typeof module !== "undefined" ? { ...require("./dados.js"), ...require("./corpo.js") } : { SORTEIOS, HOMONIMOS, APELIDOS, CORPO };
+  const dados = typeof module !== "undefined" ? { ...require("./dados.js"), ...require("./clubes.js"), ...require("./corpo.js") } : { SORTEIOS, CLUBES, MESMOS, HOMONIMOS, APELIDOS, CORPO };
 
   const FORMACAO = ["GOL", "DEF", "MEI", "MEI", "ATA"];
   const RODADAS = 5;
@@ -10,7 +10,7 @@
 
   // O que decide cada duelo. A força é a disputa padrão e não aparece no link.
   // `melhor`: 1 = ganha o maior, -1 = ganha o menor. `medio`: jogador da base sem o dado. `fraco`: nome fora da base.
-  const metros = (cm) => `${(cm / 100).toFixed(2).replace(".", ",")} m`;
+  const metros = (cm) => `${(cm / 100).toFixed(2).replace(".", ",")}\u00a0m`;
   const decimal = (n) => String(Math.round(n * 10) / 10).replace(".", ",");
   const DISPUTAS = {
     forca: { melhor: 1, rotulo: "força" },
@@ -25,14 +25,14 @@
       .replace(/['’.]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 
   // ---------- Base ----------
-  const sorteios = new Map();
-  for (const s of dados.SORTEIOS) {
+  // `de`: o sorteio de onde veio o jogador. É ele que diz qual das pessoas de mesmo nome está ali.
+  function lerJogadores(s) {
     const jogadores = new Map(), corpo = new Map();
     // "Nome altura nascimento", com "?" no que falta. A idade é a do último ano da época.
     for (const texto of dados.CORPO[s.id].split(", ")) {
       const m = /^(.+) (\d{3}|\?) (\d{4}|\?)$/.exec(texto);
       if (!m) throw new Error(`Linha inválida em corpo.js, ${s.id}: "${texto}"`);
-      corpo.set(m[1], { altura: m[2] === "?" ? null : Number(m[2]), idade: m[3] === "?" ? null : s.epoca[1] - Number(m[3]) });
+      corpo.set(m[1], { altura: m[2] === "?" ? null : Number(m[2]), idade: m[3] === "?" || !s.epoca ? null : s.epoca[1] - Number(m[3]) });
     }
     for (const vaga of Object.keys(s.jogadores)) {
       for (const texto of s.jogadores[vaga].split(", ")) {
@@ -40,16 +40,55 @@
         if (!m) throw new Error(`Linha inválida em ${s.id}: "${texto}"`);
         const nota = Number(m[2]);
         const bonus = Number(m[3] || 0);
-        jogadores.set(m[1], { nome: m[1], nota, bonus, forca: nota + bonus, vagas: [vaga, ...m[4].split("/").filter(Boolean)], ...corpo.get(m[1]) });
+        jogadores.set(m[1], { nome: m[1], nota, bonus, forca: nota + bonus, vagas: [vaga, ...m[4].split("/").filter(Boolean)], de: dados.MESMOS[`${s.id}|${m[1]}`] || { n: m[1], s: s.id }, ...corpo.get(m[1]) });
       }
     }
-    sorteios.set(s.id, { id: s.id, pacote: s.pacote, clube: s.clube, epoca: s.epoca, cores: s.cores, jogadores });
+    return jogadores;
   }
+  const sorteios = new Map(dados.SORTEIOS.map((s) => [s.id, { id: s.id, pacote: s.pacote, clube: s.clube, epoca: s.epoca, cores: s.cores, jogadores: lerJogadores(s) }]));
+
+  const grupo = (nome, sorteio) => (Object.hasOwn(dados.HOMONIMOS, nome) ? dados.HOMONIMOS[nome] : []).findIndex((g) => g.includes(sorteio));
+  const mesma = (a, b) => normalizar(a.n) === normalizar(b.n) && grupo(a.n, a.s) === grupo(b.n, b.s);
+
+  // ---------- Só o clube ----------
+  // Um sorteio por clube, sem época: os ídolos de clubes.js mais todas as épocas daquele clube.
+  // Cada pessoa vale a melhor fase dela no clube e joga em qualquer posição que já fez ali.
+  const QUEM = { GOL: "goleiro", DEF: "defensor", MEI: "meia", ATA: "atacante" };
+  function juntar(listas) {
+    const pessoas = [];
+    for (const j of listas.flatMap((l) => [...l.values()])) {
+      const i = pessoas.findIndex((p) => mesma(p.de, j.de));
+      if (i < 0) { pessoas.push(j); continue; }
+      const [forte, outro] = j.forca > pessoas[i].forca ? [j, pessoas[i]] : [pessoas[i], j];
+      pessoas[i] = { ...forte, altura: forte.altura ?? outro.altura, vagas: [...new Set([...forte.vagas, ...outro.vagas])] };
+    }
+    // Duas pessoas com o mesmo nome no mesmo clube: a mais forte fica com o nome.
+    // A outra só entra se jogar em outra posição, com a posição escrita: "Felipe (goleiro)".
+    const jogadores = new Map(), donos = new Map();
+    for (const j of pessoas.sort((a, b) => b.forca - a.forca)) {
+      const chave = normalizar(j.nome), dono = donos.get(chave);
+      if (dono && j.vagas.some((v) => dono.includes(v))) continue;
+      const nome = dono ? `${j.nome} (${QUEM[j.vagas[0]]})` : j.nome;
+      donos.set(chave, [...(dono || []), ...j.vagas]);
+      jogadores.set(nome, { ...j, nome, idade: null });
+    }
+    return jogadores;
+  }
+  const clubes = new Map(dados.CLUBES.map((c) => {
+    const epocas = [...sorteios.values()].filter((s) => s.clube === c.clube), { pacote, cores } = epocas[0];
+    return [c.id, { id: c.id, pacote, clube: c.clube, epoca: null, cores, jogadores: juntar([lerJogadores(c), ...epocas.map((s) => s.jogadores)]) }];
+  }));
+  const sorteioDe = (id) => sorteios.get(id) || clubes.get(id);
+  const soClube = (ids) => clubes.has(ids[0]);
+
   // "Jailson" e "Jaílson" viram uma opção só: a pessoa não tem como saber qual acento é o certo.
-  const unicos = new Map();
-  for (const s of sorteios.values()) for (const nome of s.jogadores.keys()) if (!unicos.has(normalizar(nome))) unicos.set(normalizar(nome), nome);
-  const NOMES = [...unicos.values()];
-  const INDICE = NOMES.map((nome) => ({ nome, chave: normalizar(nome), partes: normalizar(nome).split(" ") }));
+  function indexar(mapa) {
+    const unicos = new Map();
+    for (const s of mapa.values()) for (const nome of s.jogadores.keys()) if (!unicos.has(normalizar(nome))) unicos.set(normalizar(nome), nome);
+    return [...unicos].map(([chave, nome]) => ({ nome, chave, partes: chave.split(" ") }));
+  }
+  const INDICE_EPOCAS = indexar(sorteios), INDICE_CLUBES = indexar(clubes);
+  const NOMES = INDICE_EPOCAS.map((x) => x.nome);
 
   // ---------- Busca ----------
   function quaseIgual(a, b) {
@@ -62,7 +101,8 @@
       (ra.length > 1 && ra[0] === rb[1] && ra[1] === rb[0] && ra.slice(2) === rb.slice(2));
   }
 
-  function buscar(texto, limite = 5) {
+  function buscar(texto, limite = 5, clube = false) {
+    const INDICE = clube ? INDICE_CLUBES : INDICE_EPOCAS;
     const q = normalizar(String(texto).slice(0, 60));
     if (q.replace(/ /g, "").length < 2) return [];
     const apelido = (Object.hasOwn(dados.APELIDOS, q) ? dados.APELIDOS[q] : undefined);
@@ -98,8 +138,8 @@
   }
 
   // ---------- Partida ----------
-  const grupo = (nome, sorteio) => (Object.hasOwn(dados.HOMONIMOS, nome) ? dados.HOMONIMOS[nome] : []).findIndex((g) => g.includes(sorteio));
-  const mesmaPessoa = (nomeA, sA, nomeB, sB) => normalizar(nomeA) === normalizar(nomeB) && grupo(nomeA, sA) === grupo(nomeB, sB);
+  const origem = (n, s) => sorteioDe(s)?.jogadores.get(n)?.de || { n, s };
+  const mesmaPessoa = (nomeA, sA, nomeB, sB) => mesma(origem(nomeA, sA), origem(nomeB, sB));
 
   function vagasLivres(time) {
     const livres = FORMACAO.slice();
@@ -113,7 +153,7 @@
   // Aceita o nome exato, o mesmo nome com outro acento e o nome curto quando só pode ser
   // uma pessoa: "Rafinha" no PSG é o Rafinha Alcântara.
   function achar(id, nome) {
-    const lista = sorteios.get(id).jogadores;
+    const lista = sorteioDe(id).jogadores;
     if (lista.has(nome)) return lista.get(nome);
     const chave = normalizar(nome);
     const igual = [...lista.values()].find((j) => normalizar(j.nome) === chave);
@@ -136,11 +176,11 @@
   // Quanto vale um item do time na disputa. Item: { v: vaga, s: sorteio, n: nome, x: 1 se não está na base }.
   // `valor` decide o duelo; `texto` e `extra` são o que a tela mostra dele.
   function ficha(item, disputa) {
-    const j = item.x ? null : sorteios.get(item.s).jogadores.get(item.n);
+    const j = item.x ? null : sorteioDe(item.s).jogadores.get(item.n);
     const d = DISPUTAS[disputaDe(disputa)];
     if (d.campo) {
       const certo = j ? j[d.campo] : null, valor = j ? certo ?? d.medio : d.fraco;
-      return { valor, bonus: 0, rotulo: d.rotulo, texto: d.escrever(valor), extra: certo != null ? "" : j ? "valor médio" : "fora da base" };
+      return { valor, bonus: 0, rotulo: d.rotulo, texto: d.escrever(valor), extra: certo != null ? "" : j ? "médio" : "fora da base" };
     }
     const { nota, bonus, forca } = j || { nota: 60, bonus: 8, forca: FORCA_FORA_DA_BASE };
     return { nota, bonus, forca, valor: forca, rotulo: d.rotulo, texto: String(forca), extra: bonus ? `inclui +${bonus}` : "" };
@@ -156,8 +196,9 @@
   }
 
   // Cinco sorteios e uma troca, sem repetir clube. Os vistos há pouco vão para o fim da fila; `fora` não entra.
-  function sortear(pacote, rng = Math.random, recentes = [], fora = []) {
-    const todos = embaralhar([...sorteios.values()].filter((s) => s.pacote === pacote && !fora.includes(s.id)), rng);
+  // `clube`: sorteia só o clube, sem época.
+  function sortear(pacote, rng = Math.random, recentes = [], fora = [], clube = false) {
+    const todos = embaralhar([...(clube ? clubes : sorteios).values()].filter((s) => s.pacote === pacote && !fora.includes(s.id)), rng);
     todos.sort((a, b) => recentes.includes(a.id) - recentes.includes(b.id));
     const escolha = [];
     for (const s of todos) {
@@ -184,7 +225,7 @@
       if (rng() < n.branco) { tempo += TEMPO; continue; }
       const livres = vagasLivres(time);
       const vaga = livres[Math.floor(rng() * livres.length)];
-      const opcoes = [...sorteios.get(id).jogadores.values()]
+      const opcoes = [...sorteioDe(id).jogadores.values()]
         .filter((j) => j.vagas.includes(vaga) && !time.some((t) => mesmaPessoa(t.n, t.s, j.nome, id)))
         .sort((a, b) => b.nota - a.nota);
       if (d.campo) {
@@ -273,7 +314,7 @@
       const [v, s, n, x] = item;
       if (!FORMACAO.includes(v) || !permitidos.includes(s) || typeof n !== "string" || !limparNome(n, 40)) return null;
       if (!vagasLivres(time).includes(v) || time.some((t) => t.s === s)) return null;
-      const j = sorteios.get(s).jogadores.get(n);
+      const j = sorteioDe(s).jogadores.get(n);
       if (!x && j && !j.vagas.includes(v)) return null;
       if (j && !x && time.some((t) => !t.x && mesmaPessoa(t.n, t.s, n, s))) return null;
       time.push(j && !x ? { v, s, n } : { v, s, n: limparNome(n, 40), x: 1 });
@@ -287,12 +328,12 @@
       const d = JSON.parse(deBase64(texto));
       if (!Array.isArray(d) || d[0] !== 1 || !Array.isArray(d[1]) || d[1].length !== RODADAS) return null;
       const todos = [...d[1], d[2]];
-      if (new Set(todos).size !== RODADAS + 1 || !todos.every((id) => sorteios.has(id))) return null;
-      const pacote = sorteios.get(d[1][0]).pacote;
-      if (!todos.every((id) => sorteios.get(id).pacote === pacote)) return null;
+      if (new Set(todos).size !== RODADAS + 1 || !todos.every((id) => typeof id === "string" && sorteioDe(id))) return null;
+      const { pacote } = sorteioDe(d[1][0]), clube = soClube(d[1]);
+      if (!todos.every((id) => sorteioDe(id).pacote === pacote && clubes.has(id) === clube)) return null;
       const a = lerLado(d[3], todos);
       const disputa = typeof d[4] === "string" ? d[4] : undefined;
-      if (disputa !== undefined && (disputa === "forca" || disputaDe(disputa) !== disputa)) return null;
+      if (disputa !== undefined && (disputa === "forca" || disputaDe(disputa) !== disputa || (clube && disputa === "velho"))) return null;
       const outro = disputa === undefined ? d[4] : d[5];
       const b = outro === undefined ? null : lerLado(outro, todos);
       if (!a || (outro !== undefined && !b)) return null;
@@ -302,7 +343,7 @@
     }
   }
 
-  const api = { DISPUTAS, disputaDe, resumo, ID, FORMACAO, RODADAS, TEMPO, PENA, NOMES, sorteios, normalizar, buscar, vagasLivres, avaliar, ficha, sortear, montarComputador, escalar, comparar, codificar, decodificar, limparNome, nomeValido, mesmaPessoa };
+  const api = { DISPUTAS, disputaDe, resumo, ID, FORMACAO, RODADAS, TEMPO, PENA, NOMES, sorteios, clubes, sorteioDe, soClube, normalizar, buscar, vagasLivres, avaliar, ficha, sortear, montarComputador, escalar, comparar, codificar, decodificar, limparNome, nomeValido, mesmaPessoa };
   if (typeof module !== "undefined") module.exports = api;
   else raiz.Regras = api;
 })(this);

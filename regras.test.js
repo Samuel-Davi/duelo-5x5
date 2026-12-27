@@ -1,7 +1,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const R = require("./regras.js");
-const { HOMONIMOS, APELIDOS } = require("./dados.js");
+const { SORTEIOS, HOMONIMOS, APELIDOS } = require("./dados.js");
+const { CLUBES } = require("./clubes.js");
 
 const acaso = (n) => () => ((n = (n * 1103515245 + 12345) % 2147483648) / 2147483648);
 const item = (v, s, n) => ({ v, s, n });
@@ -17,8 +18,9 @@ test("base: 42 sorteios, com opções para todas as vagas e notas na escala", ()
 });
 
 test("base: homônimos apontam para sorteios que têm aquele nome", () => {
+  const escritos = Object.fromEntries([...SORTEIOS, ...CLUBES].map((s) => [s.id, Object.values(s.jogadores).flatMap((l) => l.split(", ")).map((t) => t.replace(/ \d\d(\+\d)?(\/[A-Z]{3})*$/, ""))]));
   for (const [nome, grupos] of Object.entries(HOMONIMOS)) {
-    for (const id of grupos.flat()) assert.ok([...R.sorteios.get(id).jogadores.keys()].some((n) => R.normalizar(n) === R.normalizar(nome)), `${nome} ${id}`);
+    for (const id of grupos.flat()) assert.ok(escritos[id].some((n) => R.normalizar(n) === R.normalizar(nome)), `${nome} ${id}`);
   }
 });
 
@@ -174,7 +176,7 @@ test("posições: goleiro não tem segunda vaga e ninguém repete vaga", () => {
 test("corpo: todo jogador tem altura e ano plausíveis, e quase nenhum fica sem o dado", () => {
   const { CORPO } = require("./corpo.js");
   let total = 0, faltam = 0;
-  assert.deepEqual(Object.keys(CORPO).sort(), [...R.sorteios.keys()].sort());
+  assert.deepEqual(Object.keys(CORPO).sort(), [...R.sorteios.keys(), ...R.clubes.keys()].sort());
   for (const s of R.sorteios.values()) {
     assert.equal(CORPO[s.id].split(", ").length, s.jogadores.size, s.id);
     for (const j of s.jogadores.values()) {
@@ -192,7 +194,7 @@ test("disputas: o mais alto, o mais baixo e o mais velho vencem, sem bônus", ()
   assert.equal(R.comparar(alto, baixo, "alto").vencedor, "a");
   assert.equal(R.comparar(alto, baixo, "baixo").vencedor, "b");
   assert.equal(R.comparar(alto, baixo, "velho").duelos[1].a.texto, "35 anos");
-  assert.deepEqual(R.ficha(alto.time[0], "alto"), { valor: 197, bonus: 0, rotulo: "altura", texto: "1,97 m", extra: "" });
+  assert.deepEqual(R.ficha(alto.time[0], "alto"), { valor: 197, bonus: 0, rotulo: "altura", texto: "1,97\u00a0m", extra: "" });
   assert.equal(R.ficha(item("DEF", "fla19", "Pará"), "alto").bonus, 0);
   assert.equal(R.ficha(item("DEF", "fla19", "Pará")).extra, "inclui +8");
 });
@@ -215,7 +217,7 @@ test("disputas: vaga vazia perde mesmo no mais baixo, e duelos iguais vão para 
 
 test("disputas: sem o dado vale o médio, e fora da base vale o fraco", () => {
   const semDado = R.ficha(item("DEF", "san02", "Preto"), "alto");
-  assert.deepEqual([semDado.valor, semDado.extra], [180, "valor médio"]);
+  assert.deepEqual([semDado.valor, semDado.extra], [180, "médio"]);
   const fora = (d) => R.ficha({ ...item("DEF", "san02", "Fulano"), x: 1 }, d);
   assert.deepEqual([fora("alto").valor, fora("baixo").valor, fora("velho").valor, fora("alto").extra], [170, 190, 18, "fora da base"]);
 });

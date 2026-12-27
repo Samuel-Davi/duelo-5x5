@@ -2,7 +2,7 @@
 // Uso: node ferramentas/corpo/gerar.js
 const fs = require("node:fs");
 const path = require("node:path");
-const { SORTEIOS } = require("../../dados.js");
+const { SORTEIOS } = require("../../dados.js"), { CLUBES } = require("../../clubes.js");
 const PESSOAS = require("./pessoas.json"), CORRECOES = require("./correcoes.json");
 
 const LOTE = 250;
@@ -28,7 +28,7 @@ async function gerar() {
     }
   }
   const sem = [];
-  const linhas = SORTEIOS.map((s) => {
+  const linhas = [...SORTEIOS, ...CLUBES].map((s) => {
     const itens = nomesDe(s).map((nome) => {
       const q = PESSOAS[s.id]?.[nome], f = { ...(fatos[q] || {}), ...(CORRECOES[q] || {}) };
       if (!f.altura || !f.ano) sem.push(`${s.id}|${nome}`);
@@ -36,7 +36,7 @@ async function gerar() {
     });
     return `  ${s.id}: ${JSON.stringify(itens.join(", "))},`;
   });
-  fs.writeFileSync(path.join(__dirname, "../../corpo.js"), `// Altura em centímetros e ano de nascimento, na ordem de dados.js. "?" é o que falta. Fonte: Wikidata (CC0).
+  fs.writeFileSync(path.join(__dirname, "../../corpo.js"), `// Altura em centímetros e ano de nascimento, na ordem de dados.js e clubes.js. "?" é o que falta. Fonte: Wikidata (CC0).
 // Para corrigir alguém, mude ferramentas/corpo/correcoes.json e rode ferramentas/corpo/gerar.js.
 const CORPO = {
 ${linhas.join("\n")}
