@@ -9,9 +9,9 @@
 .quadra .contorno { stroke: var(--papel-claro); }
 
 /* Meio-campo, círculo central e as duas áreas. */
-.quadra-campo::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 2px; margin-top: -1px; background: rgb(249 195 202 / .45); }
-.quadra-campo::after { content: ""; position: absolute; left: 50%; top: 50%; width: 24%; aspect-ratio: 1; transform: translate(-50%, -50%); border: 2px solid rgb(249 195 202 / .45); border-radius: 50%; }
-.quadra-area { position: absolute; left: 22%; width: 56%; height: 15%; border: 2px solid rgb(249 195 202 / .45); }
+.quadra-campo::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 2px; margin-top: -1px; background: rgb(185 226 180 / .45); }
+.quadra-campo::after { content: ""; position: absolute; left: 50%; top: 50%; width: 24%; aspect-ratio: 1; transform: translate(-50%, -50%); border: 2px solid rgb(185 226 180 / .45); border-radius: 50%; }
+.quadra-area { position: absolute; left: 22%; width: 56%; height: 15%; border: 2px solid rgb(185 226 180 / .45); }
 .quadra-area.cima { top: -2px; }
 .quadra-area.baixo { bottom: -2px; }
 

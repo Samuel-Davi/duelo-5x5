@@ -3,10 +3,10 @@
 @font-face { font-family: "Barlow Condensed"; font-weight: 800; font-display: swap; src: url("fontes/barlow-condensed-latin-800-normal.woff2") format("woff2"); }
 @font-face { font-family: "Public Sans"; font-weight: 100 900; font-display: swap; src: url("fontes/public-sans-latin-wght-normal.woff2") format("woff2"); }
 
-/* As cores e as fontes do jogo. Papel cor-de-rosa de jornal de esporte, tinta verde. As outras cores vêm das camisas. */
+/* As cores e as fontes do jogo. Papel verde-claro de gramado, tinta verde-escura. As outras cores vêm das camisas. */
 :root {
-  --papel: #f9c3ca;
-  --papel-claro: #ffe6e8;
+  --papel: #b9e2b4;
+  --papel-claro: #e2f5df;
   --tinta: #0b3d2c;
   --branco: #ffffff;
   --cartao: #ffd22e;

@@ -1,4 +1,4 @@
-/* A tela veste a camisa do clube sorteado. O resto é papel rosa e tinta verde, para nenhuma camisa sumir. Cores e fontes em fontes.css. */
+/* A tela veste a camisa do clube sorteado. O resto é papel verde-claro e tinta verde-escura, para nenhuma camisa sumir. Cores e fontes em fontes.css. */
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; background: var(--papel); }
 body { margin: 0; min-height: 100dvh; background: var(--papel); color: var(--tinta); font: 400 16px/1.45 var(--texto); }

@@ -80,7 +80,7 @@
 
   // A camisa do próprio jogo, com o nome de quem convida. Não mostra clube, para não parecer um sorteio.
   function camisaDaCasa(deCima, deBaixo, n) {
-    const casa = { clube: "", cores: ["#0b3d2c", "#f9c3ca", "#f9c3ca"] };
+    const casa = { clube: "", cores: ["#0b3d2c", "#b9e2b4", "#b9e2b4"] };
     return h("div", { class: "cabide", "aria-hidden": "true" }, h("div", { class: "camisa-grande" }, Camisa.costas(casa),
       deCima ? h("div", { class: "nas-costas" + (deCima.length > 11 ? " longo" : "") }, h("b", null, deCima), h("span", null, deBaixo)) : null,
       h("div", { class: "camisa-numero" }, Camisa.numero(n, Camisa.vestir(casa)))));

@@ -6,7 +6,7 @@
   const M = raiz.Camisa || (typeof require === "function" ? require("./camisa.js") : null);
 
   // As mesmas cores e fontes de fontes.css: o canvas não lê as variáveis.
-  const PAPEL = "#f9c3ca", TINTA = "#0b3d2c", LINHA = "rgba(249, 195, 202, .45)";
+  const PAPEL = "#b9e2b4", TINTA = "#0b3d2c", LINHA = "rgba(185, 226, 180, .45)";
   const TITULO = '"Barlow Condensed", "Arial Narrow", "Liberation Sans Narrow", Arial, sans-serif';
   const TEXTO = '"Public Sans", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 
