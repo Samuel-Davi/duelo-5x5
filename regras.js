@@ -17,6 +17,8 @@
     alto: { melhor: 1, campo: "altura", rotulo: "altura", medio: 180, fraco: 170, escrever: metros, media: (cm) => `${decimal(cm)} cm` },
     baixo: { melhor: -1, campo: "altura", rotulo: "altura", medio: 180, fraco: 190, escrever: metros, media: (cm) => `${decimal(cm)} cm` },
     velho: { melhor: 1, campo: "idade", rotulo: "idade", medio: 27, fraco: 18, escrever: (n) => `${n} anos`, media: (n) => `${decimal(n)} anos` },
+    // O mais velho das maletas: sem época não há idade, então vale quem nasceu antes. Não existe em link nem em partida ao vivo.
+    antigo: { melhor: -1, campo: "nasc", rotulo: "ano de nascimento", medio: 1985, fraco: 2005, escrever: String, media: decimal },
   };
   const disputaDe = (d) => (typeof d === "string" && Object.hasOwn(DISPUTAS, d) ? d : "forca");
 
@@ -32,7 +34,7 @@
     for (const texto of dados.CORPO[s.id].split(", ")) {
       const m = /^(.+) (\d{3}|\?) (\d{4}|\?)$/.exec(texto);
       if (!m) throw new Error(`Linha inválida em corpo.js, ${s.id}: "${texto}"`);
-      corpo.set(m[1], { altura: m[2] === "?" ? null : Number(m[2]), idade: m[3] === "?" || !s.epoca ? null : s.epoca[1] - Number(m[3]) });
+      corpo.set(m[1], { altura: m[2] === "?" ? null : Number(m[2]), nasc: m[3] === "?" ? null : Number(m[3]), idade: m[3] === "?" || !s.epoca ? null : s.epoca[1] - Number(m[3]) });
     }
     for (const vaga of Object.keys(s.jogadores)) {
       for (const texto of s.jogadores[vaga].split(", ")) {
@@ -55,17 +57,17 @@
   // Cada pessoa vale a melhor fase dela no clube e joga em qualquer posição que já fez ali.
   const QUEM = { GOL: "goleiro", DEF: "defensor", MEI: "meia", ATA: "atacante" };
   function juntar(listas) {
-    const pessoas = [];
+    const pessoas = new Map();
     for (const j of listas.flatMap((l) => [...l.values()])) {
-      const i = pessoas.findIndex((p) => mesma(p.de, j.de));
-      if (i < 0) { pessoas.push(j); continue; }
-      const [forte, outro] = j.forca > pessoas[i].forca ? [j, pessoas[i]] : [pessoas[i], j];
-      pessoas[i] = { ...forte, altura: forte.altura ?? outro.altura, vagas: [...new Set([...forte.vagas, ...outro.vagas])] };
+      const quem = `${normalizar(j.de.n)}|${grupo(j.de.n, j.de.s)}`, antes = pessoas.get(quem);
+      if (!antes) { pessoas.set(quem, j); continue; }
+      const [forte, outro] = j.forca > antes.forca ? [j, antes] : [antes, j];
+      pessoas.set(quem, { ...forte, altura: forte.altura ?? outro.altura, nasc: forte.nasc ?? outro.nasc, vagas: [...new Set([...forte.vagas, ...outro.vagas])] });
     }
     // Duas pessoas com o mesmo nome no mesmo clube: a mais forte fica com o nome.
     // A outra só entra se jogar em outra posição, com a posição escrita: "Felipe (goleiro)".
     const jogadores = new Map(), donos = new Map();
-    for (const j of pessoas.sort((a, b) => b.forca - a.forca)) {
+    for (const j of [...pessoas.values()].sort((a, b) => b.forca - a.forca)) {
       const chave = normalizar(j.nome), dono = donos.get(chave);
       if (dono && j.vagas.some((v) => dono.includes(v))) continue;
       const nome = dono ? `${j.nome} (${QUEM[j.vagas[0]]})` : j.nome;
@@ -78,8 +80,32 @@
     const epocas = [...sorteios.values()].filter((s) => s.clube === c.clube), { pacote, cores } = epocas[0];
     return [c.id, { id: c.id, pacote, clube: c.clube, epoca: null, cores, jogadores: juntar([lerJogadores(c), ...epocas.map((s) => s.jogadores)]) }];
   }));
-  const sorteioDe = (id) => sorteios.get(id) || clubes.get(id);
   const soClube = (ids) => clubes.has(ids[0]);
+
+  // ---------- Letra inicial ----------
+  // Um sorteio por letra e posição, como "R-DEF", com a base inteira. Só entram letras com gente em todas as posições.
+  // Montado na primeira vez que alguém usa: quem joga outro modo não paga por isso.
+  const LETRA = /^([A-Z])-(GOL|DEF|MEI|ATA)$/, POSICOES = ["GOL", "DEF", "MEI", "ATA"], MINIMO_POR_LETRA = 10;
+  const CORES_POR_VAGA = { GOL: ["#ffd22e", "#062a1e", "#062a1e"], DEF: ["#0b3d2c", "#b9e2b4", "#b9e2b4"], MEI: ["#e2f5df", "#0b3d2c", "#0b3d2c"], ATA: ["#8f0b1c", "#ffffff", "#ffffff"] };
+  let base = null;
+  function letras() {
+    if (base) return base;
+    const todos = juntar([...dados.CLUBES.map(lerJogadores), ...[...sorteios.values()].map((s) => s.jogadores)]), por = new Map();
+    for (const j of todos.values()) {
+      const letra = normalizar(j.nome)[0].toUpperCase();
+      for (const vaga of j.vagas) {
+        const id = `${letra}-${vaga}`;
+        if (!por.has(id)) por.set(id, { id, pacote: "TODOS", letra, vaga, clube: "", epoca: null, cores: CORES_POR_VAGA[vaga], jogadores: new Map() });
+        por.get(id).jogadores.set(j.nome, { ...j, vagas: [vaga] });
+      }
+    }
+    const lista = [...new Set([...por.values()].map((s) => s.letra))].filter((l) => POSICOES.every((v) => por.get(`${l}-${v}`)?.jogadores.size >= MINIMO_POR_LETRA)).sort();
+    return (base = { lista, por: new Map([...por].filter(([, s]) => lista.includes(s.letra))), indice: indexar(new Map([["", { jogadores: todos }]])) });
+  }
+  const sorteioDe = (id) => sorteios.get(id) || clubes.get(id) || (LETRA.test(id) ? letras().por.get(id) : undefined);
+  const tipoDe = (ids) => (soClube(ids) ? "clube" : LETRA.test(ids[0]) ? "letra" : "epoca");
+  // A reserva de uma partida de letras é só a letra: a posição é a do sorteio trocado.
+  const reservaPara = (reserva, atual) => (LETRA.test(reserva) ? `${reserva[0]}-${LETRA.exec(atual)[2]}` : reserva);
 
   // "Jailson" e "Jaílson" viram uma opção só: a pessoa não tem como saber qual acento é o certo.
   function indexar(mapa) {
@@ -101,13 +127,14 @@
       (ra.length > 1 && ra[0] === rb[1] && ra[1] === rb[0] && ra.slice(2) === rb.slice(2));
   }
 
-  function buscar(texto, limite = 5, clube = false) {
-    const INDICE = clube ? INDICE_CLUBES : INDICE_EPOCAS;
+  // `tipo`: "epoca", "clube" ou "letra". A partida ao vivo passa só verdadeiro ou falso para "clube".
+  function buscar(texto, limite = 5, tipo = "epoca") {
+    const INDICE = tipo === "letra" ? letras().indice : tipo === true || tipo === "clube" ? INDICE_CLUBES : INDICE_EPOCAS;
     const q = normalizar(String(texto).slice(0, 60));
     if (q.replace(/ /g, "").length < 2) return [];
     const apelido = (Object.hasOwn(dados.APELIDOS, q) ? dados.APELIDOS[q] : undefined);
-    if (q.length < 3 && !apelido) {
-      // Nomes de duas letras, como "Jô", só aparecem quando digitados por inteiro.
+    if (q.length < (tipo === "letra" ? 4 : 3) && !apelido) {
+      // Nomes curtos, como "Jô", só aparecem quando digitados por inteiro. Nas letras a lista abre mais tarde: com três ela já daria a resposta.
       return INDICE.filter((x) => x.chave === q).map((x) => x.nome);
     }
     const termos = q.split(" ");
@@ -213,6 +240,14 @@
     return { ids: ids.slice(0, RODADAS), reserva: ids[RODADAS] };
   }
 
+  // Cinco letras e uma de reserva, todas diferentes, uma para cada vaga do time.
+  function sortearLetras(rng = Math.random, recentes = []) {
+    const vistas = recentes.filter((id) => LETRA.test(id)).map((id) => id[0]);
+    const seis = embaralhar(letras().lista, rng).sort((a, b) => vistas.includes(a) - vistas.includes(b)).slice(0, RODADAS + 1);
+    const ordem = embaralhar(seis, rng), vagas = embaralhar(FORMACAO, rng);
+    return { ids: vagas.map((v, i) => `${ordem[i]}-${v}`), reserva: `${ordem[RODADAS]}-GOL` };
+  }
+
   // `foco`: quanto o computador prefere os mais fortes. `branco`: chance de não lembrar de ninguém.
   const NIVEIS = {
     facil: { foco: 0.05, branco: 0.2, ritmo: [9000, 19000] },
@@ -229,7 +264,7 @@
     for (const id of ids) {
       if (rng() < n.branco) { tempo += TEMPO; continue; }
       const livres = vagasLivres(time);
-      const vaga = livres[Math.floor(rng() * livres.length)];
+      const vaga = sorteioDe(id).vaga || livres[Math.floor(rng() * livres.length)];
       const opcoes = [...sorteioDe(id).jogadores.values()]
         .filter((j) => j.vagas.includes(vaga) && !time.some((t) => mesmaPessoa(t.n, t.s, j.nome, id)))
         .sort((a, b) => b.nota - a.nota);
@@ -320,6 +355,7 @@
       if (!FORMACAO.includes(v) || !permitidos.includes(s) || typeof n !== "string" || !limparNome(n, 40)) return null;
       if (!vagasLivres(time).includes(v) || time.some((t) => t.s === s)) return null;
       const j = sorteioDe(s).jogadores.get(n);
+      if (sorteioDe(s).vaga && sorteioDe(s).vaga !== v) return null;
       if (!x && j && !j.vagas.includes(v)) return null;
       if (j && !x && time.some((t) => !t.x && mesmaPessoa(t.n, t.s, n, s))) return null;
       time.push(j && !x ? { v, s, n } : { v, s, n: limparNome(n, 40), x: 1 });
@@ -334,11 +370,16 @@
       if (!Array.isArray(d) || d[0] !== 1 || !Array.isArray(d[1]) || d[1].length !== RODADAS) return null;
       const todos = [...d[1], d[2]];
       if (new Set(todos).size !== RODADAS + 1 || !todos.every((id) => typeof id === "string" && sorteioDe(id))) return null;
-      const { pacote } = sorteioDe(d[1][0]), clube = soClube(d[1]);
-      if (!todos.every((id) => sorteioDe(id).pacote === pacote && clubes.has(id) === clube)) return null;
+      const { pacote } = sorteioDe(d[1][0]), tipo = tipoDe(d[1]);
+      if (!todos.every((id) => sorteioDe(id).pacote === pacote && tipoDe([id]) === tipo)) return null;
+      if (tipo === "letra") {
+        // Letras sem repetir, uma para cada vaga do time.
+        if (new Set(todos.map((id) => id[0])).size !== RODADAS + 1 || vagasLivres(d[1].map((id) => ({ v: sorteioDe(id).vaga }))).length) return null;
+        todos.push(...POSICOES.map((v) => `${d[2][0]}-${v}`));
+      }
       const a = lerLado(d[3], todos);
       const disputa = typeof d[4] === "string" ? d[4] : undefined;
-      if (disputa !== undefined && (disputa === "forca" || disputaDe(disputa) !== disputa || (clube && disputa === "velho"))) return null;
+      if (disputa !== undefined && (disputa === "forca" || disputa === "antigo" || disputaDe(disputa) !== disputa || (tipo !== "epoca" && disputa === "velho"))) return null;
       const outro = disputa === undefined ? d[4] : d[5];
       const b = outro === undefined ? null : lerLado(outro, todos);
       if (!a || (outro !== undefined && !b)) return null;
@@ -348,7 +389,7 @@
     }
   }
 
-  const api = { DISPUTAS, disputaDe, resumo, ID, FORMACAO, RODADAS, TEMPO, PENA, NOMES, sorteios, clubes, sorteioDe, soClube, normalizar, buscar, vagasLivres, avaliar, ficha, sortear, montarComputador, escalar, comparar, codificar, decodificar, limparNome, nomeValido, mesmaPessoa, chavePessoa };
+  const api = { DISPUTAS, disputaDe, resumo, ID, FORMACAO, RODADAS, TEMPO, PENA, NOMES, sorteios, clubes, sorteioDe, soClube, tipoDe, letras, sortearLetras, reservaPara, embaralhar, normalizar, buscar, vagasLivres, avaliar, ficha, sortear, montarComputador, escalar, comparar, codificar, decodificar, limparNome, nomeValido, mesmaPessoa, chavePessoa };
   if (typeof module !== "undefined") module.exports = api;
   else raiz.Regras = api;
 })(this);

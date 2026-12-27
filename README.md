@@ -7,7 +7,9 @@ Jogar: https://samuel-davi.github.io/duelo-5x5/
 - `dados.js`: sorteios, jogadores e notas
 - `clubes.js`: ídolos de outras épocas, usados só no jogo "Só o clube", que junta também todas as épocas do clube
 - `corpo.js`: altura e ano de nascimento, da Wikidata (CC0); gerado por `ferramentas/corpo/`
-- `regras.js`: regras do jogo e dos modos (mais forte, mais alto, mais baixo, mais velho), sem tela
+- `regras.js`: regras do jogo e dos modos (mais forte, mais alto, mais baixo, mais velho), sem tela; também os sorteios do modo Letra inicial
+- `temas.js`: quem entra em cada tema das maletas, pelas datas da Wikidata (CC0); gerado por `ferramentas/temas/`
+- `maletas.js`, `maletas-tela.js`, `maletas.css`: o modo Maletas, contra o computador
 - `rede.js`, `config.js`: resultados e revanches no Firebase Realtime Database
 - `banco.js`, `conta.js`, `vendor/`: conta opcional com Google e histórico salvo nela
 - `termos.html`, `privacidade.html`, `textos.css`: os textos que a pessoa aceita ao criar a conta

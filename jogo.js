@@ -8,7 +8,16 @@
   const calmo = matchMedia("(prefers-reduced-motion: reduce)");
   const VAGA = { GOL: "Goleiro", DEF: "Defensor", MEI: "Meia", ATA: "Atacante" };
   const CAMISA = [1, 3, 8, 10, 9];
-  const TIPOS = { epoca: "Clube e época", clube: "Só o clube" };
+  // O que cada sorteio traz. Os dois primeiros também valem ao vivo.
+  const DE_CLUBE = { epoca: "Clube e época", clube: "Só o clube" };
+  const TIPOS = { ...DE_CLUBE, letra: "Letra inicial", maletas: "Maletas" };
+  const SOBRE_O_TIPO = {
+    epoca: "Lembre quem jogou no clube naqueles anos.",
+    clube: "Vale jogador de qualquer época do clube.",
+    letra: "Vem uma letra e uma posição. Vale jogador de qualquer clube.",
+    maletas: "Cada um abre uma maleta por posição e fica com quem estiver dentro. Só contra o computador.",
+  };
+  const CONTRA_DE = { epoca: ["vivo", "amigo", "pc"], clube: ["vivo", "amigo", "pc"], letra: ["amigo", "pc"], maletas: ["pc"] };
   const PACOTES = { BR: "Brasileirão", EU: "Gigantes da Europa" };
   const NIVEIS = { facil: "Fácil", normal: "Normal", dificil: "Difícil" };
   // O que decide os duelos (Regras.DISPUTAS).
@@ -18,10 +27,11 @@
     alto: "Vale só a altura. A nota do jogador não conta.",
     baixo: "Vale só a altura, e ganha o menor. A nota não conta.",
     velho: "Vale a idade no último ano da época. A nota não conta.",
+    antigo: "Vale o ano de nascimento, e ganha quem nasceu antes. A nota não conta.",
   };
-  const MEDIDA = { forca: "força somada", alto: "média de altura", baixo: "média de altura", velho: "média de idade" };
+  const MEDIDA = { forca: "força somada", alto: "média de altura", baixo: "média de altura", velho: "média de idade", antigo: "média do ano de nascimento" };
   const outra = (d) => R.disputaDe(d) !== "forca";
-  const mais = (d) => `mais ${DISPUTAS[R.disputaDe(d)].toLowerCase()}`;
+  const mais = (d) => `mais ${(DISPUTAS[R.disputaDe(d)] || DISPUTAS.velho).toLowerCase()}`;
   const vence = (d) => `Vence o time ${mais(d)}`;
 
   // ---------- Ferramentas ----------
@@ -107,8 +117,13 @@
 
   const S = (id) => R.sorteioDe(id);
   const epoca = (s) => (s.epoca ? `${s.epoca[0]} a ${s.epoca[1]}` : "qualquer época");
+  // Como o sorteio é escrito: "Milan, 2002 a 2007" ou "Defensor com a letra R".
+  const rotuloDe = (s) => (s.letra ? `${VAGA[s.vaga]} com a letra ${s.letra}` : `${s.clube}, ${epoca(s)}`);
+  // De onde vem a camisa de um item do time. Nas letras, do clube em que o jogador viveu a melhor fase.
+  const veste = (j) => (j && S(j.s).letra && !j.x && S(j.s).jogadores.has(j.n) ? S(j.s).jogadores.get(j.n).de.s : j && j.s);
+  const deOnde = (j) => { const s = S(veste(j)); return s.letra ? rotuloDe(s) : s.epoca ? `${s.clube}, ${epoca(s)}` : s.clube; };
   // O que uma revanche ou uma nova partida repete da anterior.
-  const igual = (jogo) => ({ pacote: jogo.pacote, disputa: jogo.disputa, clube: R.soClube(jogo.ids) });
+  const igual = (jogo) => ({ pacote: jogo.pacote, disputa: jogo.disputa, tipo: R.tipoDe(jogo.ids) });
   const camisaDe = (id) => ({ clube: S(id).clube, cores: S(id).cores });
   // A camisa do pódio: ouro, prata e bronze, com o lugar no peito.
   const medalha = (lugar) => h("span", { class: "peca", "aria-hidden": "true" }, Camisa.mini({ clube: "", cores: [["#ffd22e", "#062a1e", "#062a1e"], ["#e2f5df", "#062a1e", "#062a1e"], ["#d98a4e", "#062a1e", "#062a1e"]][lugar - 1] }, lugar));
@@ -118,19 +133,20 @@
 
   // A camisa do sorteio, vista de costas: clube e época no lugar do nome, e o número que `trocar` muda.
   // `girar` corre a arara de camisas e chama `fim` quando ela para. `nome` põe o jogador nas costas. `emPe`: roda para cima, na máquina de sorteio.
+  // Nas letras, a posição fica no lugar do nome e a letra no lugar do número, que não muda.
   function vestir(sorteio, { girar, fim, n = "?", nome, emPe } = {}) {
-    const outros = [...(sorteio.epoca ? R.sorteios : R.clubes).values()].filter((s) => s.pacote === sorteio.pacote && s.clube !== sorteio.clube).sort(() => Math.random() - 0.5).slice(0, emPe ? 7 : 3);
+    const outros = [...(sorteio.letra ? R.letras().por : sorteio.epoca ? R.sorteios : R.clubes).values()].filter((s) => s.pacote === sorteio.pacote && (s.letra ? s.letra !== sorteio.letra : s.clube !== sorteio.clube)).sort(() => Math.random() - 0.5).slice(0, emPe ? 7 : 3);
     const roda = girar && !calmo.matches;
     const lista = roda ? [...outros, sorteio] : [sorteio];
     let ultimo, cores;
     const pecas = lista.map((s) => {
-      const v = Camisa.vestir(s), deCima = nome && s === sorteio ? nome : s.clube, deBaixo = nome && s === sorteio ? s.clube : epoca(s);
-      ultimo = h("div", { class: "camisa-numero" }, Camisa.numero(s === sorteio ? n : "?", v));
+      const v = Camisa.vestir(s), deCima = s.letra ? VAGA[s.vaga] : nome && s === sorteio ? nome : s.clube, deBaixo = s.letra ? "que começa com" : nome && s === sorteio ? s.clube : epoca(s);
+      ultimo = h("div", { class: "camisa-numero" }, Camisa.numero(s.letra || (s === sorteio ? n : "?"), v));
       cores = v;
       return h("div", { class: "camisa-grande" }, Camisa.costas(s), h("div", { class: "nas-costas" + (deCima.length > 16 ? " muito-longo" : deCima.length > 11 ? " longo" : ""), style: { "--placa-fundo": v.placa, "--placa-letra": v.nome } }, h("b", null, deCima), h("span", null, deBaixo)), ultimo);
     });
     const arara = h("div", { class: "arara" + (emPe ? " em-pe" : ""), "aria-hidden": "true" }, pecas);
-    const caixa = h("div", { class: "cabide", role: "img", "aria-label": `${nome ? `${nome}, ` : ""}${sorteio.clube}, ${epoca(sorteio)}` }, arara);
+    const caixa = h("div", { class: "cabide", role: "img", "aria-label": `${nome ? `${nome}, ` : ""}${rotuloDe(sorteio)}` }, arara);
     if (roda) {
       const x = `translate${emPe ? "Y" : "X"}(-${(lista.length - 1) * 100}%)`;
       arara.style.transform = x;
@@ -138,7 +154,7 @@
       som.giro(1400);
     }
     if (fim) depois(roda ? 1500 : girar ? 300 : 0, fim);
-    return { caixa, trocar: (x) => ultimo.replaceChildren(Camisa.numero(x, cores)) };
+    return { caixa, trocar: (x) => { if (!sorteio.letra) ultimo.replaceChildren(Camisa.numero(x, cores)); } };
   }
 
   // A camisa do próprio jogo, com o nome de quem convida. Não mostra clube, para não parecer um sorteio.
@@ -166,7 +182,8 @@
       turma.fechar(aberta, { nome: ler("nome", ""), time: aberta.time, tempo: Math.round(aberta.tempo) });
       turma.reenviar();
     }
-    const nova = opcoes.ids ? { ids: opcoes.ids, reserva: opcoes.reserva } : R.sortear(opcoes.pacote, Math.random, ler("recentes", []), [], opcoes.clube);
+    if (opcoes.tipo === "maletas") return maletas.comecar(opcoes);
+    const nova = opcoes.ids ? { ids: opcoes.ids, reserva: opcoes.reserva } : opcoes.tipo === "letra" ? R.sortearLetras(Math.random, ler("recentes", [])) : R.sortear(opcoes.pacote, Math.random, ler("recentes", []), [], opcoes.tipo === "clube");
     P = { modo: opcoes.modo, disputa: R.disputaDe(opcoes.disputa), pacote: opcoes.pacote, nivel: opcoes.nivel, chave: opcoes.chave, duelo: opcoes.duelo, bd: opcoes.bd, revanche: opcoes.revanche, dia: opcoes.dia, rival: opcoes.rival || null, ids: nova.ids, reserva: nova.reserva,
       rodada: 0, atual: nova.ids[0], trocou: false, fase: "modo", fim: 0, tempo: 0, time: [], ultimo: null, passou: false, contestados: [] };
     // O computador escala antes da sua primeira resposta, para não se adaptar a ela.
@@ -179,8 +196,9 @@
   function telaModo() {
     const d = R.disputaDe(P.disputa);
     const titulo = vence(d), fraseModo = EXPLICACAO[d];
-    const tipo = R.soClube(P.ids) ? "Só o clube: vale jogador de qualquer época" : "Clube e época";
-    const pacote = PACOTES[P.pacote || S(P.ids[0]).pacote];
+    const letra = R.tipoDe(P.ids) === "letra";
+    const tipo = letra ? "Uma letra e uma posição por sorteio" : R.soClube(P.ids) ? "Só o clube: vale jogador de qualquer época" : "Clube e época";
+    const pacote = letra ? "Vale jogador de qualquer clube" : PACOTES[P.pacote || S(P.ids[0]).pacote];
     const comecar = h("button", { class: "acao grande", type: "button", onclick: () => {
       if (P.fase !== "modo") return;
       som.apito();
@@ -214,7 +232,7 @@
   }
 
   // Time já escalado (Regras.escalar ou vagasNaTela) no formato da quadra.
-  const naQuadra = (time, disputa) => time.map((j) => j && { nome: j.n + (j.x ? " (conferir)" : ""), sorteio: j.s, ...R.ficha(j, disputa) });
+  const naQuadra = (time, disputa) => time.map((j) => j && { nome: j.n + (j.x ? " (conferir)" : ""), sorteio: veste(j), ...R.ficha(j, disputa) });
 
   function telaRodada() {
     if (P.fase === "modo") return telaModo();
@@ -222,7 +240,7 @@
     const painel = h("section", { class: "painel" }), respondeu = P.fase === "resposta";
     mostrar(h("div", { class: `tela jogada${respondeu ? " respondida" : ""}${respondeu && P.ultimo ? " festa" : ""}` }, Cena.ginasio(),
       h("header", { class: "topo-jogo" }, h("h1", null, `Rodada ${P.rodada + 1} de ${R.RODADAS}: ${mais(P.disputa)}`), quadrado("fechar", "Sair", sair)),
-      h("ol", { class: "escalacao" }, vagasNaTela().map(({ i, v, j }) => h("li", { class: j ? (respondeu && P.ultimo && j.s === P.atual ? "novo" : null) : "vaga" }, h("span", { class: "assento" }, botao(i, j && j.s)), h("span", null, j ? j.n : VAGA[v])))),
+      h("ol", { class: "escalacao" }, vagasNaTela().map(({ i, v, j }) => h("li", { class: j ? (respondeu && P.ultimo && j.s === P.atual ? "novo" : null) : "vaga" }, h("span", { class: "assento" }, botao(i, veste(j))), h("span", null, j ? j.n : VAGA[v])))),
       painel));
     if (respondeu) return painelResposta(painel);
     painelJogada(painel, s);
@@ -234,7 +252,7 @@
     const livres = R.vagasLivres(P.time), falta = [...new Set(livres)].map((v) => { const n = livres.filter((x) => x === v).length; return n > 1 ? `${n} ${VAGA[v].toLowerCase()}s` : VAGA[v].toLowerCase(); });
     const faltam = h("p", { class: "faltam so-leitor" }, `${livres.length > 1 ? "Faltam" : "Falta"} ${falta.length > 1 ? `${falta.slice(0, -1).join(", ")} e ${falta.at(-1)}` : falta[0]}`);
     let mostrado = null;
-    const campo = h("input", { class: "campo-nome", type: "text", placeholder: "Quem jogou lá?", "aria-label": "Nome do jogador", role: "combobox", "aria-autocomplete": "list", "aria-expanded": "false", "aria-controls": "sugestoes", autocomplete: "off", autocorrect: "off", autocapitalize: "words", spellcheck: "false", enterkeyhint: "done", maxlength: 40 });
+    const campo = h("input", { class: "campo-nome", type: "text", placeholder: s.letra ? `Qual ${VAGA[s.vaga].toLowerCase()} com ${s.letra}?` : "Quem jogou lá?", "aria-label": "Nome do jogador", role: "combobox", "aria-autocomplete": "list", "aria-expanded": "false", "aria-controls": "sugestoes", autocomplete: "off", autocorrect: "off", autocapitalize: "words", spellcheck: "false", enterkeyhint: "done", maxlength: 40 });
     const lista = h("div");
     const recado = h("div", { role: "alert" });
     const troca = h("button", { class: "poder", type: "button", disabled: true, onclick: trocar, "aria-label": P.trocou ? "Troca já usada" : "Trocar este sorteio, só uma vez" }, icone("mudar"), h("span", null, P.trocou ? "Troca usada" : "Trocar"), P.trocou ? null : h("b", { "aria-hidden": "true" }, "1"));
@@ -260,7 +278,7 @@
 
     const sorteou = () => {
       if (P.fase === "girar") { P.fase = "jogando"; P.fim = Date.now() + R.TEMPO; salvar(); }
-      avisar(`${s.clube}, ${epoca(s)}. Você tem 20 segundos.`);
+      avisar(`${rotuloDe(s)}. Você tem 20 segundos.`);
       troca.disabled = P.trocou;
       passar.disabled = false;
       bater();
@@ -279,7 +297,7 @@
       const agora = Math.ceil(resta / 1000);
       if (agora !== mostrado) {
         camisa.trocar(mostrado = agora);
-        relogio.dataset.unidade = agora === 1 ? "segundo" : "segundos";
+        relogio.dataset.unidade = `${s.letra ? `${agora} ` : ""}${agora === 1 ? "segundo" : "segundos"}`;
         if (agora === 10 || agora === 5) avisar(`${agora} segundos.`);
         if (agora <= 5) som.relogio();
       }
@@ -303,9 +321,11 @@
     function sugerir() {
       const bruto = campo.value, texto = R.limparNome(bruto, 40);
       marcada = 0;
-      opcoes = R.buscar(texto, 5, R.soClube(P.ids));
+      opcoes = R.buscar(texto, 5, R.tipoDe(P.ids));
       pintarLista();
-      if (!opcoes.length && (texto.match(/\p{L}/gu) || []).length >= 3) {
+      const escritas = (texto.match(/\p{L}/gu) || []).length;
+      if (s.letra && !opcoes.length && escritas >= 2 && escritas < 4) lista.replaceChildren(h("p", { class: "recado" }, "Continue: os nomes aparecem com 4 letras."));
+      else if (!opcoes.length && escritas >= 3) {
         let extra = null;
         if (texto && R.nomeValido(bruto)) {
           if (jaAnotado(texto)) extra = h("span", { class: "leve" }, "Anotado para conferir no fim.");
@@ -345,12 +365,16 @@
       if (r.erro === "clube") {
         P.fim -= R.PENA;
         salvar();
+        if (s.letra && R.normalizar(nome)[0].toUpperCase() !== s.letra) {
+          erro(`${nome} não começa com ${s.letra}. Menos 5 segundos.`);
+          return bater();
+        }
         const certo = h("button", { class: "leve", type: "button", onclick: () => {
           anotarContestado(nome);
           certo.replaceWith(h("span", { class: "leve" }, "Anotado para conferir no fim. Os 5 segundos não voltam."));
           campo.focus({ preventScroll: true });
-        } }, "Ele jogou lá, sim");
-        erro(`${nome} não está na nossa lista desse sorteio. Menos 5 segundos.`, certo);
+        } }, s.letra ? "Ele joga, sim" : "Ele jogou lá, sim");
+        erro(s.letra ? `Na nossa lista, ${nome} não joga de ${VAGA[s.vaga].toLowerCase()}. Menos 5 segundos.` : `${nome} não está na nossa lista desse sorteio. Menos 5 segundos.`, certo);
         return bater();
       }
       if (r.erro === "vaga") return erro(`${nome} joga de ${r.vagas.map((v) => VAGA[v].toLowerCase()).join(" ou ")}, e essa vaga já está ocupada. Tente outro.`);
@@ -370,7 +394,7 @@
     if (P.fase !== "jogando" || P.trocou) return;
     P.tempo += gasto();
     P.trocou = true;
-    P.atual = P.reserva;
+    P.atual = R.reservaPara(P.reserva, P.atual);
     P.fase = "girar";
     salvar();
     telaRodada();
@@ -410,8 +434,8 @@
       telaRodada();
     } }, !ultima ? "Próximo sorteio" : P.modo === "criar" || P.modo === "dia" ? "Ver meu time" : "Ver os duelos");
     const vaga = j ? vagasNaTela().findIndex((x) => x.j && x.j.s === P.atual) : -1;
-    painel.append(h("div", { class: "palco" }, h("div", { class: "cai" }, j ? botao(vaga, j.s) : h("span", { class: "peca vazia", "aria-hidden": "true" }, Camisa.mini(camisaDe(s.id), "?"))),
-      h("h2", null, j ? j.n : titulo), h("p", null, j ? `${s.clube}, ${epoca(s)}` : texto),
+    painel.append(h("div", { class: "palco" }, h("div", { class: "cai" }, j ? botao(vaga, veste(j)) : h("span", { class: "peca vazia", "aria-hidden": "true" }, Camisa.mini(camisaDe(s.id), s.letra || "?"))),
+      h("h2", null, j ? j.n : titulo), h("p", null, j ? (s.letra ? deOnde(j) : rotuloDe(s)) : texto),
       j ? h("p", { class: "selo-bonus" + (bonus ? " raro" : "") }, bonus ? h("b", null, titulo) : null, bonus ? " " : null, h("span", null, texto)) : null),
       h("div", { class: "pe saida" }, seguir));
     avisar(`${j ? `${j.n}. ` : ""}${titulo}. ${texto}`);
@@ -468,7 +492,7 @@
   // ---------- Duelos ----------
   // jogo.eu fica à esquerda. `neutro`: quem abriu o link de resultado não é identificado como "Você".
   function telaDuelos(jogo, animado) {
-    const { eu, rival, neutro, disputa } = jogo;
+    const { eu, rival, neutro, disputa } = jogo, semTempo = Boolean(jogo.maletas);
     const nomeEu = neutro ? eu.nome : "Você";
     const r = R.comparar(eu, rival, disputa);
     // Só na partida ao vivo: quem sumiu por duas rodadas perde.
@@ -492,8 +516,8 @@
       const pontos = { a: 0, b: 0 };
       const canto = (j, i, classe, dono) => {
         const nota = h("b", { class: "nota" }, "?");
-        return { nota, caixa: h("div", { class: `canto ${classe}` }, botao(i, j && j.s), h("div", { class: "dados" }, h("span", { class: "dono" }, dono), h("strong", null, nomeDo(j)),
-          j ? h("span", { class: "origem" }, `${S(j.s).clube}${S(j.s).epoca ? `, ${epoca(S(j.s))}` : ""}`) : null, nota, h("span", { class: "extra" }, (j && j.extra) || ""))) };
+        return { nota, caixa: h("div", { class: `canto ${classe}` }, botao(i, veste(j)), h("div", { class: "dados" }, h("span", { class: "dono" }, dono), h("strong", null, nomeDo(j)),
+          j ? h("span", { class: "origem" }, deOnde(j)) : null, nota, h("span", { class: "extra" }, (j && j.extra) || ""))) };
       };
       function abrir(i) {
         if (i === r.duelos.length) return fechar(true);
@@ -536,10 +560,10 @@
       const titulo = antes ? (antes.v === "-" ? "Empate total" : mais === menos ? `${quemEra} venceu no desempate` : `${quemEra} venceu por ${mais} a ${menos}`) : !r.vencedor ? "Empate total" : r.motivo === "abandono" ? `${quem} venceu` : r.motivo === "duelos" ? `${quem} venceu por ${contagem}` : `${quem} venceu no desempate`;
       const porque = antes ? `${outra(disputa) ? "Os dados" : "As notas"} mudaram depois deste duelo, e vale o resultado do dia. Com ${outra(disputa) ? "os" : "as"} de hoje, ${!r.vencedor ? "daria empate" : `${quem === "Você" ? "você" : quem} venceria ${r.motivo === "duelos" ? `por ${contagem}` : "no desempate"}`}.` : { duelos: `${medida[0].toUpperCase()}${medida.slice(1)}: ${r.somaTexto.a} contra ${r.somaTexto.b}.`, soma: `Duelos iguais, ${contagem}. Decidiu a ${medida}: ${r.somaTexto.a} contra ${r.somaTexto.b}.`,
         vagas: `Duelos iguais, ${contagem}. Venceu quem deixou menos vagas vazias.`, tempo: `Duelos e ${outra(disputa) ? "médias" : "força"} iguais. Decidiu o tempo: ${seg(eu.tempo)} contra ${seg(rival.tempo)}.`, abandono: `${r.vencedor === "a" ? rival.nome : "Você"} deixou de responder por duas rodadas seguidas.`,
-        empate: `Duelos, ${outra(disputa) ? "médias" : "força"} e tempo iguais. Isso quase nunca acontece.` }[r.motivo];
+        empate: `Duelos${semTempo ? " e" : ","} ${outra(disputa) ? "médias" : "força"}${semTempo ? "" : " e tempo"} iguais. Isso quase nunca acontece.` }[r.motivo];
       const v = antes ? antes.v : r.vencedor, vitoria = v === "a" || (neutro && v === "b");
-      const time = R.escalar(neutro && v === "b" ? rival.time : eu.time, disputa).map((j, i) => botao(i, j && j.s));
-      const lado = (j, i, classe, vence) => h("div", { class: `lado ${classe} ${vence === classe ? "venceu" : vence ? "perdeu" : ""}` }, botao(i, j && j.s),
+      const time = R.escalar(neutro && v === "b" ? rival.time : eu.time, disputa).map((j, i) => botao(i, veste(j)));
+      const lado = (j, i, classe, vence) => h("div", { class: `lado ${classe} ${vence === classe ? "venceu" : vence ? "perdeu" : ""}` }, botao(i, veste(j)),
         h("div", { class: "dados" }, h("span", { class: "nome" }, nomeDo(j)), h("span", { class: "forca" }, j || !outra(disputa) ? valorDo(j) : ""), j && j.extra ? [" ", h("span", { class: "bonus" }, j.extra)] : null));
       const lista = h("section", { class: "posicoes" }, h("h2", null, "Posição por posição"), h("ol", { class: "duelos" }, r.duelos.map((d, i) => h("li", { class: "duelo" }, h("h3", null, VAGA[d.vaga]), lado(d.a, i, "a", d.vence), lado(d.b, i, "b", d.vence)))));
       const h1 = h("h1", { tabindex: "-1" }, titulo);
@@ -562,7 +586,9 @@
   // `meio`: o retrospecto e os cinco duelos, logo abaixo dos botões principais.
   function acoesFinais(jogo, meio) {
     const itens = [];
-    if (jogo.modo === "pc") {
+    if (jogo.maletas) {
+      itens.push(h("button", { class: "acao", type: "button", onclick: () => maletas.comecar({ nivel: jogo.nivel, disputa: jogo.disputa }) }, "Jogar de novo"));
+    } else if (jogo.modo === "pc") {
       itens.push(h("button", { class: "acao", type: "button", onclick: () => iniciar({ modo: "pc", nivel: jogo.nivel, ...igual(jogo) }) }, "Jogar de novo"),
         h("button", { class: "acao segunda", type: "button", onclick: () => telaMeuTime(jogo, jogo.eu) }, "Desafiar um amigo com este time"));
     } else if (jogo.modo === "vivo") {
@@ -576,7 +602,7 @@
     } else {
       itens.push(h("button", { class: "acao", type: "button", onclick: () => { limparEndereco(); iniciar({ modo: "criar", ...igual(jogo) }); } }, "Pedir revanche com novos sorteios"));
     }
-    itens.push(...meio, timesNaQuadra(jogo), quemDava(jogo), contestados(jogo), h("button", { class: "leve", type: "button", onclick: telaInicio }, "Voltar ao início"));
+    itens.push(...meio, timesNaQuadra(jogo), jogo.maletas ? maletas.oQueTinha(jogo.maletas) : quemDava(jogo), contestados(jogo), h("button", { class: "leve", type: "button", onclick: telaInicio }, "Voltar ao início"));
     return itens.filter(Boolean);
   }
 
@@ -586,7 +612,7 @@
     return h("section", { class: "seus-duelos" }, h("ul", null, h("li", null, h("span", null, frase(c)), h("button", { type: "button", onclick: () => telaConfronto(c.rival) }, "Ver retrospecto"))));
   }
 
-  function timesNaQuadra({ eu, rival, neutro, modo, disputa }) {
+  function timesNaQuadra({ eu, rival, neutro, modo, disputa, maletas: deMaletas }) {
     const meu = naQuadra(R.escalar(eu.time, disputa), disputa), dele = naQuadra(R.escalar(rival.time, disputa), disputa);
     const retorno = h("p", { role: "status" });
     const mandar = async () => {
@@ -603,7 +629,7 @@
     const botaoImagem = h("button", { class: "acao segunda", type: "button", onclick: mandar }, "Mandar imagem do meu time");
     return h("details", { class: "lembrar" }, h("summary", null, "Ver os times na quadra"), h("div", { class: "pilha" },
       Quadra.desenhar(h, meu, { titulo: neutro ? `Time de ${eu.nome}` : "Seu time", botao }),
-      neutro ? null : [botaoImagem, h("p", { class: "nota-local" }, "A imagem mostra seus jogadores. Não mande para quem ainda vai jogar estes sorteios.")], retorno,
+      neutro ? null : [botaoImagem, deMaletas ? null : h("p", { class: "nota-local" }, "A imagem mostra seus jogadores. Não mande para quem ainda vai jogar estes sorteios.")], retorno,
       Quadra.desenhar(h, dele, { titulo: modo === "pc" ? "Time do computador" : `Time de ${rival.nome}`, botao })));
   }
 
@@ -612,13 +638,13 @@
       const d = R.DISPUTAS[R.disputaDe(jogo.disputa)], valor = (j) => (d.campo ? j[d.campo] : j.forca);
       const top = [...S(id).jogadores.values()].filter((j) => valor(j) !== null).sort((a, b) => (valor(b) - valor(a)) * d.melhor).slice(0, 5)
         .map((j) => (d.campo ? `${j.nome} (${d.escrever(valor(j))})` : j.nome)).join(", ");
-      return h("li", null, h("strong", null, `${S(id).clube}, ${epoca(S(id))}`), top);
+      return h("li", null, h("strong", null, rotuloDe(S(id))), top);
     })));
   }
 
   function contestados(jogo) {
     if (!jogo.contestados || !jogo.contestados.length) return null;
-    return h("p", { class: "nota-local" }, "Para conferir na base: ", jogo.contestados.map((c) => `${c.n} (${S(c.s).clube}, ${epoca(S(c.s))})`).join("; "), ".");
+    return h("p", { class: "nota-local" }, "Para conferir na base: ", jogo.contestados.map((c) => `${c.n} (${rotuloDe(S(c.s))})`).join("; "), ".");
   }
 
   // ---------- Desafio por link ----------
@@ -667,12 +693,12 @@
     const situacao = v && jogo.envio ? h("p", { class: "nota-local", role: "status" }, "Enviando a revanche...") : null;
     if (situacao) jogo.envio.then((ok) => { situacao.textContent = ok ? `${v.nome} já vê o seu pedido de revanche no site. Quando jogar, o resultado aparece aqui.` : "Sem conexão agora. O pedido vai ser enviado quando você abrir o jogo com internet. Se preferir, mande o link."; });
     mostrar(pagina(cabeca("Seu time está pronto", telaInicio),
-      h("p", { class: "modo-etapa" }, `${vence(jogo.disputa)} · ${R.soClube(jogo.ids) ? "Só o clube" : "Clube e época"}`),
+      h("p", { class: "modo-etapa" }, `${vence(jogo.disputa)} · ${TIPOS[R.tipoDe(jogo.ids)]}`),
       chegou,
       Quadra.desenhar(h, naQuadra(time, jogo.disputa), { compacta: true, forca: true, botao }),
       situacao || h("p", null, reg ? "Seu amigo joga os mesmos cinco sorteios, sem ver o seu time. Quando ele terminar, o resultado aparece aqui e na tela inicial." : "Seu amigo joga os mesmos cinco sorteios, sem ver o seu time. Os duelos aparecem quando ele terminar."),
       v ? null : campoDeNome(),
-      compartilhar(v ? `Avisar ${v.nome} com o link` : "Mandar o desafio", `Duelo 5x5: vence o time ${mais(jogo.disputa).toUpperCase()}. ${R.soClube(jogo.ids) ? "Só o clube, vale jogador de qualquer época." : "Clube e época, 20 segundos por sorteio."} Consegue ganhar do meu?`, link),
+      compartilhar(v ? `Avisar ${v.nome} com o link` : "Mandar o desafio", `Duelo 5x5: vence o time ${mais(jogo.disputa).toUpperCase()}. ${{ clube: "Só o clube, vale jogador de qualquer época.", letra: "Vem uma letra e uma posição, 20 segundos para lembrar o jogador.", epoca: "Clube e época, 20 segundos por sorteio." }[R.tipoDe(jogo.ids)]} Consegue ganhar do meu?`, link),
       quemDava(jogo), contestados(jogo)));
     if (reg) acompanhar(() => [reg], 8000, () => {
       const linhas = linhasDe(reg).filter((l) => l.acao);
@@ -757,7 +783,7 @@
       linhas.push(u.visto ? { texto: `Você ${p.a} a ${p.b} ${u.rival.nome}`, acao: "Rever", fazer: () => abrirDuelo(u), chave: `${reg.duelo}:${u.resposta}` }
         : { novo: true, texto: `${u.rival.nome} jogou o seu desafio`, acao: "Ver os duelos", fazer: () => abrirDuelo(u) });
     }
-    if (!linhas.length && reg.papel === "a") { const d = R.decodificar(reg.codigo); linhas.push({ texto: `Desafio de ${PACOTES[d.pacote]}${R.soClube(d.ids) ? ", só o clube," : ""}${outra(d.disputa) ? `, time ${mais(d.disputa)},` : ""} esperando alguém jogar` }); }
+    if (!linhas.length && reg.papel === "a") { const d = R.decodificar(reg.codigo); linhas.push({ texto: `Desafio de ${PACOTES[d.pacote] || "letra inicial"}${R.soClube(d.ids) ? ", só o clube," : ""}${outra(d.disputa) ? `, time ${mais(d.disputa)},` : ""} esperando alguém jogar` }); }
     return linhas;
   }
 
@@ -852,7 +878,7 @@
       h("div", { class: "quadro-modo compacto" },
         h("h2", null, vence(disputa)),
         h("p", null, EXPLICACAO[disputa])),
-      h("p", { class: "sub" }, meu ? "Mande o link para um amigo. Se jogar aqui, você enfrenta o seu próprio time." : `${PACOTES[d.pacote]}: cinco ${R.soClube(d.ids) ? "clubes, vale jogador de qualquer época," : "sorteios,"} 20 segundos para lembrar um jogador em cada um.`),
+      h("p", { class: "sub" }, meu ? "Mande o link para um amigo. Se jogar aqui, você enfrenta o seu próprio time." : R.tipoDe(d.ids) === "letra" ? "Cinco sorteios de letra e posição, 20 segundos para lembrar um jogador em cada um." : `${PACOTES[d.pacote]}: cinco ${R.soClube(d.ids) ? "clubes, vale jogador de qualquer época," : "sorteios,"} 20 segundos para lembrar um jogador em cada um.`),
       meu ? null : campoDeNome(),
       meu ? null : h("p", null, `Vale só a primeira tentativa.${rede.ligada && d.duelo ? ` ${d.a.nome} vai ver o resultado no site.` : ""}`),
       regras()],
@@ -869,13 +895,19 @@
       h("li", null, "Seu time tem 1 goleiro, 1 defensor (zagueiro ou lateral), 2 meias e 1 atacante."),
       h("li", null, "Vale quem jogou pelo clube em qualquer momento daquela época. Só vale jogador da lista. Errar custa 5 segundos; se não lembrar, dá para passar e deixar a vaga vazia."),
       h("li", null, "Em “Só o clube” não há época: vale qualquer jogador da história do clube, com a nota da melhor fase dele ali."),
+      h("li", null, "Em “Letra inicial” vem uma letra e uma posição, como R e defensor. Vale jogador de qualquer clube, pelo nome que aparece na nossa lista, com a nota da melhor fase dele."),
+      h("li", null, "Em “Maletas” não há relógio. São cinco maletas por rodada, todas com jogadores da mesma posição e do mesmo tema. Um escolhe a posição e abre uma, depois o outro abre outra, e na rodada seguinte a ordem se inverte. Cada um pode trocar de maleta uma vez na partida."),
       h("li", null, "Craque tem nota alta. Nome que pouca gente lembra ganha 4 ou 8 pontos de bônus."),
       h("li", null, "Vence quem ganhar mais duelos por posição. Vaga vazia perde. Empate se decide na força somada e depois no tempo."),
       h("li", null, "No mais alto, no mais baixo e no mais velho, a nota não conta e não há bônus. Vale a altura, ou a idade no último ano da época."),
       h("li", null, "As notas são opinião do jogo. Alturas e idades vêm da Wikidata e podem ter erro. Projeto de fã, sem ligação com clubes, ligas ou jogadores."));
   const regras = () => h("details", { class: "lembrar" }, h("summary", null, "Como funciona"), listaDeRegras());
 
-  const ICONES_DE = { contra: { vivo: "vivo", amigo: "amigo", pc: "pc" }, disputa: { forca: "forca", alto: "alto", baixo: "baixo", velho: "velho" } };
+  const ICONES_DE = { contra: { vivo: "vivo", amigo: "amigo", pc: "pc" }, disputa: { forca: "forca", alto: "alto", baixo: "baixo", velho: "velho" }, tipo: { epoca: "dia", clube: "camisa", letra: "letra", maletas: "maleta" } };
+
+  // Sem época não há idade. As maletas usam o ano de nascimento (Regras.DISPUTAS.antigo).
+  const semVelho = (tipo) => tipo === "clube" || tipo === "letra";
+  const disputaDaPartida = (pref) => (pref.tipo === "maletas" && pref.disputa === "velho" ? "antigo" : pref.disputa);
 
   function preferencias() {
     const pref = { pacote: "BR", nivel: "normal", disputa: "forca", tipo: "epoca", ...ler("pref", {}) };
@@ -883,26 +915,28 @@
     if (!PACOTES[pref.pacote]) pref.pacote = "BR";
     if (!NIVEIS[pref.nivel]) pref.nivel = "normal";
     pref.disputa = R.disputaDe(pref.disputa);
-    // Sem época não há idade.
-    if (pref.tipo === "clube" && pref.disputa === "velho") pref.disputa = "forca";
+    if (semVelho(pref.tipo) && pref.disputa === "velho") pref.disputa = "forca";
     return pref;
   }
 
   // As opções da partida, em uma folha que sobe por cima da tela inicial.
   function abrirRegras(pref, aoMudar) {
     const mudar = (k) => (v) => { pref[k] = v; guardar("pref", pref); aoMudar(); };
-    const disputas = h("div");
+    const disputas = h("div"), sorteios = h("div"), sobre = h("p", { class: "sobre-o-modo", role: "status" });
     const pintarDisputas = () => {
       const { velho, ...semIdade } = DISPUTAS;
-      if (pref.tipo === "clube" && pref.disputa === "velho") mudar("disputa")("forca");
-      disputas.replaceChildren(escolha("Vence o time mais", "disputa", pref.tipo === "clube" ? semIdade : { ...semIdade, velho }, pref.disputa, mudar("disputa"), ICONES_DE.disputa));
+      if (semVelho(pref.tipo) && pref.disputa === "velho") mudar("disputa")("forca");
+      disputas.replaceChildren(escolha("Vence o time mais", "disputa", semVelho(pref.tipo) ? semIdade : { ...semIdade, velho }, pref.disputa, mudar("disputa"), ICONES_DE.disputa));
+      sorteios.replaceChildren(...(DE_CLUBE[pref.tipo] ? [escolha("Sorteios", "pacote", PACOTES, pref.pacote, mudar("pacote"))] : []));
+      sorteios.hidden = !DE_CLUBE[pref.tipo];
+      nivel.hidden = pref.contra !== "pc";
+      sobre.textContent = SOBRE_O_TIPO[pref.tipo];
     };
+    const nivel = h("div", null, escolha("Nível do computador", "nivel", NIVEIS, pref.nivel, mudar("nivel")));
     pintarDisputas();
     const folha = h("dialog", { class: "folha", "aria-label": "Regras da partida", onclose: () => folha.remove(), onclick: (e) => { if (e.target === folha) folha.close(); } },
-      h("div", { class: "folha-dentro" }, disputas,
-        escolha("Cada sorteio traz", "tipo", TIPOS, pref.tipo, (v) => { mudar("tipo")(v); pintarDisputas(); }),
-        escolha("Sorteios", "pacote", PACOTES, pref.pacote, mudar("pacote")),
-        pref.contra === "pc" ? escolha("Nível do computador", "nivel", NIVEIS, pref.nivel, mudar("nivel")) : null,
+      h("div", { class: "folha-dentro" }, h("div", { class: "modos" }, escolha("Modo de jogo", "tipo", TIPOS, pref.tipo, (v) => { mudar("tipo")(v); pintarDisputas(); }, ICONES_DE.tipo), sobre),
+        disputas, sorteios, nivel,
         h("button", { class: "acao", type: "button", onclick: () => folha.close() }, "Pronto")));
     aoSair.push(() => folha.remove());
     document.body.append(folha);
@@ -952,7 +986,9 @@
   function naQuadraDoInicio(pref) {
     const guardado = ler("ultimoTime", null);
     const time = Array.isArray(guardado) ? guardado.filter((j) => j && R.FORMACAO.includes(j.v) && typeof j.n === "string" && S(j.s)) : [];
-    if (time.length) return h("ul", { class: "em-campo", "aria-label": "Seu último time" }, vagasDe(time).map(({ i, v, j }) => h("li", { class: `vaga-${i}` }, botao(i, j && j.s), h("span", null, j ? j.n : VAGA[v]))));
+    if (time.length) return h("ul", { class: "em-campo", "aria-label": "Seu último time" }, vagasDe(time).map(({ i, v, j }) => h("li", { class: `vaga-${i}` }, botao(i, veste(j)), h("span", null, j ? j.n : VAGA[v]))));
+    if (pref.tipo === "letra" || pref.tipo === "maletas") return h("div", { class: "estreia" }, h("p", { class: "pergunta" }, pref.tipo === "letra" ? "Qual craque começa com R?" : "Quem está na maleta?"),
+      h("span", { class: "peca", "aria-hidden": "true" }, Camisa.mini(CASA, pref.tipo === "letra" ? "R" : "?")), h("p", { class: "legenda" }, TIPOS[pref.tipo]));
     const l = [...(pref.tipo === "clube" ? R.clubes : R.sorteios).values()].filter((s) => s.pacote === pref.pacote), s = l[Math.floor(Math.random() * l.length)];
     return h("div", { class: "estreia" }, h("p", { class: "pergunta" }, "Quem vestiu esta camisa?"),
       h("span", { class: "peca", "aria-hidden": "true" }, Camisa.mini(camisaDe(s.id), "?")), h("p", { class: "legenda" }, `${s.clube}, ${epoca(s)}`));
@@ -967,11 +1003,30 @@
     const novidades = h("div"), revanche = h("div"), desafios = h("div");
     const regra = h("b"), detalhe = h("small");
     const pintarRegra = () => {
-      regra.textContent = vence(pref.disputa);
-      detalhe.textContent = [PACOTES[pref.pacote], TIPOS[pref.tipo].toLowerCase(), pref.contra === "pc" ? `nível ${NIVEIS[pref.nivel].toLowerCase()}` : null].filter(Boolean).join(", ");
+      regra.textContent = TIPOS[pref.tipo];
+      detalhe.textContent = [vence(pref.disputa), DE_CLUBE[pref.tipo] ? PACOTES[pref.pacote] : null, pref.contra === "pc" ? `nível ${NIVEIS[pref.nivel].toLowerCase()}` : null].filter(Boolean).join(", ");
+    };
+    // Nem todo modo serve para todo adversário: vale o que a pessoa escolheu por último, e o outro acompanha.
+    if (!CONTRA_DE[pref.tipo].includes(pref.contra)) pref.tipo = "epoca";
+    let naQuadra = naQuadraDoInicio(pref);
+    const pintarQuadra = () => { const nova = naQuadraDoInicio(pref); naQuadra.replaceWith(nova); naQuadra = nova; };
+    const trocarContra = (v) => {
+      pref.contra = v;
+      if (!CONTRA_DE[pref.tipo].includes(v)) { pref.tipo = "epoca"; pintarQuadra(); }
+      guardar("pref", pref);
+      pintarRegra();
+    };
+    const mudouModo = () => {
+      if (!CONTRA_DE[pref.tipo].includes(pref.contra)) {
+        pref.contra = CONTRA_DE[pref.tipo].at(-1);
+        guardar("pref", pref);
+        document.querySelector(`.comando input[value="${pref.contra}"]`).checked = true;
+      }
+      pintarRegra();
+      pintarQuadra();
     };
     pintarRegra();
-    const escolhas = () => ({ pacote: pref.pacote, disputa: pref.disputa, clube: pref.tipo === "clube" });
+    const escolhas = () => ({ pacote: pref.pacote, disputa: disputaDaPartida(pref), tipo: pref.tipo });
     const jogar = () => (pref.contra === "vivo" ? aoVivo.telaCriar({ pacote: pref.pacote, disputa: pref.disputa, tipo: pref.tipo })
       : pref.contra === "pc" ? iniciar({ modo: "pc", nivel: pref.nivel, ...escolhas() }) : iniciar({ modo: "criar", ...escolhas() }));
     const noGrupo = h("div", { class: "atalho-grupo" });
@@ -981,12 +1036,12 @@
       h("div", { class: "campo-do-inicio" }, Cena.ginasio(marca()),
         h("h1", { class: "so-leitor" }, "Duelo 5x5"),
         placaDoJogador(retorno, saberGrupo), retorno,
-        naQuadraDoInicio(pref),
+        naQuadra,
         h("div", { class: "atalhos-do-inicio" }, turma.atalhoDoDia(retorno), noGrupo)),
       h("div", { class: "comando" },
         h("div", { class: "chamados" }, online ? aoVivo.voltarParaSala() : null, revanche, desafios, novidades),
-        escolha("Contra quem", "contra", CONTRA, pref.contra, (v) => { pref.contra = v; guardar("pref", pref); pintarRegra(); }, ICONES_DE.contra),
-        h("button", { class: "regra", type: "button", onclick: () => abrirRegras(pref, pintarRegra) }, h("span", null, regra, detalhe), h("span", { class: "mudar" }, "Mudar", icone("mudar"))),
+        escolha("Contra quem", "contra", CONTRA, pref.contra, trocarContra, ICONES_DE.contra),
+        h("button", { class: "regra", type: "button", onclick: () => abrirRegras(pref, mudouModo) }, h("span", null, regra, detalhe), h("span", { class: "mudar" }, "Mudar", icone("mudar"))),
         h("button", { class: "acao grande", type: "button", onclick: jogar }, "Jogar"))));
     menu("jogar");
     aoTrocarConta(telaInicio);
@@ -1019,7 +1074,7 @@
     aoTrocarConta(telaRetrospecto);
     listarDuelos(({ novas, gente, outras }) => caixa.replaceChildren(...[["Novidades", novas], ["Contra cada pessoa", gente], [gente.length ? "Outros duelos" : "Seus duelos", outras]].filter(([, l]) => l.length).map((x) => listaDeDuelos(...x)),
       ...(novas.length || gente.length || outras.length ? [] : [vazio("Você ainda não duelou com ninguém. Depois do primeiro duelo, o placar entre vocês aparece aqui.", "Retrospecto"),
-        h("button", { class: "acao", type: "button", onclick: () => iniciar({ modo: "criar", ...(({ pacote, disputa, tipo }) => ({ pacote, disputa, clube: tipo === "clube" }))(preferencias()) }) }, "Desafiar um amigo")])));
+        h("button", { class: "acao", type: "button", onclick: () => iniciar({ modo: "criar", ...(({ pacote, disputa, tipo }) => ({ pacote, disputa, tipo: CONTRA_DE[tipo].includes("amigo") ? tipo : "epoca" }))(preferencias()) }) }, "Desafiar um amigo")])));
   }
 
   function telaAjuda() {
@@ -1184,6 +1239,7 @@
     const m = /^#([dnr])=([^.]+)(?:\.([a-z0-9]{22}))?$/.exec(location.hash);
     if (!m) {
       if (salva) { P = salva; return telaRodada(); }
+      if (location.hash.length < 2 && maletas.retomar()) return;
       return location.hash.length > 1 ? telaLinkRuim() : telaInicio();
     }
     const d = R.decodificar(m[2]);
@@ -1213,7 +1269,9 @@
   const trofeus = window.Trofeus.criar({ banco, ler, guardar });
   const turma = window.GruposTela.criar({ h, numero, cabeca, pagina, vazio, telaDeEntrada, Cena, medalha, barraDeTrofeus: (...x) => aoVivo.barraDeTrofeus(...x), mostrar, avisar, quandoSair: (f) => aoSair.push(f), ler, guardar, escolha, iniciar, retomar, telaInicio, limparEndereco, compartilhar, linkDe, quemDava, contestados,
     quadraDe: (time) => Quadra.desenhar(h, naQuadra(R.escalar(time)), { compacta: true, forca: true, botao }), conta, banco, botaoEntrar, aoTrocarConta, garantirTermos, menu, icone, trofeus, jogarAoVivo: (gid) => aoVivo.telaCriar({ grupo: gid }), avisarDesafios: (...x) => aoVivo.avisarDesafios(...x) });
-  const aoVivo = window.VivoTela.criar({ h, camisaDaCasa, vestir, botao, cabeca, pagina, entrada, Cena, icone, som, calmo, ICONES_DE, mostrar, avisar, quandoSair: (f) => aoSair.push(f), depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl: window.DUELO_BANCO, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS, PACOTES, DISPUTAS, EXPLICACAO, VAGA, CAMISA, epoca, mais, vence, vagasDe, anotar, trofeus, meusGrupos: turma.meus, telaTrofeus: turma.telaTrofeus });
+  const aoVivo = window.VivoTela.criar({ h, camisaDaCasa, vestir, botao, cabeca, pagina, entrada, Cena, icone, som, calmo, ICONES_DE, mostrar, avisar, quandoSair: (f) => aoSair.push(f), depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl: window.DUELO_BANCO, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS: DE_CLUBE, PACOTES, DISPUTAS, EXPLICACAO, VAGA, CAMISA, epoca, mais, vence, vagasDe, anotar, trofeus, meusGrupos: turma.meus, telaTrofeus: turma.telaTrofeus });
+
+  const maletas = window.MaletasTela.criar({ h, botao, icone, Cena, Camisa, VAGA, NIVEIS, EXPLICACAO, som, mostrar, avisar, depois, ler, guardar, quadrado, marca, botaoDeSom, vence, mais, telaInicio, telaDuelos });
 
   const emDia = () => { rede.reenviar(); sincronizar(); turma.reenviar(); aoVivo.reenviar(); };
   conta.aoMudar(emDia);

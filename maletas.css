@@ -1,0 +1,69 @@
+/* Modo Maletas (maletas-tela.js) e a escolha do modo de jogo. */
+
+/* ---------- Escolha do modo ---------- */
+.modos { display: grid; gap: 8px; }
+.folha .modos .escolha div { grid-template-columns: 1fr 1fr; grid-auto-flow: row; }
+.sobre-o-modo { min-height: 2.4em; color: var(--papel); font: 600 1.15rem/1.2 var(--titulo); }
+
+/* ---------- Partida ---------- */
+.times { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 4px; padding: 4px 8px 0; }
+.times > b { display: grid; place-items: center; align-self: stretch; background: var(--noite); color: var(--papel); font: 600 1rem/1 var(--titulo); }
+.times > b .icone { width: 22px; height: 22px; }
+.tela-maletas .times .escalacao { margin: 0; --t: 30px; }
+.tema { padding: 8px 12px 0; text-align: center; }
+.tema span { display: inline-block; padding: 4px 14px 5px; background: var(--noite); color: var(--cartao); clip-path: var(--corte); font: 800 1.25rem/1.1 var(--titulo); }
+.chamada-maleta { padding: 10px 12px 0; color: var(--tinta); font: 800 clamp(1.7rem, 8vw, 2.3rem)/.98 var(--titulo); text-align: center; overflow-wrap: anywhere; }
+.chamada-maleta:focus { outline: 0; }
+.sub-maleta { min-height: 2.5em; padding: 2px 14px 0; color: var(--tinta); font: 600 1.15rem/1.2 var(--titulo); text-align: center; }
+
+/* Três em cima e duas embaixo. */
+.maletas { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-content: center; gap: 10px 8px; flex: 1; padding: 10px 12px; }
+.maletas[hidden] { display: none; }
+.maleta { --cor: var(--noite); --borda: #041d14; position: relative; grid-column: span 2; display: grid; grid-template-rows: 14px 1fr; justify-items: center; height: 118px; padding: 0; border: 0; background: none; color: var(--papel); }
+.maleta:nth-child(4) { grid-column: 2 / span 2; }
+.alca { width: 38%; height: 18px; border: 6px solid var(--borda); border-bottom: 0; clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%, 0 6px); }
+.casco { position: relative; display: grid; place-items: center; width: 100%; background: linear-gradient(var(--borda), var(--borda)) 0 58% / 100% 4px no-repeat var(--cor); box-shadow: inset 0 -6px 0 var(--borda); clip-path: var(--corte); }
+.casco .numero { height: 56px; }
+button.maleta { --cor: var(--laranja); --borda: var(--laranja-beira); color: var(--noite); cursor: pointer; }
+button.maleta .casco { background-image: none; }
+button.maleta:hover { --cor: #ff9a42; }
+button.maleta:active { transform: translateY(3px); }
+button.maleta:focus-visible { outline: 3px solid var(--tinta); outline-offset: 3px; }
+
+/* Aberta: a camisa e o nome aparecem, com a etiqueta de quem ficou com ela. */
+.maleta.aberta { grid-template-rows: minmax(0, 1fr) auto auto; align-items: center; background: var(--papel-claro); color: var(--tinta); clip-path: var(--corte); --t: 52px; }
+.maleta.aberta b { max-width: 100%; padding: 0 4px; font: 800 1.15rem/.98 var(--titulo); text-align: center; overflow-wrap: anywhere; }
+.maleta.aberta small { width: 100%; margin-top: 4px; padding: 3px 2px 4px; background: #c5e3c0; font: 600 1rem/1 var(--titulo); text-align: center; }
+.maleta.de-a small { background: var(--laranja); color: var(--noite); font-weight: 800; }
+.maleta.de-b small { background: var(--noite); color: var(--branco); font-weight: 800; }
+.maleta.largada .dentro { filter: saturate(.35); opacity: .75; }
+.abriu .dentro { animation: sair-da-maleta .5s cubic-bezier(.16, 1, .3, 1); }
+.maletas:not(.todas) .abriu { animation: tampa .3s cubic-bezier(.16, 1, .3, 1); }
+@keyframes tampa { from { transform: scaleY(.35); } }
+@keyframes sair-da-maleta { from { transform: translateY(26px) scale(.4); } }
+
+.pe-maletas { display: grid; gap: 8px; min-height: 96px; align-content: end; }
+.pe-maletas .acao { overflow-wrap: anywhere; }
+.decidir { display: grid; grid-template-columns: 3fr 2fr; gap: 10px; }
+.decidir .grande { padding-inline: 8px; font-size: 1.6rem; }
+.posicoes-livres { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.posicoes-livres .acao { min-height: 74px; font-size: 1.6rem; }
+.posicoes-livres .acao:only-child, .posicoes-livres .acao:nth-child(3):last-child { grid-column: 1 / -1; }
+.tela-maletas:has(.maletas[hidden]) .pe-maletas { flex: 1; align-content: center; }
+
+@media (max-height: 700px) {
+  .maleta { height: 98px; }
+  .maleta.aberta { --t: 38px; }
+  .casco .numero { height: 44px; }
+  .maletas { gap: 8px; padding-block: 6px; }
+  .tela-maletas .times .escalacao { --t: 24px; }
+  .tela-maletas .times .escalacao li { padding: 2px; }
+  .pe-maletas { min-height: 86px; padding-block: 6px 12px; }
+  .pe-maletas .grande { min-height: 58px; font-size: 1.5rem; }
+}
+@media (max-width: 350px) {
+  .maleta.aberta b { font-size: 1.05rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .abriu .dentro, .maletas:not(.todas) .abriu { animation: none; }
+}
