@@ -1,4 +1,4 @@
-/* Telas de jogo: início, rodada, duelos e resultado. Ocupam a página inteira, dentro do ginásio (cena.js). */
+/* Telas de jogo. Ocupam a página inteira, dentro do ginásio (cena.js). */
 .em-jogo, .em-jogo body { background: var(--noite); }
 .em-jogo #mesa { padding: 0; background: var(--tinta); }
 .com-menu #mesa { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
@@ -34,7 +34,7 @@
 .piso .linha { fill: none; stroke: #f3fbf1; stroke-width: 4; vector-effect: non-scaling-stroke; }
 
 /* ---------- Peças comuns ---------- */
-.topo-jogo { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; padding: 4px 8px 4px 14px; background: var(--noite); }
+.topo-jogo { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; padding: 4px 8px 4px 14px; background: var(--noite); color: var(--papel-claro); }
 .topo-jogo h1 { min-width: 0; overflow-wrap: anywhere; font: 800 1.35rem/1.05 var(--titulo); }
 .quadrado { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: var(--noite); color: var(--papel-claro); clip-path: var(--corte); }
 .quadrado:focus-visible, .placa button:focus-visible, .atalho:focus-visible, .regra:focus-visible, .poder:focus-visible { outline: 2px solid var(--cartao); outline-offset: -5px; }
@@ -102,12 +102,12 @@
 .chamados .seus-duelos { padding: 12px 12px 4px; background: var(--papel-claro); border: 0; color: var(--tinta); clip-path: var(--corte); }
 
 /* Escolhas em azulejo, sobre fundo escuro. */
-:is(.comando, .folha) .escolha div { gap: 8px; border: 0; }
-:is(.comando, .folha) .escolha label { min-width: 0; border: 0; }
-:is(.comando, .folha) .escolha span { align-content: center; gap: 5px; height: 100%; min-height: 50px; background: var(--noite); color: var(--papel); clip-path: var(--corte); }
-:is(.comando, .folha) .escolha span:has(.icone) { min-height: 64px; }
-:is(.comando, .folha) .escolha input:checked + span { background: var(--papel-claro); color: var(--tinta); }
-:is(.comando, .folha) .escolha input:focus-visible + span { outline: 3px solid var(--cartao); outline-offset: -6px; }
+:is(.comando, .folha, .corpo) .escolha div { gap: 8px; border: 0; }
+:is(.comando, .folha, .corpo) .escolha label { min-width: 0; border: 0; }
+:is(.comando, .folha, .corpo) .escolha span { align-content: center; gap: 5px; height: 100%; min-height: 50px; background: var(--noite); color: var(--papel); clip-path: var(--corte); }
+:is(.comando, .folha, .corpo) .escolha span:has(.icone) { min-height: 64px; }
+:is(.comando, .folha, .corpo) .escolha input:checked + span { background: var(--papel-claro); color: var(--tinta); }
+:is(.comando, .folha, .corpo) .escolha input:focus-visible + span { outline: 3px solid var(--cartao); outline-offset: -6px; }
 .comando .escolha legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .regra { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 44px; padding: 2px 4px; border: 0; background: none; text-align: left; }
 .regra b, .regra small { display: block; }
@@ -120,7 +120,7 @@
 @keyframes subir { from { transform: translateY(60%); } }
 .folha::backdrop { background: rgb(6 42 30 / .72); }
 .folha-dentro { display: grid; gap: 14px; padding: 16px 12px calc(16px + env(safe-area-inset-bottom)); }
-.folha .escolha legend { font-size: 1.3rem; }
+:is(.folha, .corpo) .escolha legend { font-size: 1.3rem; }
 
 .regras li { padding: 10px 0; }
 .regras li + li { border-top: 2px solid var(--linha); }
@@ -238,6 +238,57 @@
 .fim > .acao:first-child, .fim > .pilha:first-child > .acao:first-child { min-height: 70px; font-size: 1.8rem; }
 .posicoes h2 { margin-bottom: 8px; font: 800 1.6rem/1 var(--titulo); }
 
+/* ---------- Sala: grupos, conta, retrospecto e convites ---------- */
+.sala { background: var(--tinta); }
+.sala :focus-visible { outline-color: var(--cartao); }
+.topo-jogo > .quadrado:first-child { margin-left: -6px; }
+.topo-jogo > .quadrado:first-child + h1 { flex: 1; }
+.corpo { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; padding: 14px 12px 24px; }
+.corpo > div:empty, .corpo > .pilha:empty { display: none; }
+.pe.preso { position: sticky; z-index: 2; bottom: 0; display: grid; gap: 8px; background: var(--tinta); }
+
+/* Blocos claros sobre o fundo escuro. */
+.sala :is(.bloco, .seus-duelos, .por-vaga, .nota-local, .trofeus-fim) { padding: 14px; background: var(--papel-claro); color: var(--tinta); clip-path: var(--corte); }
+.sala :is(.bloco, .seus-duelos, .por-vaga, .nota-local, .trofeus-fim) :focus-visible { outline-color: var(--tinta); }
+.sala .seus-duelos { padding-bottom: 6px; }
+.sala .seus-duelos li:first-child { border-top: 0; }
+.sala .nota-local { padding: 12px 14px; }
+.bloco.pilha { gap: 10px; }
+.bloco > h2, .sala .geral h2 { font: 800 1.6rem/1 var(--titulo); }
+.sala .campo-nome { border: 0; clip-path: var(--corte); }
+.sala .bloco .campo-nome { box-shadow: inset 0 0 0 2px var(--tinta); }
+.sala .campo-nome:focus { outline: 0; box-shadow: inset 0 0 0 4px var(--laranja); }
+.sala .bloco .caixa-aceite { padding: 4px 0; background: none; }
+.sala .lembrar { padding: 0 14px; border: 0; background: var(--noite); clip-path: var(--corte); --linha: rgb(185 226 180 / .3); }
+.sala .lembrar + .lembrar { margin-top: -6px; }
+.sala .lembrar[open] { padding-bottom: 14px; }
+.sala .perigo:not(.acao) { color: #ffb4ab; }
+.sala .quadro-modo { background: var(--noite); }
+.sala .quadro-modo h2 { color: var(--cartao); }
+.sala .quadra-campo { background: var(--noite); }
+.sala .quadra-placa.vaga { background: var(--noite); }
+.sala .modo-detalhes { grid-template-columns: 1fr 1fr; gap: 6px 10px; border: 0; }
+.sala .modo-detalhes li { display: flex; align-items: center; gap: 10px; padding: 4px 2px; border: 0; font-size: 1.1rem; line-height: 1.1; }
+.sala .placar { margin: 0; }
+.corpo > .escolha:first-child legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.carregando { padding: 30px 0; font: 800 1.5rem/1 var(--titulo); text-align: center; }
+.cracha { display: flex; align-items: center; gap: 14px; padding: 12px 14px; background: var(--noite); clip-path: var(--corte); --t: 78px; }
+.cracha .contorno { stroke: var(--papel); }
+.cracha > div { min-width: 0; overflow-wrap: anywhere; }
+.cracha b { font: 800 1.9rem/1 var(--titulo); }
+.cracha p { color: var(--cartao); font: 600 1.2rem/1.15 var(--titulo); }
+
+/* Entrada de partida: o título e os dois lados em pé na quadra. */
+.heroi.entrada { min-height: 0; }
+.chamada { display: grid; justify-items: center; gap: 12px; padding: calc(var(--arquibancada) - 14px) 12px 14px; color: var(--tinta); text-align: center; --t: min(30vw, 120px); }
+.chamada .pergunta { max-width: 100%; font-size: clamp(1.9rem, 9.4vw, 2.7rem); overflow-wrap: anywhere; }
+.chamada .pergunta:focus { outline: 0; }
+.heroi .marca { color: var(--papel); }
+.versus { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 6px; width: 100%; color: var(--tinta); text-align: center; --t: min(27vw, 112px); }
+.versus > div { display: grid; justify-items: center; min-width: 0; }
+.versus b { max-width: 100%; padding: 2px 10px 3px; overflow: hidden; background: var(--noite); color: var(--papel-claro); font: 800 1.2rem/1.1 var(--titulo); text-overflow: ellipsis; white-space: nowrap; }
+.versus i { padding: 4px 11px 6px; background: var(--noite); color: var(--cartao); clip-path: var(--corte); font: 800 1.7rem/1 var(--titulo); }
+
 /* ---------- Tamanhos ---------- */
 @media (max-width: 350px) {
   .jogada .escalacao li > span:last-child { font-size: .82rem; }
@@ -258,8 +309,11 @@
   .canto .nota { font-size: 3.4rem; }
   .palco { --t: min(44vw, 24dvh); }
   .heroi { --arquibancada: 128px; }
+  .heroi .torcida svg { width: 108%; }
 }
 @media (max-height: 620px) and (max-width: 899px) {
+  .heroi.entrada { --arquibancada: 116px; }
+  .versus { --t: 74px; }
   .lobby { --arquibancada: 92px; }
   .comando { gap: 6px; padding-block: 8px; }
   .comando .escolha span:has(.icone) { min-height: 56px; gap: 3px; }

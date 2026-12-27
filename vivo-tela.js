@@ -3,24 +3,26 @@
   "use strict";
   const R = raiz.Regras, V = raiz.Vivo, T = raiz.Trofeus, Chamadas = raiz.Chamadas;
 
-  function criar({ h, marca, camisaDaCasa, vestir, botao, mostrar, avisar, quandoSair, depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS, PACOTES, DISPUTAS, EXPLICACAO, VAGA, CAMISA, epoca, mais, vence, vagasDe, anotar, trofeus, meusGrupos, telaTrofeus }) {
+  function criar({ h, camisaDaCasa, vestir, botao, cabeca, pagina, entrada, Cena, icone, som, calmo, ICONES_DE, mostrar, avisar, quandoSair, depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS, PACOTES, DISPUTAS, EXPLICACAO, VAGA, CAMISA, epoca, mais, vence, vagasDe, anotar, trofeus, meusGrupos, telaTrofeus }) {
     const vivo = V.criar({ banco, pessoa: conta.atual, url: bancoUrl });
     const chamadas = Chamadas.criar({ banco, pessoa: conta.atual, agora: vivo.agoraServidor });
     const btn = (classe, texto, onclick) => h("button", { class: classe, type: "button", onclick }, texto);
-    const topo = (titulo, voltar, rotulo = "Sair") => h("header", { class: "topo" }, typeof titulo === "string" ? h("h1", null, titulo) : titulo, btn("leve", rotulo, voltar));
+    const irParaInicio = () => { limparEndereco(); telaInicio(); };
+    const tela = (...partes) => h("div", { class: "tela sala" }, ...partes);
 
     const textoConvite = ({ disputa, clube }) =>
       `Duelo 5x5 ao vivo: vence o time ${mais(disputa).toUpperCase()}. ${clube ? "Só o clube, vale jogador de qualquer época." : "Clube e época, 20 segundos por sorteio."} Entra na sala para jogar comigo:`;
 
-    const quadroModo = (disputa, compacto) => h("div", { class: `quadro-modo${compacto ? " compacto" : ""}` },
-      compacto ? h("h2", null, vence(disputa)) : h("h1", { id: "modo-titulo" }, vence(disputa)),
+    const quadroModo = (disputa) => h("div", { class: "quadro-modo compacto" },
+      h("h2", null, vence(disputa)),
       h("p", null, EXPLICACAO[R.disputaDe(disputa)]));
 
+    const linha = (i, texto) => h("li", null, icone(i), h("span", null, texto));
     const detalhes = (sala) => h("ul", { class: "modo-detalhes" },
-      h("li", null, sala.clube ? "Só o clube: vale jogador de qualquer época" : "Clube e época"),
-      h("li", null, PACOTES[sala.pacote]),
-      h("li", null, "20 segundos por sorteio"),
-      sala.grupo ? h("li", null, "Vale troféus no grupo") : null);
+      linha("camisa", sala.clube ? "Só o clube: vale jogador de qualquer época" : "Clube e época"),
+      linha("bola", PACOTES[sala.pacote]),
+      linha("relogio", "20 segundos por sorteio"),
+      sala.grupo ? linha("trofeu", "Vale troféus no grupo") : null);
     const irParaSala = (sala, ...resto) => { history.replaceState(null, "", linkDe("v", sala)); entrarNaSala(sala, ...resto); };
 
     const lerPena = (sala, r) => {
@@ -30,12 +32,8 @@
     const guardarPena = (sala, r, pena) => guardar("vivoPena", pena ? { sala, r, pena } : null);
 
     function telaErro(titulo, mensagem, repetir) {
-      mostrar(h("div", { class: "pilha inicio" },
-        topo(marca(), () => { limparEndereco(); telaInicio(); }, "Início"),
-        h("h1", { class: "pergunta" }, titulo),
-        h("p", { role: "alert" }, mensagem),
-        repetir ? btn("acao", "Tentar de novo", repetir) : null,
-        btn("leve", "Voltar ao início", () => { limparEndereco(); telaInicio(); })));
+      mostrar(tela(...entrada({ placa: "Ao vivo", titulo, voltar: irParaInicio, rotulo: "Início" }, [h("p", { role: "alert" }, mensagem)],
+        [repetir ? btn("acao grande", "Tentar de novo", repetir) : null, btn(`acao ${repetir ? "escura" : "grande"}`, "Voltar ao início", irParaInicio)])));
     }
 
     // ---------- Criar sala ----------
@@ -49,12 +47,10 @@
 
       if (!conta.atual()) {
         const retorno = h("p", { role: "status" });
-        mostrar(h("div", { class: "pilha inicio" },
-          topo("Jogar ao vivo", telaInicio, "Início"),
-          camisaDaCasa("Ao vivo", "Duelo 5x5", 5),
-          h("p", null, "Os dois veem o mesmo sorteio ao mesmo tempo, disputam os nomes e têm 20 segundos por rodada. Entre com o Google para criar uma sala."),
-          conta.ligada ? botaoEntrar("acao", "Entrar com o Google", retorno) : h("p", null, "Abra o jogo pelo site para jogar ao vivo."),
-          retorno));
+        mostrar(tela(...entrada({ placa: "Ao vivo", titulo: "Jogar ao vivo", lados: ["Você", null], voltar: telaInicio, rotulo: "Início" },
+          [h("p", null, "Os dois veem o mesmo sorteio ao mesmo tempo, disputam os nomes e têm 20 segundos por rodada. Entre com o Google para criar uma sala."),
+            conta.ligada ? null : h("p", null, "Abra o jogo pelo site para jogar ao vivo."), retorno],
+          conta.ligada ? [botaoEntrar("acao grande", "Entrar com o Google", retorno)] : [])));
         aoTrocarConta((eu) => { if (eu) telaCriar(pref); });
         return;
       }
@@ -64,7 +60,7 @@
       const pintarDisputas = () => {
         const { velho, ...semIdade } = DISPUTAS;
         if (pref.tipo === "clube" && pref.disputa === "velho") pref.disputa = "forca";
-        disputas.replaceChildren(escolha("Vence o time mais", "vivo-disputa", pref.tipo === "clube" ? semIdade : { ...semIdade, velho }, pref.disputa, (v) => { pref.disputa = v; }));
+        disputas.replaceChildren(escolha("Vence o time mais", "vivo-disputa", pref.tipo === "clube" ? semIdade : { ...semIdade, velho }, pref.disputa, (v) => { pref.disputa = v; }, ICONES_DE.disputa));
       };
       pintarDisputas();
 
@@ -78,13 +74,13 @@
         const qual = lista.length === 1 ? h("p", null, `No grupo ${lista[0].nome}.`)
           : h("label", { class: "rotulo" }, "Em qual grupo", h("select", { class: "campo-nome", onchange: (e) => { pref.grupo = gid = e.target.value; } }, lista.map((g) => h("option", { value: g.gid }, g.nome))));
         if (lista.length > 1) qual.querySelector("select").value = gid;
-        const quem = h("div", { class: "pilha" }, escolha("Quem pode aceitar", "vivo-quem", { grupo: "Qualquer um do grupo", link: "Só com o link" }, aberta ? "grupo" : "link", (v) => { aberta = v === "grupo"; }));
+        const quem = h("div", { class: "pilha" }, escolha("Quem pode aceitar", "vivo-quem", { grupo: "Qualquer um do grupo", link: "Só com o link" }, aberta ? "grupo" : "link", (v) => { aberta = v === "grupo"; }, { grupo: "grupo", link: "link" }));
         const mudar = (v) => { pref.grupo = v === "sim" ? gid : null; qual.hidden = quem.hidden = v !== "sim"; };
-        vale.replaceChildren(escolha("Esta partida", "vivo-vale", { nao: "Amistoso", sim: "Vale troféus" }, desejado ? "sim" : "nao", mudar), qual, quem);
+        vale.replaceChildren(escolha("Esta partida", "vivo-vale", { nao: "Amistoso", sim: "Vale troféus" }, desejado ? "sim" : "nao", mudar, { nao: "bola", sim: "trofeu" }), qual, quem);
         mudar(desejado ? "sim" : "nao");
       };
 
-      const criarBtn = btn("acao", "Criar sala", async () => {
+      const criarBtn = btn("acao grande", "Criar sala", async () => {
         criarBtn.disabled = true;
         retorno.textContent = "Preparando a sala...";
         if (!(await garantirTermos())) {
@@ -102,13 +98,14 @@
         irParaSala(r.sala, "a");
       });
 
-      mostrar(h("div", { class: "pilha" },
-        topo("Jogar ao vivo", telaInicio, "Início"),
+      const folha = pagina(cabeca("Jogar ao vivo", telaInicio),
         h("p", null, "Cinco rodadas simultâneas de 20 segundos. Quem confirma um jogador primeiro fica com ele."),
         escolha("Cada sorteio traz", "vivo-tipo", TIPOS, pref.tipo, (v) => { pref.tipo = v; pintarDisputas(); }),
         disputas,
         escolha("Sorteios", "vivo-pacote", PACOTES, pref.pacote, (v) => { pref.pacote = v; }),
-        vale, criarBtn, retorno));
+        vale);
+      folha.append(h("div", { class: "pe preso" }, retorno, criarBtn));
+      mostrar(folha);
       meusGrupos().then((m) => pintarVale(m.grupos), () => {});
       aoTrocarConta((eu) => { if (!eu) telaCriar(pref); });
     }
@@ -116,7 +113,7 @@
     // ---------- Abrir sala por link (#v=<sala>) ----------
     async function abrirSala(salaId) {
       if (!R.ID.test(salaId)) return telaErro("Este link veio incompleto", "Esta sala não existe ou o link veio incompleto.");
-      mostrar(h("div", { class: "pilha" }, topo(marca(), () => { limparEndereco(); telaInicio(); }, "Início"), h("p", { role: "status" }, "Carregando a sala...")));
+      mostrar(tela(...entrada({ placa: "Ao vivo", titulo: "Abrindo a sala", voltar: irParaInicio, rotulo: "Início" }, [h("p", { role: "status" }, "Carregando a sala...")])));
       let aqui = true;
       quandoSair(() => { aqui = false; });
 
@@ -140,16 +137,12 @@
       // Antes do login: mostra quem convidou e o modo, e volta para a mesma sala após entrar.
       if (!eu) {
         const retorno = h("p", { role: "status" });
-        mostrar(h("div", { class: "pilha inicio" },
-          marca(),
-          h("h1", { class: "pergunta" }, temB ? `${donoNome} x ${dados.jogadores.b.nome}` : `${donoNome} chamou você ao vivo`),
-          quadroModo(dados.disputa, true),
-          camisaDaCasa(donoNome, "Ao vivo", 10),
+        mostrar(tela(...entrada({ placa: "Ao vivo", titulo: temB ? `${donoNome} x ${dados.jogadores.b.nome}` : `${donoNome} chamou você ao vivo`, lados: [donoNome, temB ? dados.jogadores.b.nome : "Você"], voltar: irParaInicio }, [
+          quadroModo(dados.disputa),
           h("p", { class: "sub" }, `${PACOTES[dados.pacote]} · ${tipoTxt} · 20 segundos por sorteio.`),
           h("p", null, temB ? "Esta sala já tem dois jogadores. Se um deles for você, entre com o Google para voltar à partida." : "Os dois jogam juntos ao mesmo tempo. Entre com o Google para entrar na sala."),
-          conta.ligada ? botaoEntrar("acao", "Entrar com o Google", retorno) : h("p", null, "Abra o jogo pelo site para jogar ao vivo."),
-          retorno,
-          btn("leve", "Ir para o início", () => { limparEndereco(); telaInicio(); })));
+          conta.ligada ? null : h("p", null, "Abra o jogo pelo site para jogar ao vivo."), retorno],
+          conta.ligada ? [botaoEntrar("acao grande", "Entrar com o Google", retorno)] : [])));
         aoTrocarConta((agora) => { if (agora) abrirSala(salaId); });
         return;
       }
@@ -175,7 +168,7 @@
       // Convite pronto para o jogador B entrar.
       const retorno = h("p", { role: "status" });
       let aquiConvite = true;
-      const entrarBtn = btn("acao", "Entrar na sala", async () => {
+      const entrarBtn = btn("acao grande", "Entrar na sala", async () => {
         entrarBtn.disabled = true;
         retorno.textContent = "Entrando na sala...";
         if (!(await garantirTermos())) {
@@ -193,14 +186,8 @@
         entrarNaSala(salaId, "b");
       });
 
-      mostrar(h("div", { class: "pilha inicio" },
-        marca(),
-        h("h1", { class: "pergunta" }, `${donoNome} chamou você ao vivo`),
-        quadroModo(dados.disputa, true),
-        camisaDaCasa(donoNome, "Ao vivo", 10),
-        h("p", { class: "sub" }, `${PACOTES[dados.pacote]} · ${tipoTxt} · 20 segundos por sorteio.${dados.grupo ? " Vale troféus no grupo." : ""}`),
-        entrarBtn, retorno,
-        btn("leve", "Ir para o início", () => { limparEndereco(); telaInicio(); })));
+      mostrar(tela(...entrada({ placa: "Ao vivo", titulo: `${donoNome} chamou você ao vivo`, lados: [donoNome, "Você"], voltar: irParaInicio },
+        [quadroModo(dados.disputa), detalhes(dados)], [retorno, entrarBtn])));
       quandoSair(() => { aquiConvite = false; });
       entrarBtn.focus({ preventScroll: true });
       aoTrocarConta((agora) => { if (!agora) abrirSala(salaId); });
@@ -213,13 +200,15 @@
       let estado = inicial;
       const segredos = {}, sorteios = [], lances = {}, travas = {}, meuExtra = {}, meuLance = {}, contestados = [];
       let telaAtual = "", rodadaEmTela = -1, faseEmTela = "", encerrando = false, iniciandoRodada = -1, naSala = true, desconectado = false;
-      const buscouSeg = new Set(), buscouRev = new Set(), buscouMeu = new Set();
+      const apitou = new Set(), buscouSeg = new Set(), buscouRev = new Set(), buscouMeu = new Set();
 
       // Rever uma partida antiga não pode tomar o lugar da sala em andamento.
       const acabou = Boolean(inicial && inicial.estado === "fim"), revendo = acabou && ler("historico", []).some((e) => e.duelo === salaId);
       if (!acabou) guardar("vivoSala", { sala: salaId, uid: conta.atual().uid, em: Date.now() });
 
-      const raizTela = h("div", { class: "vivo-raiz" });
+      const raizTela = h("div", { class: "tela sala" });
+      // Cada fase da partida troca a tela inteira, sem fechar a conexão com a sala.
+      const pintarTela = (classe, ...partes) => { raizTela.className = `tela ${classe}`; raizTela.replaceChildren(...partes); };
       const bannerRede = h("p", { class: "vivo-rede", role: "alert" });
       mostrar(bannerRede, raizTela);
 
@@ -413,16 +402,12 @@
           const texto = r.ok ? "Esperando alguém do grupo aceitar..." : r.tentarDepois ? "Sem conexão agora. Tentando chamar o grupo de novo..." : "Não deu para chamar o grupo. Mande o convite pelo link.";
           if (situacao.textContent !== texto) situacao.textContent = texto;
         };
-        raizTela.replaceChildren(h("div", { class: "pilha inicio" },
-          topo(marca(), sairDaSala),
-          h("h1", { class: "pergunta" }, revancheDe ? "Revanche pedida" : aberta ? "Desafio aberto no grupo" : "Sala criada"),
-          outros,
-          quadroModo(estado.disputa, true),
-          detalhes(estado),
-          situacao,
+        pintarTela("sala esperando", ...entrada({ placa: vence(estado.disputa), titulo: revancheDe ? "Revanche pedida" : aberta ? "Desafio aberto no grupo" : "Sala criada", lados: [estado.jogadores.a.nome, null], voltar: sairDaSala, rotulo: "Sair" }, [
+          situacao, outros,
           aberta ? h("p", null, "Quem é do grupo vê seu desafio ao abrir o jogo, e o primeiro que aceitar joga. Deixe esta tela aberta: se você sair, o desafio some.") : null,
           revancheDe ? h("p", null, `O pedido já aparece para ${revancheDe} no jogo. Não precisa mandar link.`) : null,
-          ...compartilhar(direto ? "Avisar com o link" : "Mandar o convite", textoConvite(estado), link, direto ? "acao segunda" : "acao")));
+          detalhes(estado)],
+          compartilhar(direto ? "Avisar com o link" : "Mandar o convite", textoConvite(estado), link, direto ? "acao escura" : "acao grande")));
         // Se outra pessoa do grupo chamou antes, um dos dois precisa aceitar: só quem chamou depois vê o outro desafio.
         if (aberta) { avisarDesafios(outros, { grupos: [{ gid: estado.grupo, nome: "" }], antesDe: estado.criada, titulo: "Também esperando no grupo", ms: 5000 }); chamarGrupo(); }
         avisar(aberta ? "Desafio aberto no grupo. Esperando alguém aceitar." : revancheDe ? `Revanche pedida. Esperando ${revancheDe} aceitar.` : "Sala criada. Mande o convite para seu adversário entrar.");
@@ -437,7 +422,8 @@
         const retorno = h("p", { role: "status" });
         // Só quem criou a sala começa: ele pode estar fora da tela, mandando o convite.
         const dono = lado === "a", nomeA = estado.jogadores.a.nome, nomeB = estado.jogadores.b.nome;
-        const comecar = btn("acao", "Começar", async () => {
+        const comecar = btn("acao grande", "Começar", async () => {
+          som.apito();
           comecar.disabled = true;
           retorno.textContent = "Começando...";
           const res = await vivo.iniciarRodada(salaId, 0);
@@ -446,14 +432,9 @@
             retorno.textContent = res.motivo === "rede" ? "Sem conexão agora. Tente de novo." : "Aguardando os dois ficarem prontos...";
           }
         });
-        raizTela.replaceChildren(h("section", { class: "tela-modo", "aria-labelledby": "modo-titulo" },
-          topo(marca(), sairDaSala),
-          h("div", { class: "modo-corpo" },
-            h("p", { class: "vivo-dupla" }, `${nomeA} x ${nomeB}`),
-            quadroModo(d, false),
-            detalhes(estado),
-            h("p", { class: "vivo-status", role: "status" }, dono ? `${nomeB} entrou na sala.` : `Esperando ${nomeA} começar...`),
-            dono ? comecar : null, retorno)));
+        pintarTela("sala", ...entrada({ placa: "Ao vivo", titulo: vence(d), lados: [nomeA, nomeB], voltar: sairDaSala, rotulo: "Sair" },
+          [h("p", { class: "so-leitor" }, `${nomeA} x ${nomeB}`), h("p", null, EXPLICACAO[d]), detalhes(estado)],
+          [h("p", { class: "vivo-status", role: "status" }, dono ? `${nomeB} entrou na sala.` : `Esperando ${nomeA} começar...`), retorno, dono ? comecar : null]));
         avisar(`${vence(d)}. ${EXPLICACAO[d]} ${nomeA} contra ${nomeB}. ${dono ? "Toque em Começar." : `Esperando ${nomeA} começar.`}`);
         if (dono) comecar.focus({ preventScroll: true });
       }
@@ -471,7 +452,7 @@
         const statusRival = h("p", { class: "vivo-status", role: "status" });
         const livres = R.vagasLivres(timeAtual);
         const falta = [...new Set(livres)].map((v) => { const n = livres.filter((x) => x === v).length; return n > 1 ? `${n} ${VAGA[v].toLowerCase()}s` : VAGA[v].toLowerCase(); });
-        const faltam = h("p", { class: "faltam" }, `${livres.length > 1 ? "Faltam" : "Falta"} ${falta.length > 1 ? `${falta.slice(0, -1).join(", ")} e ${falta.at(-1)}` : falta[0]}`);
+        const faltam = h("p", { class: "faltam so-leitor" }, `${livres.length > 1 ? "Faltam" : "Falta"} ${falta.length > 1 ? `${falta.slice(0, -1).join(", ")} e ${falta.at(-1)}` : falta[0]}`);
         const campo = h("input", { class: "campo-nome", type: "text", placeholder: "Quem jogou lá?", "aria-label": "Nome do jogador", role: "combobox", "aria-autocomplete": "list", "aria-expanded": "false", "aria-controls": "sugestoes", autocomplete: "off", autocorrect: "off", autocapitalize: "words", spellcheck: "false", enterkeyhint: "done", maxlength: 40 });
         const lista = h("div");
         const recado = h("div", { role: "alert" });
@@ -479,15 +460,16 @@
         const resetarPassar = () => {
           if (!passando) return;
           passando = false;
-          passarBtn.textContent = "Não sei, passar";
-          passarBtn.classList.remove("perigo");
+          textoPassar.textContent = "Não sei, passar";
+          passarBtn.classList.remove("confirma");
         };
-        const passarBtn = btn("leve", "Não sei, passar", async () => {
+        const textoPassar = h("span", null, "Não sei, passar");
+        const passarBtn = btn("poder", [icone("passar"), textoPassar], async () => {
           if (enviando || jaRespondi()) return;
           if (!passando) {
             passando = true;
-            passarBtn.textContent = "Passar mesmo? A vaga fica vazia";
-            passarBtn.classList.add("perigo");
+            textoPassar.textContent = "Passar mesmo? A vaga fica vazia";
+            passarBtn.classList.add("confirma");
             return;
           }
           enviando = true;
@@ -504,7 +486,8 @@
         const painel = h("section", { class: "painel" });
         const agoraIni = vivo.agoraServidor();
         const emGiro = agoraIni < info.inicio + V.GIRO;
-        const camisa = s ? vestir(s, { girar: emGiro }) : { caixa: h("div", { class: "cabide" }, camisaDaCasa("Sorteando...", "Ao vivo", "?")), trocar() {} };
+        const camisa = s ? vestir(s, { girar: emGiro, emPe: true }) : { caixa: camisaDaCasa("Sorteando...", "Ao vivo", "?"), trocar() {} };
+        const maquina = h("div", { class: "maquina" }, camisa.caixa, relogio);
         const areaInteracao = h("div");
         const areaEspera = h("div", { class: "vivo-aguarde" });
         const abandono = caixaAbandono();
@@ -517,20 +500,20 @@
           areaEspera.hidden = false;
           if (txt !== aguardeTexto) {
             aguardeTexto = txt;
-            areaEspera.replaceChildren(h("p", { class: "vivo-confirmado" }, txt), h("p", null, `Esperando ${estado.jogadores[rival].nome}...`));
+            areaEspera.replaceChildren(botao(ml && ml.n ? Math.max(0, R.FORMACAO.indexOf(ml.v)) : 0, ml && ml.n ? sId : null), h("p", { class: "vivo-confirmado" }, txt), h("p", null, `Esperando ${estado.jogadores[rival].nome}...`));
           }
         };
 
-        areaInteracao.append(faltam, campo, lista, recado, h("div", { class: "atalhos" }, passarBtn));
-        painel.append(camisa.caixa, relogio, statusRival, areaInteracao, areaEspera, abandono.caixa);
+        areaInteracao.append(faltam, campo, lista, recado, h("div", { class: "poderes" }, passarBtn));
+        painel.append(maquina, statusRival, areaInteracao, areaEspera, abandono.caixa);
         if (jaRespondi()) pintarAguarde();
         else areaEspera.hidden = true;
 
-        const escalacao = h("ol", { class: "escalacao", style: { "--t": "50px" } }, vagasDe(timeAtual).map(({ i, v, j }) =>
-          h("li", null, h("span", { class: "assento" }, botao(i, j && j.s)), h("span", { style: { "--n": Math.max(...(j ? j.n : VAGA[v]).split(/[ -]/).map((x) => x.length)) } }, j ? j.n : VAGA[v]))));
+        const escalacao = h("ol", { class: "escalacao" }, vagasDe(timeAtual).map(({ i, v, j }) =>
+          h("li", { class: j ? null : "vaga" }, h("span", { class: "assento" }, botao(i, j && j.s)), h("span", null, j ? j.n : VAGA[v]))));
 
-        raizTela.replaceChildren(
-          topo(`Rodada ${r + 1} de ${V.RODADAS}: ${mais(estado.disputa)}`, sairDaSala),
+        pintarTela("jogada", Cena.ginasio(),
+          cabeca(`Rodada ${r + 1} de ${V.RODADAS}: ${mais(estado.disputa)}`, sairDaSala, "Sair"),
           escalacao,
           painel);
         if (!jaRespondi()) campo.focus({ preventScroll: true });
@@ -581,7 +564,8 @@
         });
 
         function limpar() { campo.value = ""; opcoesBusca = []; pintarLista(); campo.focus({ preventScroll: true }); }
-        const erro = (texto, extra) => { limpar(); recado.replaceChildren(h("div", { class: "recado erro" }, texto, extra)); };
+        const tremer = () => { if (!calmo.matches) maquina.animate([0, -7, 6, -4, 2, 0].map((x) => ({ transform: `translateX(${x}px)` })), 320); };
+        const erro = (texto, extra) => { som.erro(); tremer(); limpar(); recado.replaceChildren(h("div", { class: "recado erro" }, texto, extra)); };
 
         async function enviarEscolha(nome, vaga) {
           if (enviando || jaRespondi()) return;
@@ -593,12 +577,15 @@
           campo.disabled = false;
           if (res.ok) {
             meuLance[r] = res.lance;
+            som.acerto();
             pintarAguarde();
             avisar(`${nome} confirmado. Esperando ${estado.jogadores[rival].nome}.`);
             return;
           }
           passarBtn.disabled = false;
           if (res.motivo === "pegado") {
+            som.perdeu();
+            tremer();
             if (res.extra) {
               meuExtra[r] = res.extraRegistro;
               limpar();
@@ -677,6 +664,7 @@
             camisa.trocar(seg);
             relogio.dataset.unidade = seg === 1 ? "segundo" : "segundos";
             if (!jaRespondi() && (seg === 10 || seg === 5)) avisar(`${seg} segundos.`);
+            if (!jaRespondi() && seg > 0 && seg <= 5) som.relogio();
           }
           relogio.style.setProperty("--resta", Math.min(1, tp.resta / total));
           painel.classList.toggle("acabando", tp.resta <= 5000);
@@ -701,32 +689,31 @@
         let corpo;
 
         if (!rev || !sId) {
-          corpo = h("p", { role: "status" }, "Revelando as respostas...");
+          corpo = h("p", { class: "vivo-status", role: "status" }, "Revelando as respostas...");
         } else {
           const antes = { a: V.montarTimes(estado, sorteios.slice(0, r), lances, travas).a.time, b: V.montarTimes(estado, sorteios.slice(0, r), lances, travas).b.time };
           const conf = V.conferirRodada(sId, rev, travas[r] || {}, antes);
           const d = R.disputaDe(estado.disputa);
-          const cartao = (quem, res) => {
+          const cartao = (quem, res, canto) => {
             const ficha = res.item ? R.ficha(res.item, d) : null;
             const nomeJog = res.item ? res.item.n : res.motivo === "passou" ? "Passou" : res.motivo === "invalido" ? "Vaga vazia" : "Tempo esgotado";
-            const detalhe = ficha ? `${VAGA[res.item.v]} · ${ficha.texto}${ficha.extra ? ` (${ficha.extra})` : ""}` : "Vaga vazia";
-            return h("li", { class: `vivo-carta${quem === lado ? " minha" : ""}` },
-              h("span", { class: "vivo-dono" }, quem === lado ? "Você" : estado.jogadores[quem].nome),
+            return h("li", { class: `canto aberto ${canto}` }, botao(ficha ? R.FORMACAO.indexOf(res.item.v) : 0, ficha ? sId : null), h("div", { class: "dados" },
+              h("span", { class: "dono" }, quem === lado ? "Você" : estado.jogadores[quem].nome),
               h("strong", null, nomeJog),
-              h("span", { class: "vivo-detalhe" }, detalhe));
+              h("span", { class: "origem" }, ficha ? VAGA[res.item.v] : "Vaga vazia"),
+              ficha ? h("b", { class: "nota" }, ficha.texto) : null, ficha && ficha.extra ? h("span", { class: "extra" }, ficha.extra) : null));
           };
-          corpo = h("ul", { class: "vivo-revelacao" }, cartao(lado, conf[lado]), cartao(rival, conf[rival]));
+          corpo = h("ul", { class: "vivo-revelacao" }, cartao(lado, conf[lado], "a"), cartao(rival, conf[rival], "b"));
+          if (!apitou.has(r)) { apitou.add(r); som.apito(); }
           const euTxt = conf[lado].item ? conf[lado].item.n : "vaga vazia";
           const eleTxt = conf[rival].item ? conf[rival].item.n : "vaga vazia";
           avisar(`Fim da rodada ${r + 1}. Você: ${euTxt}. ${estado.jogadores[rival].nome}: ${eleTxt}.`);
         }
 
-        raizTela.replaceChildren(h("div", { class: "pilha" },
-          topo(`Rodada ${r + 1} de ${V.RODADAS}: ${mais(estado.disputa)}`, sairDaSala),
-          s ? vestir(s, { n: r + 1 }).caixa : null,
-          corpo,
-          contagem,
-          abandono.caixa));
+        pintarTela("duelando revelando",
+          cabeca(`Rodada ${r + 1} de ${V.RODADAS}: ${mais(estado.disputa)}`, sairDaSala, "Sair"),
+          h("div", { class: "arena" }, corpo, s ? h("p", { class: "vaga-do-duelo" }, `${s.clube}, ${epoca(s)}`) : null),
+          h("div", { class: "pe" }, contagem, abandono.caixa));
 
         onTick = (agora) => {
           if (r < V.RODADAS - 1) abandono.pintar();
@@ -741,15 +728,14 @@
       async function mostrarResultadoFinal() {
         sub.fechar();
         onTick = null;
-        const casca = (...partes) => raizTela.replaceChildren(h("div", { class: "pilha inicio" }, topo(marca(), () => { limparEndereco(); telaInicio(); }, "Início"), ...partes));
-        casca(h("p", { role: "status" }, "Montando o resultado..."));
+        const casca = (titulo, corpo, pe) => pintarTela("sala", ...entrada({ placa: vence(estado.disputa), titulo, lados: [estado.jogadores.a.nome, estado.jogadores.b.nome], voltar: irParaInicio, rotulo: "Início" }, corpo, pe));
+        casca("Fim de jogo", [h("p", { role: "status" }, "Montando o resultado...")]);
         const [res, par] = await Promise.all([vivo.lerResultado(salaId), vivo.lerPar(salaId)]);
         if (!naSala) return;
         // Sem o código do rival a partida não entraria no retrospecto: por isso ele também é esperado.
         if (!res.ok || (!par.ok && par.tentarDepois)) {
-          const repetir = btn("acao", "Tentar de novo", mostrarResultadoFinal);
-          casca(h("h1", { class: "pergunta" }, "Não deu para montar o resultado"),
-            h("p", { role: "alert" }, "A partida está salva. Confira a internet e tente de novo."), repetir);
+          const repetir = btn("acao grande", "Tentar de novo", mostrarResultadoFinal);
+          casca("Não deu para montar o resultado", [h("p", { role: "alert" }, "A partida está salva. Confira a internet e tente de novo.")], [repetir]);
           repetir.focus({ preventScroll: true });
           return;
         }
@@ -977,7 +963,7 @@
       return sala ? btn("acao", "Voltar para a sala ao vivo", () => { history.replaceState(null, "", linkDe("v", sala)); abrirSala(sala); }) : null;
     }
 
-    return { telaCriar, abrirSala, voltarParaSala, avisarRevanche, avisarDesafios, reenviar };
+    return { barraDeTrofeus, telaCriar, abrirSala, voltarParaSala, avisarRevanche, avisarDesafios, reenviar };
   }
 
   raiz.VivoTela = { criar };

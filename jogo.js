@@ -50,6 +50,9 @@
   const banco = window.Banco.criar({ url: window.DUELO_BANCO, buscar, token: async (renovar) => conta.token(renovar) });
   const conta = window.Conta.criar({ config: window.DUELO_FIREBASE, carregar: window.Conta.carregarDe("vendor/"), banco, guardar, ler, aceitar: pedirAceite });
 
+  // As camisas do próprio jogo: de quem está aqui e de quem vem de fora.
+  const CASA = { clube: "", cores: ["#0b3d2c", "#b9e2b4", "#b9e2b4"] }, VISITA = { clube: "", cores: ["#e2f5df", "#0b3d2c", "#0b3d2c"] };
+
   let timers = [], aoSair = [], repintar = null;
   const depois = (ms, f) => { timers.push(setTimeout(f, ms)); };
   const aCada = (ms, f) => { timers.push(setInterval(f, ms)); };
@@ -81,11 +84,34 @@
     return b;
   }
 
+  // Cabeçalho das telas de jogo. Sem `voltar`, é uma tela da barra de baixo.
+  const cabeca = (titulo, voltar, rotulo = "Início", ...canto) => h("header", { class: "topo-jogo" }, voltar && rotulo !== "Sair" ? quadrado("voltar", rotulo, voltar) : null,
+    typeof titulo === "string" ? h("h1", null, titulo) : titulo, ...canto, voltar && rotulo === "Sair" ? quadrado("fechar", rotulo, voltar) : null);
+  // Tela de leitura e de escolhas: fundo escuro, com o conteúdo em blocos.
+  const pagina = (cabecalho, ...corpo) => h("div", { class: "tela sala" }, cabecalho, h("div", { class: "corpo" }, ...corpo));
+  // Os dois lados de um confronto, em pé na quadra. Sem nome, a vaga ainda está aberta.
+  function versus(a, b) {
+    const lado = (nome, casa) => h("div", { class: nome ? null : "aberta" }, h("span", { class: "peca" }, Camisa.mini(nome ? casa : null, nome ? 10 : "?")), h("b", null, nome || "Vaga aberta"));
+    return h("div", { class: "versus", "aria-hidden": "true" }, lado(a, CASA), h("i", null, "x"), lado(b, VISITA));
+  }
+  // Lista ainda vazia: o recado fica na quadra, com a torcida esperando.
+  const vazio = (texto, placa) => h("div", { class: "heroi podio vazio" }, Cena.ginasio(h("span", null, placa)), h("p", null, texto));
+  // Partes de uma tela de entrada (convite, sala, aviso): o título e os dois lados na quadra, o assunto embaixo e o botão no pé.
+  // Sem `lados`, uma camisa só: a da casa com o número `camisa`, ou a vazia.
+  const entrada = ({ placa, titulo, lados, camisa, voltar, rotulo = "Ir para o início" }, corpo, pe) => [
+    h("div", { class: "heroi entrada" }, Cena.ginasio(h("span", null, placa)),
+      h("header", { class: "topo-jogo" }, quadrado("fechar", rotulo, voltar), marca(), botaoDeSom()),
+      h("div", { class: "chamada" }, h("h1", { class: "pergunta" }, titulo), lados ? versus(...lados) : h("span", { class: "peca", "aria-hidden": "true" }, Camisa.mini(camisa ? CASA : null, camisa || "?")))),
+    h("div", { class: "corpo" }, ...corpo), pe && pe.length ? h("div", { class: "pe preso" }, ...pe) : null].filter(Boolean);
+  const telaDeEntrada = (...x) => h("div", { class: "tela sala" }, ...entrada(...x));
+
   const S = (id) => R.sorteioDe(id);
   const epoca = (s) => (s.epoca ? `${s.epoca[0]} a ${s.epoca[1]}` : "qualquer época");
   // O que uma revanche ou uma nova partida repete da anterior.
   const igual = (jogo) => ({ pacote: jogo.pacote, disputa: jogo.disputa, clube: R.soClube(jogo.ids) });
   const camisaDe = (id) => ({ clube: S(id).clube, cores: S(id).cores });
+  // A camisa do pódio: ouro, prata e bronze, com o lugar no peito.
+  const medalha = (lugar) => h("span", { class: "peca", "aria-hidden": "true" }, Camisa.mini({ clube: "", cores: [["#ffd22e", "#062a1e", "#062a1e"], ["#e2f5df", "#062a1e", "#062a1e"], ["#d98a4e", "#062a1e", "#062a1e"]][lugar - 1] }, lugar));
   const botao = (i, sorteio) => h("span", { class: "peca", "aria-hidden": "true" }, Camisa.mini(sorteio ? camisaDe(sorteio) : null, CAMISA[i], i === 0));
   const numero = (n) => [h("span", { class: "so-leitor" }, String(n)), Camisa.numero(n)];
   const marca = () => h("p", { class: "marca", role: "img", "aria-label": "Duelo 5x5" }, h("span", { "aria-hidden": "true" }, "Duelo"), Camisa.numero(5), h("i", { "aria-hidden": "true" }, "x"), Camisa.numero(5));
@@ -117,10 +143,9 @@
 
   // A camisa do próprio jogo, com o nome de quem convida. Não mostra clube, para não parecer um sorteio.
   function camisaDaCasa(deCima, deBaixo, n) {
-    const casa = { clube: "", cores: ["#0b3d2c", "#b9e2b4", "#b9e2b4"] };
-    return h("div", { class: "cabide", "aria-hidden": "true" }, h("div", { class: "camisa-grande" }, Camisa.costas(casa),
+    return h("div", { class: "cabide", "aria-hidden": "true" }, h("div", { class: "camisa-grande" }, Camisa.costas(CASA),
       deCima ? h("div", { class: "nas-costas" + (deCima.length > 16 ? " muito-longo" : deCima.length > 11 ? " longo" : "") }, h("b", null, deCima), h("span", null, deBaixo)) : null,
-      h("div", { class: "camisa-numero" }, Camisa.numero(n, Camisa.vestir(casa)))));
+      h("div", { class: "camisa-numero" }, Camisa.numero(n, Camisa.vestir(CASA)))));
   }
 
   // `icones`: { valor: nome do ícone }, para as escolhas em azulejo.
@@ -641,8 +666,7 @@
     const chegou = h("div", { class: "pilha" });
     const situacao = v && jogo.envio ? h("p", { class: "nota-local", role: "status" }, "Enviando a revanche...") : null;
     if (situacao) jogo.envio.then((ok) => { situacao.textContent = ok ? `${v.nome} já vê o seu pedido de revanche no site. Quando jogar, o resultado aparece aqui.` : "Sem conexão agora. O pedido vai ser enviado quando você abrir o jogo com internet. Se preferir, mande o link."; });
-    mostrar(h("div", { class: "pilha" },
-      h("header", { class: "topo" }, h("h1", null, "Seu time está pronto"), h("button", { class: "leve", type: "button", onclick: telaInicio }, "Início")),
+    mostrar(pagina(cabeca("Seu time está pronto", telaInicio),
       h("p", { class: "modo-etapa" }, `${vence(jogo.disputa)} · ${R.soClube(jogo.ids) ? "Só o clube" : "Clube e época"}`),
       chegou,
       Quadra.desenhar(h, naQuadra(time, jogo.disputa), { compacta: true, forca: true, botao }),
@@ -770,8 +794,7 @@
     });
     const nova = h("div", { class: "pilha" });
     const total = c.jogos.length;
-    mostrar(h("div", { class: "pilha" },
-      h("header", { class: "topo" }, h("h1", null, "Retrospecto"), h("button", { class: "leve", type: "button", onclick: telaInicio }, "Início")),
+    mostrar(pagina(cabeca("Retrospecto", telaInicio),
       h("div", { class: "placar" }, h("span", { class: "quem" }, "Você"), h("div", { class: "numeros", role: "img", "aria-label": `Vitórias: você ${c.eu}, ${c.nome} ${c.ele}` }, h("b", { class: c.eu < c.ele ? "atras" : null }, Camisa.numero(c.eu)), h("i", { "aria-hidden": "true" }, "x"), h("b", { class: c.ele < c.eu ? "atras" : null }, Camisa.numero(c.ele))), h("span", { class: "quem" }, c.nome)),
       h("p", { class: "resumo" }, [`${vezes(total, "duelo", "duelos")}${c.empates ? `, com ${vezes(c.empates, "empate", "empates")}` : ""}.`, fraseSequencia(c)].filter(Boolean).join(" ")),
       nova,
@@ -825,24 +848,20 @@
   function telaConvite(d) {
     const chave = chaveDe(d), disputa = R.disputaDe(d.disputa);
     const meu = ler("criados", []).includes(chave);
-    mostrar(h("div", { class: "pilha inicio" },
-      marca(),
-      h("h1", { class: "pergunta" }, meu ? "Este desafio é seu" : `${d.a.nome} desafiou você`),
+    mostrar(telaDeEntrada({ placa: "Desafio", titulo: meu ? "Este desafio é seu" : `${d.a.nome} desafiou você`, lados: [d.a.nome, meu ? null : "Você"], voltar: telaInicio }, [
       h("div", { class: "quadro-modo compacto" },
         h("h2", null, vence(disputa)),
         h("p", null, EXPLICACAO[disputa])),
-      camisaDaCasa(d.a.nome, "Duelo 5x5", 10),
       h("p", { class: "sub" }, meu ? "Mande o link para um amigo. Se jogar aqui, você enfrenta o seu próprio time." : `${PACOTES[d.pacote]}: cinco ${R.soClube(d.ids) ? "clubes, vale jogador de qualquer época," : "sorteios,"} 20 segundos para lembrar um jogador em cada um.`),
       meu ? null : campoDeNome(),
-      h("button", { class: "acao", type: "button", onclick: () => iniciar({ modo: "desafio", pacote: d.pacote, ids: d.ids, reserva: d.reserva, rival: d.a, disputa: d.disputa, chave, duelo: meu ? undefined : d.duelo, bd: d.bd }) }, meu ? "Jogar mesmo assim" : "Aceitar o desafio"),
       meu ? null : h("p", null, `Vale só a primeira tentativa.${rede.ligada && d.duelo ? ` ${d.a.nome} vai ver o resultado no site.` : ""}`),
-      regras(),
-      h("button", { class: "leve", type: "button", onclick: telaInicio }, "Ir para o início")));
+      regras()],
+      [h("button", { class: "acao grande", type: "button", onclick: () => iniciar({ modo: "desafio", pacote: d.pacote, ids: d.ids, reserva: d.reserva, rival: d.a, disputa: d.disputa, chave, duelo: meu ? undefined : d.duelo, bd: d.bd }) }, meu ? "Jogar mesmo assim" : "Aceitar o desafio")]));
   }
 
   function telaLinkRuim() {
-    mostrar(h("div", { class: "pilha inicio" }, marca(), h("h1", { class: "pergunta" }, "Este link veio incompleto"), camisaDaCasa(null, null, "?"),
-      h("p", null, "Recarregue a página. Se continuar, peça para mandarem de novo, copiando o endereço inteiro."), h("button", { class: "acao", type: "button", onclick: telaInicio }, "Ir para o início")));
+    mostrar(telaDeEntrada({ placa: "Desafio", titulo: "Este link veio incompleto", voltar: telaInicio, rotulo: "Fechar" },
+      [h("p", null, "Recarregue a página. Se continuar, peça para mandarem de novo, copiando o endereço inteiro.")], [h("button", { class: "acao grande", type: "button", onclick: telaInicio }, "Ir para o início")]));
   }
 
   // ---------- Início ----------
@@ -857,7 +876,6 @@
   const regras = () => h("details", { class: "lembrar" }, h("summary", null, "Como funciona"), listaDeRegras());
 
   const ICONES_DE = { contra: { vivo: "vivo", amigo: "amigo", pc: "pc" }, disputa: { forca: "forca", alto: "alto", baixo: "baixo", velho: "velho" } };
-  const CASA = { clube: "", cores: ["#0b3d2c", "#b9e2b4", "#b9e2b4"] };
 
   function preferencias() {
     const pref = { pacote: "BR", nivel: "normal", disputa: "forca", tipo: "epoca", ...ler("pref", {}) };
@@ -996,18 +1014,18 @@
 
   function telaRetrospecto() {
     const caixa = h("div", { class: "pilha" });
-    mostrar(h("div", { class: "pilha" }, h("header", { class: "topo" }, h("h1", null, "Retrospecto")), caixa));
+    mostrar(pagina(cabeca("Retrospecto"), caixa));
     menu("retrospecto");
     aoTrocarConta(telaRetrospecto);
     listarDuelos(({ novas, gente, outras }) => caixa.replaceChildren(...[["Novidades", novas], ["Contra cada pessoa", gente], [gente.length ? "Outros duelos" : "Seus duelos", outras]].filter(([, l]) => l.length).map((x) => listaDeDuelos(...x)),
-      ...(novas.length || gente.length || outras.length ? [] : [h("p", null, "Você ainda não duelou com ninguém. Depois do primeiro duelo, o placar entre vocês aparece aqui."),
+      ...(novas.length || gente.length || outras.length ? [] : [vazio("Você ainda não duelou com ninguém. Depois do primeiro duelo, o placar entre vocês aparece aqui.", "Retrospecto"),
         h("button", { class: "acao", type: "button", onclick: () => iniciar({ modo: "criar", ...(({ pacote, disputa, tipo }) => ({ pacote, disputa, clube: tipo === "clube" }))(preferencias()) }) }, "Desafiar um amigo")])));
   }
 
   function telaAjuda() {
-    mostrar(h("div", { class: "pilha" }, h("header", { class: "topo" }, h("h1", null, "Como jogar"), botaoDeSom()),
+    mostrar(pagina(cabeca("Como jogar", null, "", botaoDeSom()),
       h("p", null, "Você tem 20 segundos por sorteio para lembrar quem jogou naquele clube. Monte um time de cinco e dispute posição por posição."),
-      listaDeRegras(),
+      h("section", { class: "bloco" }, listaDeRegras()),
       h("p", { class: "rodape" }, h("a", { href: "termos.html" }, "Termos de uso"), h("a", { href: "privacidade.html" }, "Privacidade"))));
     menu("ajuda");
   }
@@ -1137,8 +1155,9 @@
       catch (e) { retornoApagar.textContent = e.message; }
       apagar.disabled = false;
     } }, "Apagar minha conta para sempre");
-    mostrar(h("div", { class: "pilha" },
-      h("header", { class: "topo" }, h("h1", null, "Minha conta"), h("button", { class: "leve", type: "button", onclick: telaInicio }, "Início")),
+    const guardada = ler("placa", null), minha = guardada && guardada.uid === eu.uid && guardada.gid ? guardada : null;
+    mostrar(pagina(cabeca("Minha conta", telaInicio),
+      h("div", { class: "cracha" }, h("span", { class: "peca", "aria-hidden": "true" }, Camisa.mini(CASA, 10)), h("div", null, h("b", null, eu.nome), h("p", null, minha ? `Arena ${minha.arena}, com ${vezes(minha.trofeus, "troféu", "troféus")}` : "Sem troféus ainda"))),
       h("p", null, "Seu histórico fica salvo aqui e aparece em qualquer aparelho em que você entrar."),
       h("label", { class: "rotulo" }, "Seu nome no jogo", nome),
       h("button", { class: "acao", type: "button", onclick: salvarNome }, "Salvar nome"), retorno,
@@ -1192,9 +1211,9 @@
     });
   };
   const trofeus = window.Trofeus.criar({ banco, ler, guardar });
-  const turma = window.GruposTela.criar({ h, numero, camisaDaCasa, mostrar, avisar, quandoSair: (f) => aoSair.push(f), ler, guardar, escolha, iniciar, retomar, telaInicio, limparEndereco, compartilhar, linkDe, quemDava, contestados,
+  const turma = window.GruposTela.criar({ h, numero, cabeca, pagina, vazio, telaDeEntrada, Cena, medalha, barraDeTrofeus: (...x) => aoVivo.barraDeTrofeus(...x), mostrar, avisar, quandoSair: (f) => aoSair.push(f), ler, guardar, escolha, iniciar, retomar, telaInicio, limparEndereco, compartilhar, linkDe, quemDava, contestados,
     quadraDe: (time) => Quadra.desenhar(h, naQuadra(R.escalar(time)), { compacta: true, forca: true, botao }), conta, banco, botaoEntrar, aoTrocarConta, garantirTermos, menu, icone, trofeus, jogarAoVivo: (gid) => aoVivo.telaCriar({ grupo: gid }), avisarDesafios: (...x) => aoVivo.avisarDesafios(...x) });
-  const aoVivo = window.VivoTela.criar({ h, marca, camisaDaCasa, vestir, botao, mostrar, avisar, quandoSair: (f) => aoSair.push(f), depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl: window.DUELO_BANCO, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS, PACOTES, DISPUTAS, EXPLICACAO, VAGA, CAMISA, epoca, mais, vence, vagasDe, anotar, trofeus, meusGrupos: turma.meus, telaTrofeus: turma.telaTrofeus });
+  const aoVivo = window.VivoTela.criar({ h, camisaDaCasa, vestir, botao, cabeca, pagina, entrada, Cena, icone, som, calmo, ICONES_DE, mostrar, avisar, quandoSair: (f) => aoSair.push(f), depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl: window.DUELO_BANCO, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS, PACOTES, DISPUTAS, EXPLICACAO, VAGA, CAMISA, epoca, mais, vence, vagasDe, anotar, trofeus, meusGrupos: turma.meus, telaTrofeus: turma.telaTrofeus });
 
   const emDia = () => { rede.reenviar(); sincronizar(); turma.reenviar(); aoVivo.reenviar(); };
   conta.aoMudar(emDia);

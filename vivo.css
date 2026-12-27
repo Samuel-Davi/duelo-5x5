@@ -1,38 +1,46 @@
-/* Modo ao vivo: sala de espera, avisos em tempo real e revelação entre rodadas. */
-.vivo-raiz { display: grid; gap: 14px; }
-.vivo-rede { padding: 10px 14px; margin-bottom: 10px; background: var(--cartao); color: var(--tinta); font-weight: 600; }
-.vivo-dupla { font: 800 1.45rem/1.1 var(--titulo); text-align: center; }
-.vivo-status { font: 600 1.15rem/1.2 var(--titulo); min-height: 0; }
-.vivo-extra { padding: 12px 14px; background: var(--tinta); color: var(--papel-claro); font-weight: 600; }
-.vivo-aguarde { display: grid; gap: 6px; padding: 16px 14px; background: var(--papel-claro); border: 2px solid var(--tinta); text-align: center; }
-.vivo-raiz [hidden], .pilha[hidden] { display: none; }
-.vivo-confirmado { font: 800 1.35rem/1.1 var(--titulo); }
-.vivo-revelacao { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.vivo-carta { display: grid; gap: 4px; padding: 14px 12px; background: var(--branco); border: 2px solid var(--tinta); min-width: 0; }
-.vivo-carta.minha { background: var(--tinta); color: var(--papel-claro); }
-.vivo-carta strong { font: 800 1.45rem/1.05 var(--titulo); overflow-wrap: anywhere; }
-.vivo-dono { font: 600 1rem/1.1 var(--titulo); opacity: .85; overflow-wrap: anywhere; }
-.vivo-detalhe { font-size: .95rem; line-height: 1.25; }
-.vivo-proxima { font: 600 1.15rem/1.2 var(--titulo); text-align: center; }
+/* Modo ao vivo: sala de espera, avisos em tempo real e revelação entre rodadas. O ginásio, a rodada e os cantos ficam em telas.css. */
+.vivo-rede { padding: 10px 14px; background: var(--cartao); color: var(--tinta); font-weight: 600; }
+.vivo-status { font: 800 1.35rem/1.15 var(--titulo); }
+.jogada [hidden], .sala [hidden] { display: none; }
 
-@media (max-width: 350px) {
-  .vivo-revelacao { gap: 8px; }
-  .vivo-carta { padding: 10px 8px; }
-  .vivo-carta strong { font-size: 1.25rem; }
-}
-@media (max-height: 470px) and (max-width: 520px) {
-  .vivo-status { font-size: 1rem; }
-}
+/* A vaga aberta respira enquanto ninguém entra. */
+.esperando .aberta .peca { animation: respirar 1.4s ease-in-out infinite alternate; }
+@keyframes respirar { from { opacity: .45; } }
+.esperando .vivo-status { color: var(--cartao); text-align: center; }
+
+.sala .pe .vivo-status { text-align: center; }
+
+/* Rodada: o que o rival fez e a espera depois da resposta. */
+.jogada .vivo-status { margin: 8px 12px 0; padding: 8px 14px; background: var(--tinta); font-size: 1.15rem; text-align: center; clip-path: var(--corte); }
+.jogada .recado.vivo-extra { background: var(--laranja); color: var(--noite); clip-path: var(--corte); font: 800 1.35rem/1.1 var(--titulo); }
+.jogada .poderes:not(:has(> :nth-child(2))) { grid-template-columns: 1fr; }
+.vivo-aguarde { display: grid; justify-items: center; gap: 4px; margin: 12px 12px 0; padding: 14px 14px 16px; background: var(--papel-claro); color: var(--tinta); clip-path: var(--corte); text-align: center; --t: 92px; }
+.vivo-aguarde .peca { animation: cair .45s cubic-bezier(.16, 1, .3, 1); }
+.vivo-confirmado { font: 800 1.7rem/1.05 var(--titulo); }
+.jogada .painel > .pilha:not(:empty) { margin: 12px 12px 16px; }
+
+.revelando .arena { grid-template-rows: 1fr; }
+.vivo-revelacao { display: grid; grid-template-rows: 1fr 1fr; min-height: 0; }
+.arena > .vivo-status { place-self: center; color: var(--tinta); }
+.revelando .vaga-do-duelo { width: max-content; max-width: 92%; font-size: 1.2rem; text-align: center; }
+.revelando .canto .nota { font-size: 3.4rem; }
+.revelando .canto .extra { min-height: 0; }
+.revelando .pe { display: grid; gap: 10px; color: var(--papel-claro); }
+.vivo-proxima { font: 800 1.35rem/1.2 var(--titulo); text-align: center; }
 
 /* Troféus no fim da partida ao vivo. */
-.trofeus-fim { display: grid; gap: 6px; padding: 16px 14px; background: var(--papel-claro); border: 2px solid var(--tinta); text-align: center; }
+.trofeus-fim { display: grid; gap: 6px; padding: 16px 14px; background: var(--papel-claro); clip-path: var(--corte); text-align: center; }
 .trofeus-fim .leve { justify-self: center; }
 .barra-trofeus { height: 18px; background: var(--tinta); clip-path: var(--corte); }
 .barra-trofeus i { display: block; height: 100%; background: var(--cartao); transform-origin: left; }
 .trofeus-mudou { font: 800 2.1rem/1 var(--titulo); }
 
 /* Desafios abertos no grupo. */
-.desafios { padding: 14px 14px 6px; background: var(--papel-claro); border: 2px solid var(--tinta); }
 .desafios li > span { font: 700 1.3rem/1.1 var(--titulo); }
 .desafios small { display: block; margin-top: 3px; font: 400 .9rem/1.3 var(--texto); }
 .desafios [role=alert]:empty { display: none; }
+
+@media (max-height: 470px) and (max-width: 520px) {
+  .jogada .vivo-status { margin-top: 4px; padding: 4px 10px; font-size: 1rem; }
+}
+@media (prefers-reduced-motion: reduce) { .esperando .aberta .peca, .vivo-aguarde .peca { animation: none; } }

@@ -74,8 +74,6 @@ button { cursor: pointer; touch-action: manipulation; }
 .marca span { margin-right: 3px; }
 .marca i { font-style: normal; font-size: .8em; }
 .pergunta { font: 800 clamp(2.6rem, 12.5vw, 3.6rem)/.92 var(--titulo); letter-spacing: -.01em; }
-.inicio { gap: 18px; }
-.inicio .sub { max-width: 40ch; }
 
 .seus-duelos h2, .por-vaga h2, .geral h2 { font: 800 1.6rem/1 var(--titulo); }
 .seus-duelos h2 { margin-bottom: 8px; }
@@ -106,12 +104,8 @@ button { cursor: pointer; touch-action: manipulation; }
 .modo-detalhes li { padding: 12px 0; font: 600 1.2rem/1.2 var(--titulo); }
 .modo-detalhes li + li { border-top: 2px solid var(--linha); }
 .modo-etapa { font: 600 1.15rem/1.15 var(--titulo); }
-.modo-etapa.centro { margin: -6px 0 12px; text-align: center; }
 
 /* ---------- Rodada ---------- */
-.topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
-.topo h1 { min-width: 0; overflow-wrap: anywhere; font: 800 clamp(1.25rem, 6.2vw, 1.6rem)/1.05 var(--titulo); }
-.topo .leve { flex: none; }
 .escalacao { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin: 0 0 10px; }
 .escalacao li { container-type: inline-size; display: grid; justify-items: center; align-content: start; gap: 2px; min-width: 0; font: 600 1rem/1.05 var(--titulo); text-align: center; }
 /* `--n` é o tamanho da maior palavra do nome: a letra encolhe até 12 px antes de a palavra quebrar. */
@@ -125,7 +119,6 @@ button { cursor: pointer; touch-action: manipulation; }
 .relogio::before, .relogio::after { content: attr(data-unidade); position: absolute; inset: 0; display: grid; place-items: center; font: 600 1.15rem/1 var(--titulo); }
 .relogio::after { background: var(--tinta); color: var(--papel-claro); clip-path: inset(0 calc(100% - 100% * var(--resta, 1)) 0 0); }
 .acabando .relogio::after { background: var(--falta); }
-.faltam { margin-bottom: 8px; font: 600 1.1rem/1.15 var(--titulo); }
 .campo-nome { width: 100%; height: 56px; padding: 0 14px; border: 3px solid var(--tinta); border-radius: 0; background: var(--branco); color: var(--tinta); font-size: 1.15rem; }
 .campo-nome::placeholder { color: #4d6a5f; opacity: 1; }
 .campo-nome:focus { outline: 3px solid var(--tinta); outline-offset: 0; }
@@ -139,8 +132,6 @@ button { cursor: pointer; touch-action: manipulation; }
 /* Errar é cartão amarelo. */
 .recado.erro { padding: 12px 14px; background: var(--cartao); color: var(--tinta); font-weight: 600; }
 .recado.erro .leve { font-weight: 400; }
-.atalhos { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; margin-top: 4px; }
-.atalhos .leve { text-align: left; }
 .vagas { display: grid; grid-auto-flow: column; gap: 10px; margin-top: 8px; }
 .saida { display: grid; gap: 14px; padding-top: 14px; }
 .saida h2 { font: 800 2.1rem/1 var(--titulo); overflow-wrap: anywhere; }
@@ -215,12 +206,10 @@ p[role="status"]:empty, p[role="alert"]:empty { display: none; }
   .painel .cabide { width: 230px; margin-inline: auto; border: 0; }
   .relogio { margin-bottom: 8px; border-top: 3px solid var(--tinta); height: 26px; }
   .relogio::before, .relogio::after { font-size: 1rem; }
-  .faltam { margin-bottom: 5px; font-size: 1rem; }
 }
 
 /* Tela pequena: o botão de seguir precisa caber sem rolar. */
 @media (max-height: 620px) and (max-width: 520px) {
-  .painel:has(.saida) .cabide { width: 240px; margin-inline: auto; border: 0; }
   .painel .saida { padding-top: 12px; border-top: 3px solid var(--tinta); }
 }
 

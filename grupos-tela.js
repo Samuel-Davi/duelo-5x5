@@ -6,16 +6,15 @@
   const segundos = (ms) => `${Math.round(ms / 1000)} s`;
   const plural = (n, um, muitos) => `${n} ${n === 1 ? um : muitos}`;
 
-  function criar({ h, numero, camisaDaCasa, mostrar, avisar, quandoSair, ler, guardar, escolha, iniciar, retomar, telaInicio, limparEndereco, compartilhar, linkDe, quadraDe, quemDava, contestados, conta, banco, botaoEntrar, aoTrocarConta, garantirTermos, menu, icone, trofeus, jogarAoVivo, avisarDesafios }) {
+  function criar({ h, numero, cabeca, pagina, vazio, telaDeEntrada, Cena, medalha, barraDeTrofeus, mostrar, avisar, quandoSair, ler, guardar, escolha, iniciar, retomar, telaInicio, limparEndereco, compartilhar, linkDe, quadraDe, quemDava, contestados, conta, banco, botaoEntrar, aoTrocarConta, garantirTermos, menu, icone, trofeus, jogarAoVivo, avisarDesafios }) {
     const grupos = Grupos.criar(banco, conta.atual);
     const hoje = () => Dia.numero(Date.now());
     const uid = () => (conta.atual() || {}).uid || null;
     const botao = (classe, texto, onclick) => h("button", { class: classe, type: "button", onclick }, texto);
-    const topo = (titulo, voltar = telaInicio, rotulo = "Início") => h("header", { class: "topo" }, h("h1", null, titulo), botao("leve", rotulo, voltar));
 
     // Tela que depende do banco: mostra "Carregando", e não desenha nada se a pessoa já saiu dela.
     async function carregar(titulo, buscar, desenhar, voltar, rotulo) {
-      mostrar(h("div", { class: "pilha" }, topo(titulo, voltar, rotulo), h("p", { role: "status" }, "Carregando...")));
+      mostrar(pagina(cabeca(titulo, voltar, rotulo), h("p", { class: "carregando", role: "status" }, "Carregando...")));
       // Sem `voltar`, é a tela que a barra de baixo abre.
       if (!voltar) menu("grupos");
       let aqui = true;
@@ -25,7 +24,7 @@
         if (aqui) desenhar(dados);
       } catch (e) {
         if (!aqui) return;
-        mostrar(h("div", { class: "pilha" }, topo(titulo, voltar, rotulo), h("p", { class: "recado erro", role: "alert" }, e.motivo ? e.message : Grupos.TEXTOS.rede),
+        mostrar(pagina(cabeca(titulo, voltar, rotulo), h("p", { class: "recado erro", role: "alert" }, e.motivo ? e.message : Grupos.TEXTOS.rede),
           e.motivo === "rede" || !e.motivo ? botao("acao", "Tentar de novo", () => carregar(titulo, buscar, desenhar, voltar, rotulo)) : null));
         if (!voltar) menu("grupos");
       }
@@ -121,9 +120,10 @@
           : entrou === 0 ? "Este time não entrou no ranking, porque você não está mais no grupo." : "Seu time está no ranking.";
         situacao.replaceChildren(h("p", { role: "status" }, texto), botao("acao", "Ver grupos e rankings", telaGrupos));
       };
-      mostrar(h("div", { class: "pilha" }, topo("Desafio do dia"),
-        h("div", { class: "veredito" }, h("p", { class: "pontos-do-dia" }, h("b", null, numero(d.f)), " pontos"), h("p", null, `Tempo: ${segundos(d.t)}`)),
-        quadraDe(lido.a.time), situacao, h("p", { class: "nota-local" }, "Não conte os sorteios de hoje para quem ainda vai jogar."), quemDava(lido), contestados({ contestados: duvidas })));
+      mostrar(h("div", { class: "tela resultado festa" }, h("div", { class: "heroi" }, Cena.ginasio(h("span", null, `Tempo: ${segundos(d.t)}`)), cabeca("Desafio do dia", telaInicio),
+          h("div", { class: "veredito" }, h("p", { class: "pontos-do-dia" }, h("b", null, numero(d.f)), " pontos"))),
+        h("div", { class: "fim pilha" }, quadraDe(lido.a.time), situacao, h("p", { class: "nota-local" }, "Não conte os sorteios de hoje para quem ainda vai jogar."), quemDava(lido), contestados({ contestados: duvidas }))));
+      menu();
       aoTrocarConta(() => telaDia(d, duvidas));
       if (d.uid && pendente() && d.uid === uid()) {
         situacao.replaceChildren(h("p", { role: "status" }, "Enviando para o ranking..."));
@@ -137,14 +137,15 @@
     // ---------- Lista de grupos ----------
     function pedirConta(titulo, texto, depoisDeEntrar, voltar) {
       const retorno = h("p", { role: "status" });
-      mostrar(h("div", { class: "pilha" }, topo(titulo, voltar), titulo.startsWith("Convite") ? camisaDaCasa("Você", "no grupo", 10) : null, h("p", null, texto), conta.ligada ? botaoEntrar("acao", "Entrar com o Google", retorno) : h("p", null, "Abra o jogo pelo site para entrar."), retorno));
+      const corpo = [voltar ? h("p", null, texto) : vazio(texto, "Grupos"), conta.ligada ? null : h("p", null, "Abra o jogo pelo site para entrar."), retorno], entrar = conta.ligada ? [botaoEntrar("acao grande", "Entrar com o Google", retorno)] : [];
+      mostrar(voltar ? telaDeEntrada({ placa: "Grupos", titulo, camisa: 10, voltar, rotulo: "Início" }, corpo, entrar) : pagina(cabeca(titulo), ...corpo, ...entrar));
       if (!voltar) menu("grupos");
       aoTrocarConta((eu) => { if (eu) depoisDeEntrar(); });
     }
     // Só segue com conta e com os termos atuais aceitos.
     async function comTermos(seguir) {
       if (await garantirTermos()) return seguir();
-      mostrar(h("div", { class: "pilha" }, topo("Grupos e rankings"), h("p", null, "Para usar grupos e rankings é preciso aceitar os termos novos. O resto do jogo continua igual."), botao("acao", "Ver os termos e decidir", () => comTermos(seguir))));
+      mostrar(pagina(cabeca("Grupos e rankings"), h("p", null, "Para usar grupos e rankings é preciso aceitar os termos novos. O resto do jogo continua igual."), botao("acao", "Ver os termos e decidir", () => comTermos(seguir))));
       menu("grupos");
     }
 
@@ -154,12 +155,12 @@
         const retorno = h("p", { role: "status" }), retornoGeral = h("p", { role: "status" });
         const nome = h("input", { class: "campo-nome", type: "text", maxlength: 30, autocomplete: "off", placeholder: "Ex.: Turma do trabalho" });
         const participar = h("input", { type: "checkbox" });
-        mostrar(h("div", { class: "pilha" }, topo("Grupos e rankings"),
-          lista.length ? h("section", { class: "seus-duelos" }, h("h2", null, "Meus grupos"), h("ul", null, lista.map((g) => h("li", null, h("span", null, g.nome), h("button", { type: "button", "aria-label": `Abrir ${g.nome}`, onclick: () => telaGrupo(g.gid) }, "Abrir")))))
-            : h("p", null, "Você ainda não está em nenhum grupo. Crie um e mande o convite, ou abra o convite de um amigo."),
-          h("label", { class: "rotulo" }, "Criar um grupo", nome),
-          acaoNoBanco("acao", "Criar grupo", retorno, async () => { telaGrupo(await grupos.criarGrupo(nome.value)); }), retorno,
-          h("section", { class: "geral" }, h("h2", null, "Ranking geral"), h("p", null, "Aberto a quem quiser. Não dá para impedir trapaça, então leve na esportiva."),
+        mostrar(pagina(cabeca("Grupos e rankings"),
+          lista.length ? h("section", null, h("h2", { class: "so-leitor" }, "Meus grupos"), h("ul", { class: "portas" }, lista.map((g) => h("li", null, h("button", { type: "button", "aria-label": `Abrir ${g.nome}`, onclick: () => telaGrupo(g.gid) }, icone("grupo"), h("span", null, g.nome), icone("passar"))))))
+            : vazio("Você ainda não está em nenhum grupo. Crie um e mande o convite, ou abra o convite de um amigo.", "Grupos"),
+          h("section", { class: "bloco pilha" }, h("label", { class: "rotulo" }, "Criar um grupo", nome),
+            acaoNoBanco(`acao${lista.length ? " segunda" : ""}`, "Criar grupo", retorno, async () => { telaGrupo(await grupos.criarGrupo(nome.value)); }), retorno),
+          h("section", { class: "bloco geral" }, h("h2", null, "Ranking geral"), h("p", null, "Aberto a quem quiser. Não dá para impedir trapaça, então leve na esportiva."),
             geral ? botao("acao segunda", "Ver o ranking geral", () => telaGrupo(GERAL))
               : [h("label", { class: "caixa-aceite" }, participar, h("span", null, "Quero participar. Seu nome no jogo, seus pontos e, depois de cada dia, seu time ficam visíveis para quem participa do ranking geral.")),
                 acaoNoBanco("acao segunda", "Entrar no ranking geral", retornoGeral, async () => { if (!participar.checked) return "Marque a caixa para participar."; await grupos.entrarNoGeral(); telaGrupo(GERAL); }), retornoGeral])));
@@ -173,16 +174,28 @@
       const voltar = () => { limparEndereco(); if (!retomar()) telaInicio(); };
       if (!conta.atual()) return pedirConta("Convite para um grupo", "Um amigo chamou você para um grupo do Duelo 5x5. Todo dia vocês jogam os mesmos sorteios e disputam o ranking da semana.", () => telaConviteDeGrupo(codigo), voltar);
       const retorno = h("p", { role: "status" });
-      mostrar(h("div", { class: "pilha" }, topo("Convite para um grupo", voltar), camisaDaCasa("Você", "no grupo", 10),
+      mostrar(telaDeEntrada({ placa: "Grupos", titulo: "Convite para um grupo", camisa: 10, voltar, rotulo: "Início" }, [
         h("p", null, "Todo dia vocês jogam os mesmos sorteios e disputam o ranking da semana."),
-        h("p", null, "Quem está no grupo vê seu nome no jogo, seus pontos, seu tempo e, depois de jogar, seu time do dia."),
-        acaoNoBanco("acao", "Entrar no grupo", retorno, async () => { if (!(await garantirTermos())) return "Para entrar é preciso aceitar os termos novos."; telaGrupo(await grupos.entrar(codigo)); }), retorno));
+        h("p", null, "Quem está no grupo vê seu nome no jogo, seus pontos, seu tempo e, depois de jogar, seu time do dia."), retorno],
+        [acaoNoBanco("acao grande", "Entrar no grupo", retorno, async () => { if (!(await garantirTermos())) return "Para entrar é preciso aceitar os termos novos."; telaGrupo(await grupos.entrar(codigo)); })]));
       aoTrocarConta(() => telaConviteDeGrupo(codigo));
     }
 
     // ---------- Um grupo ----------
-    const abas = (gid, atual) => escolha("Ranking", "aba", { dia: "Desafio do dia", trofeus: "Troféus" }, atual, (v) => (v === "dia" ? telaGrupo(gid, false, "aba") : telaTrofeus(gid, false, "aba")));
+    const abas = (gid, atual) => escolha("Ranking", "aba", { dia: "Desafio do dia", trofeus: "Troféus" }, atual, (v) => (v === "dia" ? telaGrupo(gid, false, "aba") : telaTrofeus(gid, false, "aba")), { dia: "dia", trofeus: "trofeu" });
     const focarEm = (nome) => { if (nome) document.querySelector(`input[name=${nome}]:checked`).focus(); };
+
+    // Classificação: os três primeiros sobem no pódio, dentro do ginásio, e o resto vem em lista. `linha(x)` devolve [detalhe, valor, unidade].
+    function classificacao(lista, linha, placa) {
+      const eu = uid(), item = (x, noPodio) => {
+        const [detalhe, valor, unidade] = linha(x);
+        return h("li", { class: [noPodio ? `d${x.lugar} p${x.posicao}` : null, x.uid === eu ? "eu" : null].filter(Boolean).join(" ") || null }, noPodio ? medalha(x.posicao) : null, h("b", { class: noPodio ? "so-leitor" : "lugar" }, `${x.posicao}º`),
+          h("span", null, x.nome, h("small", null, detalhe)), h("b", { class: "total" }, String(valor), h("span", { class: "so-leitor" }, ` ${unidade}`)));
+      };
+      const todos = lista.map((x, i) => ({ ...x, lugar: i + 1 }));
+      return [h("div", { class: "heroi podio" }, Cena.ginasio(h("span", null, placa)), h("ol", { class: "ranking degraus" }, todos.slice(0, 3).map((x) => item(x, true)))),
+        todos.length > 3 ? h("ol", { class: "ranking", start: 4 }, todos.slice(3).map((x) => item(x))) : null];
+    }
 
     function telaTrofeus(gid, passado = false, focar = "") {
       limparEndereco();
@@ -194,13 +207,16 @@
         const lista = T.classificar(atual.pessoas, g.membros), [campeao] = T.classificar(antes.pessoas, g.membros);
         const desafios = h("div");
         const dias = Math.ceil((mes.fim - agora) / 86400000), nomeDe = (m) => m.nome[0].toUpperCase() + m.nome.slice(1);
-        mostrar(h("div", { class: "pilha" }, topo(g.nome, telaGrupos, "Grupos"), abas(gid, "trofeus"), desafios,
-          passado ? null : botao("acao", "Desafiar o grupo", () => jogarAoVivo(gid)),
+        const placa = passado ? `${nomeDe(mes)} já terminou` : `Troféus de ${mes.nome}. ${dias === 1 ? "Termina hoje" : `Faltam ${dias} dias`}`;
+        const eu = lista.find((x) => x.uid === uid()), i = eu ? T.ARENAS.findIndex((a) => a.nome === eu.arena) : -1, prox = i >= 0 && T.ARENAS[i + 1];
+        mostrar(pagina(cabeca(g.nome, telaGrupos, "Grupos"), abas(gid, "trofeus"),
+          lista.length ? classificacao(lista, (x) => [`${x.arena}. ${plural(x.v, "vitória", "vitórias")} e ${plural(x.d, "derrota", "derrotas")}`, x.trofeus, "troféus"], placa)
+            : vazio(passado ? "Ninguém jogou valendo troféus nesse mês." : "Ninguém jogou valendo troféus este mês. Comece você.", placa),
+          eu && !passado ? h("section", { class: "bloco minha-arena" }, icone("trofeu"), h("div", null, h("b", null, `Arena ${eu.arena}`), barraDeTrofeus({ mudou: 0, agora: eu.trofeus, arena: eu.arena }),
+            h("p", null, prox ? `Com ${prox.de} troféus você chega à arena ${prox.nome}.` : "Você está na arena mais alta."))) : null,
+          desafios,
+          passado ? null : botao("acao grande", "Desafiar o grupo", () => jogarAoVivo(gid)),
           escolha("Temporada", "temporada", { atual: "Este mês", passada: "Mês passado" }, passado ? "passada" : "atual", (v) => telaTrofeus(gid, v === "passada", "temporada")),
-          h("p", null, passado ? `${nomeDe(mes)} já terminou.` : `Troféus de ${mes.nome}. ${dias === 1 ? "Termina hoje." : `Faltam ${dias} dias.`}`),
-          lista.length ? h("ol", { class: "ranking" }, lista.map((x) => h("li", { class: x.uid === uid() ? "eu" : null }, h("b", { class: "lugar" }, `${x.posicao}º`),
-            h("span", null, x.nome, h("small", null, `${x.arena}. ${plural(x.v, "vitória", "vitórias")} e ${plural(x.d, "derrota", "derrotas")}`)), h("b", null, String(x.trofeus), h("span", { class: "so-leitor" }, " troféus")))))
-            : h("p", { class: "nota-local" }, passado ? "Ninguém jogou valendo troféus nesse mês." : "Ninguém jogou valendo troféus este mês. Comece você."),
           campeao && campeao.trofeus ? h("p", { class: "nota-local" }, `${nomeDe(anterior)} ficou com ${campeao.nome}: ${plural(campeao.trofeus, "troféu", "troféus")}.`) : null,
           h("details", { class: "lembrar" }, h("summary", null, "Como funcionam os troféus"), h("ul", null,
             h("li", null, "Valem as partidas ao vivo criadas para este grupo. Seu desafio aparece para todos, e o primeiro que aceitar joga. Também dá para mandar só o link."),
@@ -233,14 +249,15 @@
           dono && quem !== eu ? h("div", { class: "botoes", role: "group", "aria-label": nomes.get(quem) },
             confirmar(`Passar o grupo para ${nomes.get(quem)}? Você deixa de ser dono.`, null, "Passar o grupo", async () => { await grupos.passar(gid, quem); atualizar(); }),
             confirmar(`Remover ${nomes.get(quem)}? O convite atual deixa de valer.`, null, "Remover", async () => { await grupos.remover(gid, quem); atualizar(); })) : null);
-        mostrar(h("div", { class: "pilha" }, topo(g.nome, telaGrupos, "Grupos"),
-          geral ? h("p", null, `Não dá para impedir trapaça, então leve na esportiva. Mostra até ${Grupos.NO_GERAL} pessoas.`) : [abas(gid, "dia"), desafios],
+        const placa = passada ? "Semana passada" : "Ranking da semana";
+        mostrar(pagina(cabeca(g.nome, telaGrupos, "Grupos"), geral ? null : abas(gid, "dia"),
+          lista.length ? classificacao(lista, (x) => [`${plural(x.dias, "dia", "dias")}, ${segundos(x.tempo)}`, x.pontos, "pontos"], placa)
+            : vazio(passada ? "Ninguém jogou na semana passada." : feito ? "Ninguém jogou esta semana. Seu próximo desafio já entra aqui." : "Ninguém jogou esta semana. Comece você.", placa),
+          geral ? h("p", null, `Não dá para impedir trapaça, então leve na esportiva. Mostra até ${Grupos.NO_GERAL} pessoas.`) : desafios,
+          passada || feito ? null : [acaoNoBanco("acao grande", "Jogar o desafio de hoje", retornoDia, comecar), retornoDia],
           escolha("Semana", "semana", { atual: "Esta semana", passada: "Semana passada" }, passada ? "passada" : "atual", (v) => telaGrupo(gid, v === "passada", "semana")),
-          lista.length ? h("ol", { class: "ranking" }, lista.map((x) => h("li", { class: x.uid === eu ? "eu" : null }, h("b", { class: "lugar" }, `${x.posicao}º`),
-            h("span", null, x.nome, h("small", null, `${plural(x.dias, "dia", "dias")}, ${segundos(x.tempo)}`)), h("b", null, String(x.pontos), h("span", { class: "so-leitor" }, " pontos")))))
-            : h("p", { class: "nota-local" }, passada ? "Ninguém jogou na semana passada." : feito ? "Ninguém jogou esta semana. Seu próximo desafio já entra aqui." : "Ninguém jogou esta semana. Comece você."),
           h("p", null, `Contam os ${Dia.MELHORES} melhores dias da semana. No empate, vence o menor tempo.`),
-          passada ? null : [feito ? null : acaoNoBanco("acao", "Jogar o desafio de hoje", retornoDia, comecar), retornoDia, verTimes, retornoTimes, times],
+          passada ? null : [verTimes, retornoTimes, times],
           geral ? null : compartilhar("Convidar para o grupo", `Entre no grupo ${g.nome} do Duelo 5x5. Todo dia, os mesmos sorteios para todo mundo:`, () => linkDe("g", g.convite), feito || passada ? "acao" : "acao segunda"),
           h("details", { class: "lembrar pessoas" }, h("summary", null, plural(nomes.size, "pessoa", "pessoas")), h("ul", null, [...nomes.keys()].map(pessoa))),
           dono ? [confirmar("Trocar o convite? O link antigo deixa de valer.", "leve", "Trocar o convite", async () => { await grupos.trocarConvite(gid); atualizar(); }),

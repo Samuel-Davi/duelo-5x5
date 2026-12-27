@@ -23,6 +23,7 @@
     som: "M3 9h4l6-5v16l-6-5H3zM17 8l3 4-3 4",
     trofeu: "M7 3h10v7l-3 4h-4l-3-4zM7 5H3v4l4 2M17 5h4v4l-4 2M12 14v4M7 21h10",
     velho: "M6 3h12v4l-5 5 5 5v4H6v-4l5-5-5-5z",
+    voltar: "M11 4l-8 8 8 8M3 12h18",
     vivo: "M13 2L5 13h6l-1 9 9-12h-6z",
   };
   const CORES = ["#c4161c", "#1a1a1a", "#ffffff", "#1473b8", "#0b7a43", "#ffd22e", "#7a1632", "#e2f5df", "#223a8f"];
