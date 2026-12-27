@@ -15,7 +15,7 @@
     while (s.length < 22) for (const b of crypto.getRandomValues(new Uint8Array(32))) if (b < 252 && s.length < 22) s += LETRAS[b % 36];
     return s;
   }
-  const chaveDe = (d) => JSON.stringify([d.ids, d.a.tempo, d.a.time.map((j) => j.n)]);
+  const chaveDe = (d) => JSON.stringify([d.ids, d.a.tempo, d.a.time.map((j) => j.n), ...(R.disputaDe(d.disputa) === "forca" ? [] : [d.disputa])]);
 
   // O que vem do banco foi escrito por outra pessoa: só vale se for uma resposta a este mesmo desafio.
   function lerResposta(reg, texto) {

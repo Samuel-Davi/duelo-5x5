@@ -6,7 +6,7 @@
   // Centro de cada vaga, em % da quadra. O goleiro fica embaixo.
   const LUGARES = [{ x: 50, y: 88 }, { x: 50, y: 66 }, { x: 24, y: 42 }, { x: 76, y: 42 }, { x: 50, y: 16 }];
 
-  // itens: 5 posições `{ nome, forca, bonus, sorteio } | null`.
+  // itens: 5 posições `{ nome, sorteio } | null`, mais o que vem de Regras.ficha.
   // `forca` mostra os números também na compacta. `h` e `botao` são os de jogo.js; `destaque` é o índice de quem acabou de chegar.
   function desenhar(h, itens, { compacta, forca = !compacta, titulo, botao, destaque } = {}) {
     const vaga = (lugar, i) => {
@@ -16,8 +16,8 @@
       let extra = null;
       if (!j) extra = h("span", { class: "quadra-extra" }, posicao);
       else if (forca) {
-        rotulo += `, força ${j.forca}` + (j.bonus ? `, já com ${j.bonus} de bônus` : "");
-        extra = h("span", { class: "quadra-extra" }, h("b", null, String(j.forca)), j.bonus ? h("small", null, `inclui +${j.bonus}`) : null);
+        rotulo += `, ${j.rotulo} ${j.texto}` + (j.bonus ? `, já com ${j.bonus} de bônus` : j.extra ? `, ${j.extra}` : "");
+        extra = h("span", { class: "quadra-extra" }, h("b", null, j.texto), j.extra ? h("small", null, j.extra) : null);
       }
       return h("li", { class: i === destaque ? "novo" : null, "aria-label": rotulo, style: { "--x": lugar.x + "%", "--y": lugar.y + "%" } },
         j ? h("span", { class: "so-leitor" }, posicao + ": ") : null,

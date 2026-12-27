@@ -5,7 +5,8 @@ Um clube, uma época e 20 segundos para lembrar um jogador. Monte um time de cin
 Jogar: https://samuel-davi.github.io/duelo-5x5/
 
 - `dados.js`: sorteios, jogadores e notas
-- `regras.js`: regras do jogo, sem tela
+- `corpo.js`: altura e ano de nascimento, da Wikidata (CC0); gerado por `ferramentas/corpo/`
+- `regras.js`: regras do jogo e dos modos (mais forte, mais alto, mais baixo, mais velho), sem tela
 - `rede.js`, `config.js`: resultados e revanches no Firebase Realtime Database
 - `banco.js`, `conta.js`, `vendor/`: conta opcional com Google e histórico salvo nela
 - `termos.html`, `privacidade.html`, `textos.css`: os textos que a pessoa aceita ao criar a conta
@@ -21,4 +22,4 @@ Jogar: https://samuel-davi.github.io/duelo-5x5/
 
 Ao publicar mudanças, aumente o `?v=` em `index.html`.
 
-Projeto de fã, sem ligação com clubes, ligas ou jogadores. As notas são opinião do jogo.
+Projeto de fã, sem ligação com clubes, ligas ou jogadores. As notas são opinião do jogo; alturas e idades vêm da Wikidata.

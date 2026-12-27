@@ -170,3 +170,87 @@ test("posições: goleiro não tem segunda vaga e ninguém repete vaga", () => {
     }
   }
 });
+
+test("corpo: todo jogador tem altura e ano plausíveis, e quase nenhum fica sem o dado", () => {
+  const { CORPO } = require("./corpo.js");
+  let total = 0, faltam = 0;
+  assert.deepEqual(Object.keys(CORPO).sort(), [...R.sorteios.keys()].sort());
+  for (const s of R.sorteios.values()) {
+    assert.equal(CORPO[s.id].split(", ").length, s.jogadores.size, s.id);
+    for (const j of s.jogadores.values()) {
+      total++;
+      if (j.altura === null || j.idade === null) faltam++;
+      assert.ok(j.altura === null || (j.altura >= 155 && j.altura <= 205), `${s.id} ${j.nome} ${j.altura}`);
+      assert.ok(j.idade === null || (j.idade >= 16 && j.idade <= 45), `${s.id} ${j.nome} ${j.idade}`);
+    }
+  }
+  assert.ok(faltam / total < 0.02, `${faltam} de ${total}`);
+});
+
+test("disputas: o mais alto, o mais baixo e o mais velho vencem, sem bônus", () => {
+  const alto = { tempo: 1, time: [item("DEF", "bay10", "Van Buyten")] }, baixo = { tempo: 1, time: [item("DEF", "fla19", "Rafinha")] };
+  assert.equal(R.comparar(alto, baixo, "alto").vencedor, "a");
+  assert.equal(R.comparar(alto, baixo, "baixo").vencedor, "b");
+  assert.equal(R.comparar(alto, baixo, "velho").duelos[1].a.texto, "35 anos");
+  assert.deepEqual(R.ficha(alto.time[0], "alto"), { valor: 197, bonus: 0, rotulo: "altura", texto: "1,97 m", extra: "" });
+  assert.equal(R.ficha(item("DEF", "fla19", "Pará"), "alto").bonus, 0);
+  assert.equal(R.ficha(item("DEF", "fla19", "Pará")).extra, "inclui +8");
+});
+
+test("disputas: vaga vazia perde mesmo no mais baixo, e duelos iguais vão para vagas, média e tempo", () => {
+  const um = item("DEF", "bay10", "Van Buyten"), gol = item("GOL", "pal15", "Vagner"), meia = item("MEI", "san10", "Ganso");
+  assert.equal(R.comparar({ time: [um], tempo: 9 }, { time: [], tempo: 1 }, "baixo").vencedor, "a");
+  // 1 a 1 em duelos, com um duelo empatado: a tem três jogadores, b tem dois.
+  const r = R.comparar({ time: [um, meia], tempo: 9 }, { time: [item("DEF", "fla19", "Rafinha"), meia], tempo: 1 }, "baixo");
+  assert.equal(r.vencedor, "b");
+  const outro = item("MEI", "san10", "Wesley");
+  const v = R.comparar({ time: [gol, meia, outro], tempo: 9 }, { time: [um, meia, outro], tempo: 1 }, "alto");
+  assert.equal(v.motivo, "soma");
+  assert.match(v.somaTexto.a, /^\d{3}(,\d)? cm$/);
+  assert.equal(R.comparar({ time: [um], tempo: 5 }, { time: [um], tempo: 9 }, "velho").motivo, "tempo");
+  // Um duelo para cada lado e uma vaga vazia a menos.
+  const w = R.comparar({ time: [um, gol, { ...meia }], tempo: 9 }, { time: [item("DEF", "fla19", "Rafinha"), { ...meia }, item("ATA", "san10", "Neymar")], tempo: 1 }, "alto");
+  assert.equal(w.vencedor, "a");
+});
+
+test("disputas: sem o dado vale o médio, e fora da base vale o fraco", () => {
+  const semDado = R.ficha(item("DEF", "san02", "Preto"), "alto");
+  assert.deepEqual([semDado.valor, semDado.extra], [180, "valor médio"]);
+  const fora = (d) => R.ficha({ ...item("DEF", "san02", "Fulano"), x: 1 }, d);
+  assert.deepEqual([fora("alto").valor, fora("baixo").valor, fora("velho").valor, fora("alto").extra], [170, 190, 18, "fora da base"]);
+});
+
+test("disputas: o link leva o modo, e o site antigo não o confunde com força", () => {
+  const { ids, reserva } = R.sortear("BR", acaso(5)), a = { nome: "Ana", tempo: 1000, time: [] }, b = { nome: "Bia", tempo: 1, time: [] };
+  for (const disputa of ["alto", "baixo", "velho"]) {
+    const so = R.codificar({ ids, reserva, a, disputa }), dois = R.codificar({ ids, reserva, a, b, disputa });
+    assert.ok(so.startsWith("WzEs") && dois.startsWith("WzEs"));
+    assert.deepEqual([R.decodificar(so).disputa, R.decodificar(so).b], [disputa, null]);
+    assert.deepEqual([R.decodificar(dois).disputa, R.decodificar(dois).b.nome], [disputa, "Bia"]);
+    // A posição 4 era a do time de quem respondeu: um texto ali faz a versão antiga recusar.
+    assert.equal(typeof JSON.parse(atob(dois.replace(/-/g, "+").replace(/_/g, "/")))[4], "string");
+  }
+  assert.equal(R.codificar({ ids, reserva, a, disputa: "forca" }), R.codificar({ ids, reserva, a }));
+  assert.equal("disputa" in R.decodificar(R.codificar({ ids, reserva, a })), false);
+  for (const ruim of ["forca", "", "caro", "__proto__", "constructor"]) assert.equal(R.decodificar(btoa(JSON.stringify([1, ids, reserva, ["Ana", 1, []], ruim]))), null, ruim);
+});
+
+test("disputas: o computador joga certo e fica mais forte a cada nível", () => {
+  for (const disputa of ["alto", "baixo", "velho"]) {
+    const media = {};
+    for (const nivel of ["facil", "normal", "dificil"]) {
+      let soma = 0, n = 0;
+      for (let i = 1; i <= 300; i++) {
+        const rng = acaso(i * 11), { ids } = R.sortear(i % 2 ? "BR" : "EU", rng);
+        let time = [];
+        for (const j of R.montarComputador(ids, nivel, rng, disputa).time) {
+          assert.ok(R.avaliar(time, j.s, j.n).vagas?.includes(j.v), JSON.stringify(j));
+          time = [...time, j];
+          soma += R.ficha(j, disputa).valor * R.DISPUTAS[disputa].melhor; n++;
+        }
+      }
+      media[nivel] = soma / n;
+    }
+    assert.ok(media.facil < media.normal && media.normal < media.dificil, JSON.stringify([disputa, media]));
+  }
+});

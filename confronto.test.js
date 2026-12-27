@@ -120,3 +120,14 @@ test("juntar: guarda no aparelho os 1000 mais recentes, mas envia todos", () => 
   assert.deepEqual([lista[0].t, lista[999].t], [400, 1399]);
   assert.equal(Object.keys(enviar).length, 700);
 });
+
+test("disputas: o placar segue o modo, e o modo vai e volta na conta", () => {
+  const alto = { ...time("Ana", EU), time: [{ v: "DEF", s: "bay10", n: "Van Buyten" }] }, baixo = { ...time("Bia", BIA), time: [{ v: "DEF", s: "fla19", n: "Rafinha" }] };
+  const base = { papel: "a", eu: alto, rival: baixo, meuId: EU, agora: 1 }, x = { duelo: novoId(), resposta: novoId() };
+  const [a] = C.incluir([], { ...base, ...x, disputa: "alto" }), [b] = C.incluir([], { ...base, ...x, disputa: "baixo" }), [f] = C.incluir([], { ...base, ...x });
+  assert.deepEqual([a.v, a.m, b.v, b.m, "m" in f], ["a", "alto", "b", "baixo", false]);
+  assert.equal(C.mudou([b], { ...x, eu: alto, rival: baixo, disputa: "baixo" }), null);
+  const { enviar } = C.juntar([b], null);
+  assert.equal(C.juntar([], enviar).lista[0].m, "baixo");
+  assert.deepEqual(C.limpar([{ ...a, m: "caro" }, { ...a, m: "forca" }, { ...a, m: 3 }]), []);
+});

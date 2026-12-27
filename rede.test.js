@@ -110,3 +110,13 @@ test("com um banco só, nada muda: tudo vai para ele e nada é marcado", async (
   assert.deepEqual([Object.keys(novo.dados).length, Object.keys(antigo.dados).length], [2, 0]);
   assert.deepEqual(c.m.pendentes, []);
 });
+
+test("resposta em outro modo não vale para o desafio", () => {
+  const alto = { codigo: R.codificar({ ...base, a: ana, disputa: "alto" }) };
+  assert.equal(N.lerResposta(alto, R.codificar({ ...base, a: ana, b: bia, disputa: "alto" })).disputa, "alto");
+  for (const disputa of ["baixo", undefined]) assert.equal(N.lerResposta(alto, R.codificar({ ...base, a: ana, b: bia, disputa })), null);
+  assert.equal(N.lerResposta(reg, R.codificar({ ...base, a: ana, b: bia, disputa: "alto" })), null);
+  // A chave da força não muda: ela identifica desafios já jogados e guardados no aparelho.
+  assert.equal(N.chaveDe({ ids: s.ids, a: ana }), JSON.stringify([s.ids, ana.tempo, ana.time.map((j) => j.n)]));
+  assert.equal(N.chaveDe({ ids: s.ids, a: ana, disputa: "forca" }), N.chaveDe({ ids: s.ids, a: ana }));
+});

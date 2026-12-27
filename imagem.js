@@ -55,7 +55,7 @@
     M.pintar(c, { camisa: j ? camisa(j.sorteio) : null, numero: CAMISA[i], goleiro: i === 0, cx: x, cy: y - 46, t: LADO, contorno: PAPEL });
 
     const nome = j ? j.nome : "Vaga vazia";
-    const abaixo = j ? String(j.forca) : POSICOES[R.FORMACAO[i]];
+    const abaixo = j ? j.texto : POSICOES[R.FORMACAO[i]];
     const medir = (texto, letra) => { c.font = `${letra}px ${TITULO}`; return c.measureText(texto).width; };
     const placa = Math.min(Math.max(medir(nome, "600 40"), medir(abaixo, j ? "800 42" : "600 34")), NOME_MAXIMO) + 32;
     c.fillStyle = j ? PAPEL : TINTA;
@@ -67,7 +67,8 @@
 
   // itens como em Quadra.desenhar; `camisa(sorteio)` devolve { clube, cores }.
   // `titulo` leva o nome escolhido no jogo, nunca o da conta Google.
-  function montar(canvas, { titulo, itens, total, link, camisa }) {
+  // `total` e `pergunta` são as duas frases embaixo da quadra.
+  function montar(canvas, { titulo, itens, total, pergunta, link, camisa }) {
     canvas.width = LARGURA;
     canvas.height = ALTURA;
     const c = canvas.getContext("2d");
@@ -81,8 +82,8 @@
     escrever(c, "Duelo 5x5", LARGURA / 2, 42, { corpo: 46, maximo: CAMPO_L, cor: TINTA });
     escrever(c, titulo, LARGURA / 2, 118, { corpo: 100, maximo: CAMPO_L, cor: TINTA });
     Q.LUGARES.forEach((_, i) => jogador(c, i, itens[i], camisa));
-    escrever(c, `Força total ${total}`, LARGURA / 2, 1204, { corpo: 74, maximo: CAMPO_L, cor: TINTA });
-    escrever(c, "Consegue montar um melhor?", LARGURA / 2, 1262, { corpo: 50, maximo: CAMPO_L, cor: TINTA, peso: 600 });
+    escrever(c, total, LARGURA / 2, 1204, { corpo: 74, maximo: CAMPO_L, cor: TINTA });
+    escrever(c, pergunta, LARGURA / 2, 1262, { corpo: 50, maximo: CAMPO_L, cor: TINTA, peso: 600 });
     escrever(c, link, LARGURA / 2, 1314, { corpo: 34, maximo: CAMPO_L, cor: TINTA, peso: 400, familia: TEXTO });
   }
 

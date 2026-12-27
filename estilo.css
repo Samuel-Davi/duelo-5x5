@@ -125,7 +125,7 @@ button { cursor: pointer; touch-action: manipulation; }
 
 /* ---------- Duelos ---------- */
 .placar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; padding: 8px 0 16px; text-align: center; }
-.placar .quem { font: 800 1.35rem/1 var(--titulo); overflow-wrap: anywhere; }
+.placar .quem { font: 800 clamp(1.05rem, 5vw, 1.35rem)/1 var(--titulo); overflow-wrap: anywhere; }
 .placar .numeros { display: flex; gap: 6px; align-items: center; }
 .placar .numeros i { font: 800 1.5rem/1 var(--titulo); }
 .placar b { display: grid; place-items: center; min-width: 58px; height: 74px; padding: 0 9px; background: var(--tinta); color: var(--papel); clip-path: var(--corte); }
@@ -150,12 +150,12 @@ button { cursor: pointer; touch-action: manipulation; }
 .duelo.entrando .b { animation: bater-b .75s cubic-bezier(.5, 0, .3, 1); }
 @keyframes bater-a { 0% { transform: translateX(-110%); } 55% { transform: translateX(14%); } 100% { transform: none; } }
 @keyframes bater-b { 0% { transform: translateX(110%); } 55% { transform: translateX(-14%); } 100% { transform: none; } }
-.veredito { display: grid; gap: 6px; padding: 20px 0; text-align: center; }
+.veredito { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 20px 0; text-align: center; }
 .veredito h1 { font: 800 2.7rem/.95 var(--titulo); }
 /* Vencer enche a tela de tinta e pendura as cinco camisas. Perder e empatar ficam no papel. */
 .veredito.vitoria { margin: 0 -16px; padding: 24px 16px 28px; background: var(--tinta); color: var(--papel-claro); }
 .veredito.vitoria h1 { font-size: 3.4rem; color: var(--papel); }
-.varal { display: flex; justify-content: center; gap: 6px; margin-bottom: 10px; --t: 58px; }
+.varal { display: flex; justify-content: center; gap: 6px; margin-bottom: 10px; --t: min(58px, 16vw); }
 .varal .contorno { stroke: var(--papel-claro); }
 .varal .peca { animation: pendurar .5s cubic-bezier(.2, .8, .2, 1) backwards; }
 .varal .peca:nth-child(2) { animation-delay: .07s; }

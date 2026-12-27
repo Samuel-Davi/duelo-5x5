@@ -1,5 +1,5 @@
 // Retrospecto entre dois jogadores, calculado a partir do histórico guardado neste navegador.
-// Registro: { duelo, resposta, papel, rival, nome, t, v, p: [meus, dele], d: "ab-ab" }
+// Registro: { duelo, resposta, papel, rival, nome, t, v, p: [meus, dele], d: "ab-ab", m: disputa, só quando não é a força }
 //   v e cada letra de d dizem quem venceu: "a" = eu, "b" = o rival, "-" = ninguém. d segue a ordem de Regras.FORMACAO.
 (function (raiz) {
   "use strict";
@@ -7,27 +7,30 @@
   const LIMITE = 1000;
   const chave = (e) => `${e.duelo}:${e.resposta}`;
 
+  const modo = (m) => (R.disputaDe(m) === "forca" ? {} : { m });
+
   function valido(e) {
     return Boolean(e) && [e.duelo, e.resposta, e.rival].every((x) => R.ID.test(x)) && typeof e.nome === "string" && Number.isFinite(e.t)
-      && /^[ab-]$/.test(e.v) && /^[ab-]{5}$/.test(e.d) && Array.isArray(e.p) && e.p.length === 2 && e.p.every(Number.isInteger);
+      && /^[ab-]$/.test(e.v) && /^[ab-]{5}$/.test(e.d) && Array.isArray(e.p) && e.p.length === 2 && e.p.every(Number.isInteger)
+      && (e.m === undefined || (e.m !== "forca" && R.disputaDe(e.m) === e.m));
   }
   const limpar = (lista) => (Array.isArray(lista) ? lista.filter(valido) : []);
 
   const placarDe = (r) => ({ v: r.vencedor || "-", p: [r.placar.a, r.placar.b], d: r.duelos.map((x) => x.vence || "-").join("") });
 
   // As notas da base podem mudar depois do duelo. Devolve o registro da época se hoje ele daria outro placar.
-  function mudou(lista, { duelo, resposta, eu, rival }) {
+  function mudou(lista, { duelo, resposta, eu, rival, disputa }) {
     const e = limpar(lista).find((x) => x.duelo === duelo && x.resposta === resposta);
     if (!e) return null;
-    const hoje = placarDe(R.comparar(eu, rival));
+    const hoje = placarDe(R.comparar(eu, rival, disputa));
     return hoje.v === e.v && hoje.p.join() === e.p.join() ? null : e;
   }
 
   // Devolve o histórico com o duelo incluído. O mesmo duelo nunca conta duas vezes.
-  function incluir(lista, { duelo, resposta, papel, eu, rival, meuId, agora }) {
+  function incluir(lista, { duelo, resposta, papel, eu, rival, disputa, meuId, agora }) {
     const antes = limpar(lista);
     if (!R.ID.test(rival.id) || rival.id === meuId) return antes;
-    const e = { duelo, resposta, papel, rival: rival.id, nome: rival.nome, t: agora, ...placarDe(R.comparar(eu, rival)) };
+    const e = { duelo, resposta, papel, rival: rival.id, nome: rival.nome, t: agora, ...placarDe(R.comparar(eu, rival, disputa)), ...modo(disputa) };
     if (!valido(e) || antes.some((x) => chave(x) === chave(e))) return antes;
     return [...antes, e].slice(-LIMITE);
   }
@@ -53,7 +56,7 @@
   // ---------- Conta ----------
   // No banco, cada duelo é um texto JSON em historico/{uid}/{duelo}_{resposta}.
   const chaveNoBanco = (e) => `${e.duelo}_${e.resposta}`;
-  const enxuto = ({ duelo, resposta, papel, rival, nome, t, v, p, d }) => ({ duelo, resposta, papel, rival, nome: R.limparNome(nome) || "Rival", t, v, p, d });
+  const enxuto = ({ duelo, resposta, papel, rival, nome, t, v, p, d, m }) => ({ duelo, resposta, papel, rival, nome: R.limparNome(nome) || "Rival", t, v, p, d, ...modo(m) });
   function lerDoBanco(chave, texto) {
     try {
       const e = JSON.parse(texto);

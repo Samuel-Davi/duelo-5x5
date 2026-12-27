@@ -7,7 +7,7 @@ const h = (tag, props, ...filhos) => ({ tag, props: props || {}, filhos: filhos.
 const todos = (n) => (typeof n === "string" ? [] : [n, ...n.filhos.flatMap(todos)]);
 const texto = (n) => (typeof n === "string" ? n : n.filhos.map(texto).join(" "));
 const botao = (i, s) => h("span", { class: "botao", "data-i": i, "data-s": s });
-const jog = (nome, forca = 80, bonus = 0) => ({ nome, forca, bonus, sorteio: "fla19" });
+const jog = (nome, forca = 80, bonus = 0) => ({ nome, rotulo: "força", texto: String(forca), extra: bonus ? `inclui +${bonus}` : "", bonus, sorteio: "fla19" });
 const ITENS = [jog("Diego Alves", 83), jog("Emerson Palmieri", 81, 4), null, jog("Everton Cebolinha", 85), jog("Patito Rodríguez", 78)];
 const desenhar = (itens = ITENS, opcoes = {}) => Q.desenhar(h, itens, { botao, ...opcoes });
 const vagas = (arvore) => todos(arvore).filter((n) => n.tag === "li");
@@ -81,7 +81,7 @@ function telaFalsa() {
 const CORES = () => ["#c4161c", "#141414", "#ffffff"];
 const montar = (mais = {}) => {
   const tela = telaFalsa();
-  I.montar(tela.canvas, { titulo: "Time da Ana", itens: ITENS, total: 327, link: "exemplo.io/duelo", camisa: () => ({ clube: "Flamengo", cores: CORES() }), ...mais });
+  I.montar(tela.canvas, { titulo: "Time da Ana", itens: ITENS, total: "Força total 327", pergunta: "Consegue montar um melhor?", link: "exemplo.io/duelo", camisa: () => ({ clube: "Flamengo", cores: CORES() }), ...mais });
   return tela;
 };
 
@@ -93,7 +93,7 @@ test("a imagem tem 1080 x 1350, os nomes, o total, o título e o link", () => {
   assert.ok(escrito.includes("Vaga vazia"));
   assert.ok(escrito.includes("Meia"));
   assert.ok(escrito.includes("Time da Ana"));
-  assert.ok(escrito.includes("Força total 327"));
+  assert.ok(escrito.includes("Força total 327") && escrito.includes("Consegue montar um melhor?"));
   assert.ok(escrito.includes("exemplo.io/duelo"));
   for (const cor of CORES()) assert.ok(cores.includes(cor), cor);
 });

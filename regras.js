@@ -1,12 +1,24 @@
 // Regras do Duelo 5x5. Sem tela aqui: tudo pode ser testado com `node --test`.
 (function (raiz) {
-  const dados = typeof module !== "undefined" ? require("./dados.js") : { SORTEIOS, HOMONIMOS, APELIDOS };
+  const dados = typeof module !== "undefined" ? { ...require("./dados.js"), ...require("./corpo.js") } : { SORTEIOS, HOMONIMOS, APELIDOS, CORPO };
 
   const FORMACAO = ["GOL", "DEF", "MEI", "MEI", "ATA"];
   const RODADAS = 5;
   const TEMPO = 20000;
   const PENA = 5000;
   const FORCA_FORA_DA_BASE = 68;
+
+  // O que decide cada duelo. A força é a disputa padrão e não aparece no link.
+  // `melhor`: 1 = ganha o maior, -1 = ganha o menor. `medio`: jogador da base sem o dado. `fraco`: nome fora da base.
+  const metros = (cm) => `${(cm / 100).toFixed(2).replace(".", ",")} m`;
+  const decimal = (n) => String(Math.round(n * 10) / 10).replace(".", ",");
+  const DISPUTAS = {
+    forca: { melhor: 1, rotulo: "força" },
+    alto: { melhor: 1, campo: "altura", rotulo: "altura", medio: 180, fraco: 170, escrever: metros, media: (cm) => `${decimal(cm)} cm` },
+    baixo: { melhor: -1, campo: "altura", rotulo: "altura", medio: 180, fraco: 190, escrever: metros, media: (cm) => `${decimal(cm)} cm` },
+    velho: { melhor: 1, campo: "idade", rotulo: "idade", medio: 27, fraco: 18, escrever: (n) => `${n} anos`, media: (n) => `${decimal(n)} anos` },
+  };
+  const disputaDe = (d) => (typeof d === "string" && Object.hasOwn(DISPUTAS, d) ? d : "forca");
 
   const normalizar = (s) =>
     s.toLowerCase().replace(/ø/g, "o").replace(/ı/g, "i").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
@@ -15,14 +27,20 @@
   // ---------- Base ----------
   const sorteios = new Map();
   for (const s of dados.SORTEIOS) {
-    const jogadores = new Map();
+    const jogadores = new Map(), corpo = new Map();
+    // "Nome altura nascimento", com "?" no que falta. A idade é a do último ano da época.
+    for (const texto of dados.CORPO[s.id].split(", ")) {
+      const m = /^(.+) (\d{3}|\?) (\d{4}|\?)$/.exec(texto);
+      if (!m) throw new Error(`Linha inválida em corpo.js, ${s.id}: "${texto}"`);
+      corpo.set(m[1], { altura: m[2] === "?" ? null : Number(m[2]), idade: m[3] === "?" ? null : s.epoca[1] - Number(m[3]) });
+    }
     for (const vaga of Object.keys(s.jogadores)) {
       for (const texto of s.jogadores[vaga].split(", ")) {
         const m = /^(.+) (\d\d)(?:\+(\d))?((?:\/[A-Z]{3})*)$/.exec(texto);
         if (!m) throw new Error(`Linha inválida em ${s.id}: "${texto}"`);
         const nota = Number(m[2]);
         const bonus = Number(m[3] || 0);
-        jogadores.set(m[1], { nome: m[1], nota, bonus, forca: nota + bonus, vagas: [vaga, ...m[4].split("/").filter(Boolean)] });
+        jogadores.set(m[1], { nome: m[1], nota, bonus, forca: nota + bonus, vagas: [vaga, ...m[4].split("/").filter(Boolean)], ...corpo.get(m[1]) });
       }
     }
     sorteios.set(s.id, { id: s.id, pacote: s.pacote, clube: s.clube, epoca: s.epoca, cores: s.cores, jogadores });
@@ -115,10 +133,17 @@
     return vagas.length ? { vagas, jogador: j } : { erro: "vaga", vagas: j.vagas };
   }
 
-  // Força de um item do time. Item: { v: vaga, s: sorteio, n: nome, x: 1 se não está na base }.
-  function ficha(item) {
+  // Quanto vale um item do time na disputa. Item: { v: vaga, s: sorteio, n: nome, x: 1 se não está na base }.
+  // `valor` decide o duelo; `texto` e `extra` são o que a tela mostra dele.
+  function ficha(item, disputa) {
     const j = item.x ? null : sorteios.get(item.s).jogadores.get(item.n);
-    return j ? { nota: j.nota, bonus: j.bonus, forca: j.forca } : { nota: 60, bonus: 8, forca: FORCA_FORA_DA_BASE };
+    const d = DISPUTAS[disputaDe(disputa)];
+    if (d.campo) {
+      const certo = j ? j[d.campo] : null, valor = j ? certo ?? d.medio : d.fraco;
+      return { valor, bonus: 0, rotulo: d.rotulo, texto: d.escrever(valor), extra: certo != null ? "" : j ? "valor médio" : "fora da base" };
+    }
+    const { nota, bonus, forca } = j || { nota: 60, bonus: 8, forca: FORCA_FORA_DA_BASE };
+    return { nota, bonus, forca, valor: forca, rotulo: d.rotulo, texto: String(forca), extra: bonus ? `inclui +${bonus}` : "" };
   }
 
   function embaralhar(lista, rng) {
@@ -148,9 +173,11 @@
     normal: { foco: 0.22, branco: 0.07, ritmo: [6000, 17000] },
     dificil: { foco: 0.5, branco: 0, ritmo: [4000, 12000] },
   };
+  // Nas outras disputas ele lembra de alguns jogadores ao acaso e fica com o melhor: ninguém sabe a altura de todos.
+  const LEMBRADOS = { facil: 1, normal: 2, dificil: 4 };
 
-  function montarComputador(ids, nivel, rng = Math.random) {
-    const n = NIVEIS[nivel];
+  function montarComputador(ids, nivel, rng = Math.random, disputa = "forca") {
+    const n = NIVEIS[nivel], d = DISPUTAS[disputaDe(disputa)];
     const time = [];
     let tempo = 0;
     for (const id of ids) {
@@ -160,6 +187,12 @@
       const opcoes = [...sorteios.get(id).jogadores.values()]
         .filter((j) => j.vagas.includes(vaga) && !time.some((t) => mesmaPessoa(t.n, t.s, j.nome, id)))
         .sort((a, b) => b.nota - a.nota);
+      if (d.campo) {
+        const nomes = embaralhar(opcoes, rng).slice(0, LEMBRADOS[nivel]).map((j) => ({ v: vaga, s: id, n: j.nome }));
+        time.push(nomes.reduce((a, b) => ((ficha(b, disputa).valor - ficha(a, disputa).valor) * d.melhor > 0 ? b : a)));
+        tempo += Math.round(n.ritmo[0] + rng() * (n.ritmo[1] - n.ritmo[0]));
+        continue;
+      }
       let k = 0;
       while (k < opcoes.length - 1 && rng() > n.foco) k++;
       // Sem isto, a cauda acumularia sempre no pior jogador.
@@ -171,29 +204,43 @@
   }
 
   // ---------- Resultado ----------
-  function escalar(time) {
-    const por = (v) => time.filter((j) => j.v === v).map((j) => ({ ...j, ...ficha(j) })).sort((a, b) => b.forca - a.forca);
+  function escalar(time, disputa) {
+    const { melhor } = DISPUTAS[disputaDe(disputa)];
+    const por = (v) => time.filter((j) => j.v === v).map((j) => ({ ...j, ...ficha(j, disputa) })).sort((a, b) => (b.valor - a.valor) * melhor);
     const meias = por("MEI");
     return [por("GOL")[0], por("DEF")[0], meias[0], meias[1], por("ATA")[0]].map((j) => j || null);
   }
 
+  // O time inteiro em um número: força somada, ou média de altura ou idade de quem entrou.
+  function resumo(time, disputa) {
+    const { campo, media } = DISPUTAS[disputaDe(disputa)], quem = escalar(time, disputa).filter(Boolean);
+    const soma = quem.reduce((t, j) => t + j.valor, 0);
+    if (!campo) return { valor: soma, texto: String(soma), quantos: quem.length };
+    const valor = quem.length ? soma / quem.length : 0;
+    return { valor, texto: quem.length ? media(valor) : "nada", quantos: quem.length };
+  }
+
   // a e b: { time, tempo }. Vencedor: "a", "b" ou null.
-  function comparar(a, b) {
-    const ea = escalar(a.time), eb = escalar(b.time);
+  function comparar(a, b, disputa) {
+    const { campo, melhor } = DISPUTAS[disputaDe(disputa)];
+    const ea = escalar(a.time, disputa), eb = escalar(b.time, disputa);
     const placar = { a: 0, b: 0 };
     const duelos = FORMACAO.map((vaga, i) => {
-      const fa = ea[i] ? ea[i].forca : 0, fb = eb[i] ? eb[i].forca : 0;
-      const vence = fa > fb ? "a" : fb > fa ? "b" : null;
+      const x = ea[i], y = eb[i];
+      // Vaga vazia perde em qualquer disputa, mesmo na do menor.
+      const vantagem = x && y ? (x.valor - y.valor) * melhor : (x ? 1 : 0) - (y ? 1 : 0);
+      const vence = vantagem > 0 ? "a" : vantagem < 0 ? "b" : null;
       if (vence) placar[vence]++;
-      return { vaga, a: ea[i], b: eb[i], vence };
+      return { vaga, a: x, b: y, vence };
     });
-    const soma = { a: ea.reduce((t, j) => t + (j ? j.forca : 0), 0), b: eb.reduce((t, j) => t + (j ? j.forca : 0), 0) };
+    const ra = resumo(a.time, disputa), rb = resumo(b.time, disputa);
     let vencedor = null, motivo = "duelos";
     if (placar.a !== placar.b) vencedor = placar.a > placar.b ? "a" : "b";
-    else if (soma.a !== soma.b) { vencedor = soma.a > soma.b ? "a" : "b"; motivo = "soma"; }
+    else if (campo && ra.quantos !== rb.quantos) { vencedor = ra.quantos > rb.quantos ? "a" : "b"; motivo = "vagas"; }
+    else if (ra.valor !== rb.valor) { vencedor = (ra.valor - rb.valor) * melhor > 0 ? "a" : "b"; motivo = "soma"; }
     else if (a.tempo !== b.tempo) { vencedor = a.tempo < b.tempo ? "a" : "b"; motivo = "tempo"; }
     else motivo = "empate";
-    return { duelos, placar, soma, vencedor, motivo };
+    return { duelos, placar, soma: { a: ra.valor, b: rb.valor }, somaTexto: { a: ra.texto, b: rb.texto }, vencedor, motivo };
   }
 
   // ---------- Link ----------
@@ -212,8 +259,10 @@
   const ID = /^[a-z0-9]{22}$/;
   const lado = (j) => [j.nome, j.tempo, j.time.map((t) => [t.v, t.s, t.n, t.x ? 1 : 0]), ...(ID.test(j.id) ? [j.id] : [])];
 
-  function codificar({ ids, reserva, a, b }) {
-    return paraBase64(JSON.stringify([1, ids, reserva, lado(a), ...(b ? [lado(b)] : [])]));
+  // A disputa vai antes do lado b, onde a versão antiga do site espera um time: ela recusa o link em vez de julgar pela força.
+  function codificar({ ids, reserva, a, b, disputa }) {
+    const d = disputaDe(disputa);
+    return paraBase64(JSON.stringify([1, ids, reserva, lado(a), ...(d === "forca" ? [] : [d]), ...(b ? [lado(b)] : [])]));
   }
 
   function lerLado(l, permitidos) {
@@ -242,15 +291,18 @@
       const pacote = sorteios.get(d[1][0]).pacote;
       if (!todos.every((id) => sorteios.get(id).pacote === pacote)) return null;
       const a = lerLado(d[3], todos);
-      const b = d[4] === undefined ? null : lerLado(d[4], todos);
-      if (!a || (d[4] !== undefined && !b)) return null;
-      return { pacote, ids: d[1], reserva: d[2], a, b };
+      const disputa = typeof d[4] === "string" ? d[4] : undefined;
+      if (disputa !== undefined && (disputa === "forca" || disputaDe(disputa) !== disputa)) return null;
+      const outro = disputa === undefined ? d[4] : d[5];
+      const b = outro === undefined ? null : lerLado(outro, todos);
+      if (!a || (outro !== undefined && !b)) return null;
+      return { pacote, ids: d[1], reserva: d[2], a, b, ...(disputa ? { disputa } : {}) };
     } catch {
       return null;
     }
   }
 
-  const api = { ID, FORMACAO, RODADAS, TEMPO, PENA, NOMES, sorteios, normalizar, buscar, vagasLivres, avaliar, ficha, sortear, montarComputador, escalar, comparar, codificar, decodificar, limparNome, nomeValido, mesmaPessoa };
+  const api = { DISPUTAS, disputaDe, resumo, ID, FORMACAO, RODADAS, TEMPO, PENA, NOMES, sorteios, normalizar, buscar, vagasLivres, avaliar, ficha, sortear, montarComputador, escalar, comparar, codificar, decodificar, limparNome, nomeValido, mesmaPessoa };
   if (typeof module !== "undefined") module.exports = api;
   else raiz.Regras = api;
 })(this);
