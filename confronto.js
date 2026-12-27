@@ -27,10 +27,11 @@
   }
 
   // Devolve o histórico com o duelo incluído. O mesmo duelo nunca conta duas vezes.
-  function incluir(lista, { duelo, resposta, papel, eu, rival, disputa, meuId, agora }) {
+  // `vencedor` só vem quando não é o do placar: na partida ao vivo, quem sumiu perde.
+  function incluir(lista, { duelo, resposta, papel, eu, rival, disputa, meuId, agora, vencedor }) {
     const antes = limpar(lista);
     if (!R.ID.test(rival.id) || rival.id === meuId) return antes;
-    const e = { duelo, resposta, papel, rival: rival.id, nome: rival.nome, t: agora, ...placarDe(R.comparar(eu, rival, disputa)), ...modo(disputa) };
+    const e = { duelo, resposta, papel, rival: rival.id, nome: rival.nome, t: agora, ...placarDe(R.comparar(eu, rival, disputa)), ...(vencedor ? { v: vencedor } : {}), ...modo(disputa) };
     if (!valido(e) || antes.some((x) => chave(x) === chave(e))) return antes;
     return [...antes, e].slice(-LIMITE);
   }

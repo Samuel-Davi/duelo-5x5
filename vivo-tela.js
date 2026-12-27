@@ -1,9 +1,9 @@
 // Telas do modo ao vivo (sala por link para 2 jogadores). Recebe de jogo.js as ferramentas de tela.
 (function (raiz) {
   "use strict";
-  const R = raiz.Regras, V = raiz.Vivo;
+  const R = raiz.Regras, V = raiz.Vivo, T = raiz.Trofeus;
 
-  function criar({ h, marca, camisaDaCasa, vestir, botao, mostrar, avisar, quandoSair, depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS, PACOTES, DISPUTAS, EXPLICACAO, VAGA, CAMISA, epoca, mais, vence, vagasDe }) {
+  function criar({ h, marca, camisaDaCasa, vestir, botao, mostrar, avisar, quandoSair, depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS, PACOTES, DISPUTAS, EXPLICACAO, VAGA, CAMISA, epoca, mais, vence, vagasDe, anotar, trofeus, meusGrupos, telaTrofeus }) {
     const vivo = V.criar({ banco, pessoa: conta.atual, url: bancoUrl });
     const btn = (classe, texto, onclick) => h("button", { class: classe, type: "button", onclick }, texto);
     const topo = (titulo, voltar, rotulo = "Sair") => h("header", { class: "topo" }, typeof titulo === "string" ? h("h1", null, titulo) : titulo, btn("leve", rotulo, voltar));
@@ -14,6 +14,13 @@
     const quadroModo = (disputa, compacto) => h("div", { class: `quadro-modo${compacto ? " compacto" : ""}` },
       compacto ? h("h2", null, vence(disputa)) : h("h1", { id: "modo-titulo" }, vence(disputa)),
       h("p", null, EXPLICACAO[R.disputaDe(disputa)]));
+
+    const detalhes = (sala) => h("ul", { class: "modo-detalhes" },
+      h("li", null, sala.clube ? "Só o clube: vale jogador de qualquer época" : "Clube e época"),
+      h("li", null, PACOTES[sala.pacote]),
+      h("li", null, "20 segundos por sorteio"),
+      sala.grupo ? h("li", null, "Vale troféus no grupo") : null);
+    const irParaSala = (sala, ...resto) => { history.replaceState(null, "", linkDe("v", sala)); entrarNaSala(sala, ...resto); };
 
     const lerPena = (sala, r) => {
       const g = ler("vivoPena", null);
@@ -60,6 +67,20 @@
       };
       pintarDisputas();
 
+      // Os grupos chegam depois da tela: até lá, e se a internet falhar, a sala é um amistoso.
+      const vale = h("div", { class: "pilha" }), desejado = pref.grupo || null;
+      pref.grupo = null;
+      const pintarVale = (lista) => {
+        if (!lista.length) return vale.replaceChildren(h("p", { class: "nota-local" }, "Quer valer troféus? Crie um grupo com seus amigos em Grupos e rankings."));
+        let gid = (lista.find((g) => g.gid === desejado) || lista[0]).gid;
+        const qual = lista.length === 1 ? h("p", null, `No grupo ${lista[0].nome}. Só quem é do grupo entra na sala.`)
+          : h("label", { class: "rotulo" }, "Em qual grupo", h("select", { class: "campo-nome", onchange: (e) => { pref.grupo = gid = e.target.value; } }, lista.map((g) => h("option", { value: g.gid }, g.nome))));
+        if (lista.length > 1) qual.querySelector("select").value = gid;
+        const mudar = (v) => { pref.grupo = v === "sim" ? gid : null; qual.hidden = v !== "sim"; };
+        vale.replaceChildren(escolha("Esta partida", "vivo-vale", { nao: "Amistoso", sim: "Vale troféus" }, desejado ? "sim" : "nao", mudar), qual);
+        mudar(desejado ? "sim" : "nao");
+      };
+
       const criarBtn = btn("acao", "Criar sala", async () => {
         criarBtn.disabled = true;
         retorno.textContent = "Preparando a sala...";
@@ -68,14 +89,13 @@
           retorno.textContent = "Para jogar ao vivo é preciso aceitar os termos atuais.";
           return;
         }
-        const r = await vivo.criarSala({ pacote: pref.pacote, disputa: pref.disputa, clube: pref.tipo === "clube", nome: conta.atual().nome });
+        const r = await vivo.criarSala({ pacote: pref.pacote, disputa: pref.disputa, clube: pref.tipo === "clube", nome: conta.atual().nome, grupo: pref.grupo });
         if (!r.ok) {
           criarBtn.disabled = false;
           retorno.textContent = r.motivo === "rede" ? "Sem conexão agora. Confira a internet e tente de novo." : "Não deu para criar a sala agora. Tente de novo.";
           return;
         }
-        history.replaceState(null, "", linkDe("v", r.sala));
-        entrarNaSala(r.sala, "a");
+        irParaSala(r.sala, "a");
       });
 
       mostrar(h("div", { class: "pilha" },
@@ -84,7 +104,8 @@
         escolha("Cada sorteio traz", "vivo-tipo", TIPOS, pref.tipo, (v) => { pref.tipo = v; pintarDisputas(); }),
         disputas,
         escolha("Sorteios", "vivo-pacote", PACOTES, pref.pacote, (v) => { pref.pacote = v; }),
-        criarBtn, retorno));
+        vale, criarBtn, retorno));
+      meusGrupos().then((m) => pintarVale(m.grupos), () => {});
       aoTrocarConta((eu) => { if (!eu) telaCriar(pref); });
     }
 
@@ -140,6 +161,13 @@
           dados.estado === "fim" ? `A partida entre ${donoNome} e ${dados.jogadores.b ? dados.jogadores.b.nome : "seu adversário"} já acabou.` : "Esta sala já está cheia. Só cabem dois jogadores por enquanto.");
       }
 
+      if (dados.grupo) {
+        const g = await banco.ler(`grupos/${dados.grupo}/nome`);
+        if (!aqui) return;
+        if (!g.ok && g.tentarDepois) return telaErro("Sem conexão", "Sem conexão agora. Confira a internet e tente de novo.", () => abrirSala(salaId));
+        if (!g.ok) return telaErro("Esta sala vale troféus de um grupo", `Só quem é do grupo pode entrar. Peça o convite do grupo a ${donoNome} e depois abra este link de novo.`);
+      }
+
       // Convite pronto para o jogador B entrar.
       const retorno = h("p", { role: "status" });
       let aquiConvite = true;
@@ -166,7 +194,7 @@
         h("h1", { class: "pergunta" }, `${donoNome} chamou você ao vivo`),
         quadroModo(dados.disputa, true),
         camisaDaCasa(donoNome, "Ao vivo", 10),
-        h("p", { class: "sub" }, `${PACOTES[dados.pacote]} · ${tipoTxt} · 20 segundos por sorteio.`),
+        h("p", { class: "sub" }, `${PACOTES[dados.pacote]} · ${tipoTxt} · 20 segundos por sorteio.${dados.grupo ? " Vale troféus no grupo." : ""}`),
         entrarBtn, retorno,
         btn("leve", "Ir para o início", () => { limparEndereco(); telaInicio(); })));
       quandoSair(() => { aquiConvite = false; });
@@ -175,14 +203,17 @@
     }
 
     // ---------- Sessão ativa da sala (espera -> modo -> rodadas -> resultado) ----------
-    function entrarNaSala(salaId, lado, inicial = null) {
+    // `revancheDe`: nome de quem foi chamado para a revanche, se esta sala nasceu de um pedido.
+    function entrarNaSala(salaId, lado, inicial = null, revancheDe = null) {
       const rival = V.outroLado(lado);
       let estado = inicial;
       const segredos = {}, sorteios = [], lances = {}, travas = {}, meuExtra = {}, meuLance = {}, contestados = [];
       let telaAtual = "", rodadaEmTela = -1, faseEmTela = "", encerrando = false, iniciandoRodada = -1, naSala = true, desconectado = false;
       const buscouSeg = new Set(), buscouRev = new Set(), buscouMeu = new Set();
 
-      guardar("vivoSala", { sala: salaId, uid: conta.atual().uid, em: Date.now() });
+      // Rever uma partida antiga não pode tomar o lugar da sala em andamento.
+      const acabou = Boolean(inicial && inicial.estado === "fim"), revendo = acabou && ler("historico", []).some((e) => e.duelo === salaId);
+      if (!acabou) guardar("vivoSala", { sala: salaId, uid: conta.atual().uid, em: Date.now() });
 
       const raizTela = h("div", { class: "vivo-raiz" });
       const bannerRede = h("p", { class: "vivo-rede", role: "alert" });
@@ -344,24 +375,20 @@
       function pintarEspera() {
         onTick = null;
         const link = () => linkDe("v", salaId);
-        const tipoTxt = estado.clube ? "Só o clube: vale jogador de qualquer época" : "Clube e época";
         raizTela.replaceChildren(h("div", { class: "pilha inicio" },
           topo(marca(), sairDaSala),
-          h("h1", { class: "pergunta" }, "Sala criada"),
+          h("h1", { class: "pergunta" }, revancheDe ? "Revanche pedida" : "Sala criada"),
           quadroModo(estado.disputa, true),
-          h("ul", { class: "modo-detalhes" },
-            h("li", null, tipoTxt),
-            h("li", null, PACOTES[estado.pacote]),
-            h("li", null, "20 segundos por sorteio")),
-          h("p", { class: "vivo-status", role: "status" }, "Esperando seu adversário entrar pelo link..."),
-          ...compartilhar("Mandar o convite", textoConvite(estado), link)));
-        avisar("Sala criada. Mande o convite para seu adversário entrar.");
+          detalhes(estado),
+          h("p", { class: "vivo-status", role: "status" }, revancheDe ? `Esperando ${revancheDe} aceitar...` : "Esperando seu adversário entrar pelo link..."),
+          revancheDe ? h("p", null, `O pedido já aparece para ${revancheDe} no jogo. Não precisa mandar link.`) : null,
+          ...compartilhar(revancheDe ? "Avisar com o link" : "Mandar o convite", textoConvite(estado), link, revancheDe ? "acao segunda" : "acao")));
+        avisar(revancheDe ? `Revanche pedida. Esperando ${revancheDe} aceitar.` : "Sala criada. Mande o convite para seu adversário entrar.");
       }
 
       function pintarModoAntes() {
         onTick = null;
         const d = R.disputaDe(estado.disputa);
-        const tipoTxt = estado.clube ? "Só o clube: vale jogador de qualquer época" : "Clube e época";
         const retorno = h("p", { role: "status" });
         // Só quem criou a sala começa: ele pode estar fora da tela, mandando o convite.
         const dono = lado === "a", nomeA = estado.jogadores.a.nome, nomeB = estado.jogadores.b.nome;
@@ -379,10 +406,7 @@
           h("div", { class: "modo-corpo" },
             h("p", { class: "vivo-dupla" }, `${nomeA} x ${nomeB}`),
             quadroModo(d, false),
-            h("ul", { class: "modo-detalhes" },
-              h("li", null, tipoTxt),
-              h("li", null, PACOTES[estado.pacote]),
-              h("li", null, "20 segundos por sorteio")),
+            detalhes(estado),
             h("p", { class: "vivo-status", role: "status" }, dono ? `${nomeB} entrou na sala.` : `Esperando ${nomeA} começar...`),
             dono ? comecar : null, retorno)));
         avisar(`${vence(d)}. ${EXPLICACAO[d]} ${nomeA} contra ${nomeB}. ${dono ? "Toque em Começar." : `Esperando ${nomeA} começar.`}`);
@@ -673,32 +697,40 @@
         sub.fechar();
         onTick = null;
         const casca = (...partes) => raizTela.replaceChildren(h("div", { class: "pilha inicio" }, topo(marca(), () => { limparEndereco(); telaInicio(); }, "Início"), ...partes));
-        const ultima = (estado.rodadas || [])[rodadaAtualIndice()], fechando = ultima && ultima.pronto && !V.rodadaEncerrada(ultima, vivo.agoraServidor());
-        casca(h("p", { role: "status" }, fechando ? "Montando o resultado. Pode levar até 30 segundos, enquanto a última rodada fecha." : "Montando o resultado..."));
-        const res = await vivo.lerResultado(salaId);
+        casca(h("p", { role: "status" }, "Montando o resultado..."));
+        const [res, par] = await Promise.all([vivo.lerResultado(salaId), vivo.lerPar(salaId)]);
         if (!naSala) return;
-        if (!res.ok) {
+        // Sem o código do rival a partida não entraria no retrospecto: por isso ele também é esperado.
+        if (!res.ok || (!par.ok && par.tentarDepois)) {
           const repetir = btn("acao", "Tentar de novo", mostrarResultadoFinal);
           casca(h("h1", { class: "pergunta" }, "Não deu para montar o resultado"),
             h("p", { role: "alert" }, "A partida está salva. Confira a internet e tente de novo."), repetir);
           repetir.focus({ preventScroll: true });
           return;
         }
-        const times = V.montarTimes(res.vivo, res.ids, res.lances, res.travas);
+        const { times, abandono } = res, eu = times[lado], ele = { ...times[rival], id: (par.ids || {})[rival] };
+        const opcoes = { pacote: res.vivo.pacote, disputa: res.vivo.disputa, clube: Boolean(res.vivo.clube), grupo: res.vivo.grupo || null };
+        const venceuSumico = abandono ? (abandono === lado ? "a" : "b") : null;
         guardarPena(salaId, -1, 0);
-        guardar("vivoSala", null);
+        if ((ler("vivoSala", null) || {}).sala === salaId) guardar("vivoSala", null);
+        if (!revendo) {
+          guardar("vivoFim", { sala: salaId, uid: conta.atual().uid, em: Date.now(), lado, nome: ele.nome });
+        }
+        anotar({ duelo: salaId, resposta: salaId, papel: lado, eu, rival: ele, disputa: opcoes.disputa, vencedor: venceuSumico });
+        // Começa já: quem fechar a tela no meio da animação não perde os troféus.
+        const contagem = opcoes.grupo && res.ids.length ? contarTrofeus(opcoes.grupo, salaId, lado, res.vivo.rodadas[0].inicio) : null;
         limparEndereco();
         telaDuelos({
           modo: "vivo",
-          eu: times[lado],
-          rival: times[rival],
-          disputa: res.vivo.disputa,
-          pacote: res.vivo.pacote,
-          clube: Boolean(res.vivo.clube),
+          eu,
+          rival: ele,
+          ...opcoes,
           ids: res.ids,
           contestados,
-          jogarDeNovo: () => telaCriar({ pacote: res.vivo.pacote, disputa: res.vivo.disputa, tipo: res.vivo.clube ? "clube" : "epoca" }),
-        }, true);
+          abandono: venceuSumico,
+          // Montadas só quando o placar aparece, para não estragar a surpresa.
+          acoes: () => [contagem && caixaTrofeus(opcoes.grupo, contagem), areaRevanche(salaId, lado, ele.nome, opcoes)],
+        }, !revendo);
       }
 
       function atualizar() {
@@ -740,13 +772,99 @@
       if (estado) atualizar();
     }
 
+    // ---------- Revanche ----------
+    function vigiarRevanche(sala, ms, aoMudar) {
+      let aqui = true, ocupado = false;
+      const olhar = async () => {
+        if (!aqui || ocupado || document.hidden) return;
+        ocupado = true;
+        const r = await vivo.revancheAberta(sala);
+        ocupado = false;
+        if (aqui) aoMudar(r);
+      };
+      quandoSair(() => { aqui = false; });
+      aCada(ms, olhar);
+      olhar();
+    }
+    // Um botão só: pede a revanche, ou aceita a que o rival já pediu.
+    function areaRevanche(sala, lado, nome, opcoes) {
+      const retorno = h("p", { role: "status" }), nota = h("p", null, `Mesmas regras, sorteios novos. O pedido aparece para ${nome} no jogo, sem mandar link.`);
+      let aqui = true;
+      quandoSair(() => { aqui = false; });
+      const outra = () => telaCriar({ ...opcoes, tipo: opcoes.clube ? "clube" : "epoca" });
+      const pedir = btn("acao", "Pedir revanche", async () => {
+        pedir.disabled = true;
+        retorno.textContent = "Só um instante...";
+        const r = (await garantirTermos()) ? await vivo.pedirRevanche(sala, lado, { ...opcoes, nome: conta.atual().nome }) : { ok: false, motivo: "termos" };
+        if (!aqui) return;
+        if (r.ok) { guardar("vivoFim", null); return irParaSala(r.sala, r.lado, null, nome); }
+        // Já houve uma revanche desta partida, e ela terminou.
+        if (r.motivo === "usada") return outra();
+        pedir.disabled = false;
+        retorno.textContent = r.motivo === "termos" ? "Para jogar ao vivo é preciso aceitar os termos atuais." : r.motivo === "rede" ? "Sem conexão agora. Tente de novo." : "Não deu para abrir a revanche. Crie outra sala.";
+      });
+      let quem = null;
+      vigiarRevanche(sala, 3000, (r) => {
+        const por = r ? r.por : null;
+        if (por === quem) return;
+        quem = por;
+        pedir.textContent = !por ? "Pedir revanche" : por === lado ? "Voltar para a revanche" : `${nome} quer revanche. Jogar agora`;
+        nota.hidden = Boolean(por);
+        if (por && por !== lado) avisar(`${nome} quer revanche.`);
+      });
+      return h("div", { class: "pilha" }, pedir, nota, retorno, btn("acao segunda", "Criar outra sala", outra));
+    }
+    // Na tela inicial: o rival da última partida pode ter pedido revanche depois que a pessoa saiu do resultado.
+    function avisarRevanche(caixa) {
+      const g = ler("vivoFim", null), eu = conta.atual(), sala = V.salaLembrada(g, eu && eu.uid, Date.now());
+      if (!sala) return;
+      vigiarRevanche(sala, 10000, (r) => {
+        const pediu = r && r.por !== g.lado;
+        if (pediu === Boolean(caixa.firstChild)) return;
+        if (pediu) avisar(`${g.nome} quer revanche.`);
+        caixa.replaceChildren(...(pediu ? [btn("acao", `${g.nome} quer revanche. Jogar agora`, () => { guardar("vivoFim", null); history.replaceState(null, "", linkDe("v", r.sala)); abrirSala(r.sala); })] : []));
+      });
+    }
+
+    // ---------- Troféus ----------
+    const semPendente = (sala) => guardar("trofeuPendente", (ler("trofeuPendente", null) || []).filter((p) => p.sala !== sala));
+    async function registrarTrofeus(p) {
+      try { await trofeus.registrar(p.gid, p.sala); } catch (e) { if (e.motivo !== "rede") semPendente(p.sala); throw e; }
+      semPendente(p.sala);
+    }
+    // Registra a partida e devolve o que ela mudou para quem está neste aparelho.
+    async function contarTrofeus(gid, sala, lado, em) {
+      const { uid } = conta.atual(), p = { uid, gid, sala };
+      semPendente(sala);
+      guardar("trofeuPendente", [...ler("trofeuPendente", []), p].slice(-20));
+      await registrarTrofeus(p);
+      const { pessoas, mudou } = await trofeus.abrir(gid, T.temporada(em)), m = mudou.get(sala);
+      return m && { vale: m.vale, mudou: m[lado], agora: m.vale ? m.depois[lado] : (pessoas.get(uid) || { trofeus: 0 }).trofeus, subiu: m.subiu[lado], arena: T.arenaDe((pessoas.get(uid) || { pico: 0 }).pico).nome };
+    }
+    function caixaTrofeus(gid, contagem) {
+      const caixa = h("section", { class: "trofeus-fim", role: "status" }, h("p", null, "Contando os troféus..."));
+      const ver = btn("leve", "Ver os troféus do grupo", () => telaTrofeus(gid));
+      const total = (n) => `${n} ${n === 1 ? "troféu" : "troféus"}`;
+      contagem.then((c) => {
+        if (!c) return caixa.replaceChildren(h("p", null, "Esta partida não entrou na conta dos troféus."), ver);
+        if (!c.vale) return caixa.replaceChildren(h("p", null, `Vocês já fizeram ${T.POR_DIA} partidas valendo hoje. Esta não contou. Você segue com ${total(c.agora)}.`), ver);
+        caixa.replaceChildren(h("p", { class: "trofeus-mudou" }, `${c.mudou > 0 ? "+" : c.mudou < 0 ? "−" : ""}${total(Math.abs(c.mudou))}`),
+          h("p", null, c.subiu ? `Você chegou à arena ${c.subiu}, com ${total(c.agora)}.` : `Você tem ${total(c.agora)}. Arena ${c.arena}.`), ver);
+      }, (e) => caixa.replaceChildren(h("p", null, e.motivo === "fora" ? "Esta partida não entrou nos troféus, porque você não está mais no grupo." : "Sem conexão agora. Os troféus entram quando você abrir o jogo com internet.")));
+      return caixa;
+    }
+    async function reenviar() {
+      const eu = conta.atual();
+      for (const p of ler("trofeuPendente", null) || []) if (eu && p.uid === eu.uid) await registrarTrofeus(p).catch(() => {});
+    }
+
     // Atalho da tela inicial para a sala de onde a pessoa saiu antes de a partida acabar.
     function voltarParaSala() {
       const eu = conta.atual(), sala = V.salaLembrada(ler("vivoSala", null), eu && eu.uid, Date.now());
       return sala ? btn("acao", "Voltar para a sala ao vivo", () => { history.replaceState(null, "", linkDe("v", sala)); abrirSala(sala); }) : null;
     }
 
-    return { telaCriar, abrirSala, voltarParaSala };
+    return { telaCriar, abrirSala, voltarParaSala, avisarRevanche, reenviar };
   }
 
   raiz.VivoTela = { criar };

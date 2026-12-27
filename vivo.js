@@ -155,6 +155,21 @@
     return { a, b, rodadas };
   }
 
+  // Refaz o resultado de uma sala terminada só com o que está gravado nela. Devolve null se faltar alguma parte.
+  // Quem sumiu por duas rodadas perde, qualquer que seja o placar.
+  function julgar(sala) {
+    const { vivo, segredos, lances, trava } = sala || {};
+    if (!vivo || vivo.estado !== "fim") return null;
+    const rodadas = vivo.rodadas || [];
+    let n = 0;
+    while (n < RODADAS && rodadas[n] && Number.isFinite(rodadas[n].inicio)) n++;
+    const ids = n ? sorteiosAte(segredos, n - 1, { pacote: vivo.pacote, clube: Boolean(vivo.clube) }) : [];
+    if (!ids) return null;
+    const times = montarTimes(vivo, ids, lances, trava);
+    const abandono = vivo.encerrada ? vivo.encerrada.por : null;
+    return { ids, times, abandono, vencedor: abandono || R.comparar(times.a, times.b, vivo.disputa).vencedor };
+  }
+
   // ---------- Aplicação de eventos SSE do RTDB (put / patch) ----------
   const inteiro = (s) => /^(0|[1-9]\d*)$/.test(s);
   function aplicarEvento(atual, tipo, caminho, dado) {
@@ -186,7 +201,7 @@
   }
 
   // ---------- Cliente da sala (REST + EventSource) ----------
-  function criar({ banco, pessoa, url = "", consulta = "", EventSourceImpl = raiz.EventSource, agoraLocal = () => Date.now(), gerarId = novoId, esperar = (ms) => new Promise((f) => setTimeout(f, ms)) }) {
+  function criar({ banco, pessoa, url = "", consulta = "", EventSourceImpl = raiz.EventSource, agoraLocal = () => Date.now(), gerarId = novoId }) {
     const base = String(url || "").replace(/\/+$/, "");
     const sufixo = consulta ? `?${String(consulta).replace(/^\?/, "")}` : "";
     let desvio = 0, sincronizado = false;
@@ -206,13 +221,17 @@
       return r;
     }
 
+    // Código de jogador, visível só para os dois da sala: é por ele que o retrospecto reconhece o rival.
+    const codigoNaSala = (sala, lado, p) => (R.ID.test(p.jogador) ? { [`pares/${sala}/ids/${lado}`]: p.jogador } : {});
+
     async function sincronizarRelogio(salaId, lado) {
       const chave = `salas/${salaId}/relogio/${lado}`;
       const r = await gravarComRelogio({ [chave]: AGORA }, chave);
       return r.ok ? { ok: true, desvio, agora: agoraServidor() } : r;
     }
 
-    async function criarSala({ pacote = "BR", disputa = "forca", clube = false, nome } = {}) {
+    // `grupo`: vale troféus nesse grupo. `revanche`: { sala, lado } da partida que acabou; o rival encontra esta sala por ela.
+    async function criarSala({ pacote = "BR", disputa = "forca", clube = false, nome, grupo = null, revanche = null } = {}) {
       const p = eu();
       if (!p) return { ok: false, motivo: "login" };
       const d = R.disputaDe(disputa);
@@ -224,8 +243,10 @@
         [`salas/${sala}/donos/a`]: p.uid,
         [`salas/${sala}/vivo`]: {
           criada: AGORA, pacote, disputa: d, clube: Boolean(clube), modoSala: "duelo", estado: "esperando",
-          jogadores: { a: { nome: limpo, em: AGORA } },
+          jogadores: { a: { nome: limpo, em: AGORA } }, ...(grupo ? { grupo } : {}),
         },
+        ...codigoNaSala(sala, "a", p),
+        ...(revanche ? { [`pares/${revanche.sala}/revanche`]: { sala, por: revanche.lado, em: AGORA } } : {}),
         ...Object.fromEntries(segredos.map((s, i) => [`salas/${sala}/segredos/${i}/a`, s])),
       };
       const t0 = agoraLocal();
@@ -247,6 +268,7 @@
       const mapa = {
         [`salas/${salaId}/donos/b`]: p.uid,
         [chaveJog]: { nome: limpo, em: AGORA },
+        ...codigoNaSala(salaId, "b", p),
         ...Object.fromEntries(segredos.map((s, i) => [`salas/${salaId}/segredos/${i}/b`, s])),
       };
       const t0 = agoraLocal();
@@ -256,6 +278,39 @@
       const em = r.valor && r.valor[chaveJog] && r.valor[chaveJog].em;
       registrarDesvio(t0, t1, em);
       return { ok: true, sala: salaId, lado: "b" };
+    }
+
+    // { ids: { a, b }, revanche: { sala, por } }: o que os dois jogadores sabem um do outro.
+    async function lerPar(salaId) {
+      const r = await banco.ler(`pares/${salaId}`);
+      return r.ok ? { ok: true, ids: {}, revanche: null, ...(r.valor || {}) } : r;
+    }
+    // A sala de revanche que um dos dois já abriu e ainda não acabou, ou null.
+    async function revancheAberta(salaId) {
+      const par = await lerPar(salaId);
+      if (!par.ok || !par.revanche) return null;
+      const v = await lerVivo(par.revanche.sala);
+      return v.ok && v.valor && v.valor.estado !== "fim" ? par.revanche : null;
+    }
+    // Abre a sala de revanche, ou entra na que o rival abriu. Se os dois pedirem juntos, caem na mesma sala.
+    async function pedirRevanche(salaId, lado, opcoes) {
+      for (let vez = 0; vez < 2; vez++) {
+        const par = await lerPar(salaId);
+        if (!par.ok) return { ok: false, motivo: "rede" };
+        if (par.revanche) {
+          const { sala, por } = par.revanche, v = await lerVivo(sala);
+          if (!v.ok || !v.valor) return { ok: false, motivo: !v.ok && v.tentarDepois ? "rede" : "usada" };
+          if (v.valor.estado === "fim") return { ok: false, motivo: "usada" };
+          if (por === lado) return { ok: true, sala, lado: "a" };
+          const e = await entrarSala(sala, opcoes.nome);
+          if (e.ok || e.motivo === "rede") return e;
+          const meu = await identificarLado(sala);
+          return meu.ok && meu.lado ? { ok: true, sala, lado: meu.lado } : { ok: false, motivo: "cheia" };
+        }
+        const c = await criarSala({ ...opcoes, revanche: { sala: salaId, lado } });
+        if (c.ok || c.motivo !== "recusado") return c;
+      }
+      return { ok: false, motivo: "recusado" };
     }
 
     async function identificarLado(salaId) {
@@ -315,19 +370,14 @@
         (async () => {
           // Ninguém respondeu: não há o que ler, e a partida já está parada.
           if (!info[i].pronto) { lances[i] = {}; travas[i] = {}; return true; }
-          // Encerrada no meio de uma rodada: o banco só abre as respostas no limite dela.
-          for (let gasto = 0; ; gasto += 2000) {
-            const rev = await lerRevelacao(salaId, i);
-            if (rev.ok) { lances[i] = rev.lances; travas[i] = rev.trava; return true; }
-            if (rev.motivo !== "fechada" || gasto > LIMITE_EXTRA) return false;
-            await esperar(2000);
-          }
+          const rev = await lerRevelacao(salaId, i);
+          if (rev.ok) { lances[i] = rev.lances; travas[i] = rev.trava; }
+          return rev.ok;
         })(),
       ]));
       if (partes.includes(false)) return { ok: false, motivo: "rede" };
-      const ids = indices.length ? sorteiosAte(segredos, indices.length - 1, { pacote: vivo.pacote, clube: Boolean(vivo.clube) }) : [];
-      if (!ids) return { ok: false, motivo: "recusado" };
-      return { ok: true, vivo, ids, lances, travas };
+      const res = julgar({ vivo, segredos, lances, trava: travas });
+      return res ? { ok: true, vivo, ...res } : { ok: false, motivo: "recusado" };
     }
 
     // Responde uma rodada: grava trava + lance + pronto atomicamente.
@@ -439,7 +489,7 @@
 
     return {
       criarSala, entrarSala, identificarLado, sincronizarRelogio, iniciarRodada,
-      lerVivo, lerSegredos, lerMeuExtra, lerMeuLance, lerRevelacao, lerResultado,
+      lerVivo, lerSegredos, lerMeuExtra, lerMeuLance, lerRevelacao, lerResultado, lerPar, revancheAberta, pedirRevanche,
       responder, passar, encerrar, acompanhar,
       agoraServidor, desvio: () => desvio, sincronizado: () => sincronizado,
     };
@@ -448,7 +498,7 @@
   const api = {
     GIRO, TEMPO, EXTRA, MARGEM, INTERVALO, RODADAS, LIMITE_BASE, LIMITE_EXTRA,
     outroLado, sorteiosAte, sorteioDaRodada, temExtra, limiteDe, fimDaRodada, rodadaEncerrada,
-    podeIniciarRodada, tempoPessoal, rivalSumiu, salaLembrada, conferirLance, conferirRodada, montarTimes,
+    podeIniciarRodada, tempoPessoal, rivalSumiu, salaLembrada, conferirLance, conferirRodada, montarTimes, julgar,
     aplicarEvento, criar,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

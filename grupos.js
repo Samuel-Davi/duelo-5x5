@@ -84,7 +84,7 @@
       // Se alguém entrar entre a leitura e o pedido, o banco recusa: lê de novo uma vez.
       for (let vez = 0; ; vez++) {
         const [g, membros] = await Promise.all([lerGrupo(gid), lerMembros(gid)]);
-        const r = await banco.gravar({ [`grupos/${gid}`]: null, [`convites/${g.convite}`]: null, [`placar/${gid}`]: null, [`times/${gid}`]: null, ...Object.assign({}, ...Object.keys(membros).map((uid) => saida(uid, gid))) });
+        const r = await banco.gravar({ [`grupos/${gid}`]: null, [`convites/${g.convite}`]: null, [`placar/${gid}`]: null, [`times/${gid}`]: null, [`trofeus/${gid}`]: null, ...Object.assign({}, ...Object.keys(membros).map((uid) => saida(uid, gid))) });
         if (r.ok) return;
         if (r.tentarDepois || vez) certo(r, "dono");
       }

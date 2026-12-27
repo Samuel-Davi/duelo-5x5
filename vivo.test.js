@@ -319,17 +319,16 @@ test("lerResultado nunca devolve placar pela metade: qualquer leitura que falha 
   const sala = "a".repeat(22), seg = { a: "x".repeat(22), b: "y".repeat(22) };
   const vivo = { estado: "fim", pacote: "BR", disputa: "forca", clube: false, jogadores: { a: { nome: "Ana" }, b: { nome: "Bia" } },
     rodadas: [{ inicio: 1, pronto: { a: 2, b: 3 } }, { inicio: 30000, pronto: { a: 30002 } }, { inicio: 60000 }] };
-  const montar = (falha, fechadas = 0) => {
-    const lidos = [], esperas = [];
+  const montar = (falha) => {
+    const lidos = [];
     const buscar = async (u) => {
       const caminho = new URL(u).pathname.replace(/^\/salas\/[^/]+\/|\.json$/g, "");
       lidos.push(caminho);
       if (caminho === falha) throw new Error("sem rede");
-      if (caminho === "lances/1" && fechadas-- > 0) return { ok: false, status: 401, json: async () => ({ error: "Permission denied" }) };
       const valor = caminho === "vivo" ? vivo : caminho.startsWith("segredos/") ? seg : {};
       return { ok: true, status: 200, json: async () => valor };
     };
-    return { lidos, esperas, v: V.criar({ banco: B.criar({ url: "https://x.test", buscar }), url: "https://x.test", esperar: async (ms) => { esperas.push(ms); } }) };
+    return { lidos, v: V.criar({ banco: B.criar({ url: "https://x.test", buscar }), url: "https://x.test" }) };
   };
   const bom = montar(null), r = await bom.v.lerResultado(sala);
   assert.equal(r.ok, true);
@@ -338,11 +337,16 @@ test("lerResultado nunca devolve placar pela metade: qualquer leitura que falha 
   for (const falha of ["vivo", "segredos/0", "segredos/2", "lances/0", "trava/0", "lances/1"]) {
     assert.deepEqual(await montar(falha).v.lerResultado(sala), { ok: false, motivo: "rede" }, falha);
   }
-  // Rodada ainda aberta no banco: espera e tenta de novo, mas não para sempre.
-  const aberta = montar(null, 3);
-  assert.equal((await aberta.v.lerResultado(sala)).ok, true);
-  assert.equal(aberta.esperas.length, 3);
-  const nunca = montar(null, Infinity);
-  assert.equal((await nunca.v.lerResultado(sala)).ok, false);
-  assert.ok(nunca.esperas.length < 20);
+});
+
+test("julgar: quem sumiu por duas rodadas perde qualquer que seja o placar, e sala sem fim não tem resultado", () => {
+  const seg = { a: "x".repeat(22), b: "y".repeat(22) }, id = V.sorteiosAte([seg], 0, { pacote: "BR" })[0];
+  const [j] = R.sorteioDe(id).jogadores.values(), p = R.chavePessoa(j.nome, id);
+  const sala = { segredos: [seg], lances: [{ b: { n: j.nome, v: j.vagas[0], p, em: 5000, pena: 0 }, a: { passou: true, em: 4000, pena: 0 } }], trava: [{ [p]: { lado: "b", em: 5000 } }],
+    vivo: { estado: "fim", pacote: "BR", disputa: "forca", clube: false, jogadores: { a: { nome: "Ana" }, b: { nome: "Bia" } }, rodadas: [{ inicio: 1, pronto: { a: 4000, b: 5000 } }] } };
+  assert.equal(V.julgar(sala).vencedor, "b");
+  assert.equal(V.julgar({ ...sala, vivo: { ...sala.vivo, encerrada: { por: "a", r: 1 } } }).vencedor, "a");
+  assert.equal(V.julgar({ ...sala, vivo: { ...sala.vivo, estado: "jogando" } }), null);
+  assert.equal(V.julgar({ ...sala, segredos: null }), null);
+  assert.equal(V.julgar(null), null);
 });

@@ -2,11 +2,11 @@
 // Guardado no aparelho: dia = { n, uid, codigo, f, t, grupos } do último desafio; diaPendente = envios que faltam.
 (function (raiz) {
   "use strict";
-  const R = raiz.Regras, Dia = raiz.Dia, Grupos = raiz.Grupos, GERAL = Grupos.GERAL;
+  const R = raiz.Regras, Dia = raiz.Dia, T = raiz.Trofeus, Grupos = raiz.Grupos, GERAL = Grupos.GERAL;
   const segundos = (ms) => `${Math.round(ms / 1000)} s`;
   const plural = (n, um, muitos) => `${n} ${n === 1 ? um : muitos}`;
 
-  function criar({ h, numero, camisaDaCasa, mostrar, avisar, quandoSair, ler, guardar, escolha, iniciar, retomar, telaInicio, limparEndereco, compartilhar, linkDe, quadraDe, quemDava, contestados, conta, banco, botaoEntrar, aoTrocarConta, garantirTermos }) {
+  function criar({ h, numero, camisaDaCasa, mostrar, avisar, quandoSair, ler, guardar, escolha, iniciar, retomar, telaInicio, limparEndereco, compartilhar, linkDe, quadraDe, quemDava, contestados, conta, banco, botaoEntrar, aoTrocarConta, garantirTermos, trofeus, jogarAoVivo }) {
     const grupos = Grupos.criar(banco, conta.atual);
     const hoje = () => Dia.numero(Date.now());
     const uid = () => (conta.atual() || {}).uid || null;
@@ -176,7 +176,39 @@
     }
 
     // ---------- Um grupo ----------
-    function telaGrupo(gid, passada = false, focar = false) {
+    const abas = (gid, atual) => escolha("Ranking", "aba", { dia: "Desafio do dia", trofeus: "Troféus" }, atual, (v) => (v === "dia" ? telaGrupo(gid, false, "aba") : telaTrofeus(gid, false, "aba")));
+    const focarEm = (nome) => { if (nome) document.querySelector(`input[name=${nome}]:checked`).focus(); };
+
+    function telaTrofeus(gid, passado = false, focar = "") {
+      limparEndereco();
+      const agora = Date.now(), mes = T.temporada(agora, passado ? 1 : 0), anterior = T.temporada(agora, passado ? 2 : 1);
+      return carregar("Grupo", async () => {
+        const g = await grupos.abrir(gid, Dia.semana(hoje()));
+        return { g, atual: await trofeus.abrir(gid, mes), antes: await trofeus.abrir(gid, anterior) };
+      }, ({ g, atual, antes }) => {
+        const lista = T.classificar(atual.pessoas, g.membros), [campeao] = T.classificar(antes.pessoas, g.membros);
+        const dias = Math.ceil((mes.fim - agora) / 86400000), nomeDe = (m) => m.nome[0].toUpperCase() + m.nome.slice(1);
+        mostrar(h("div", { class: "pilha" }, topo(g.nome, telaGrupos, "Grupos"), abas(gid, "trofeus"),
+          escolha("Temporada", "temporada", { atual: "Este mês", passada: "Mês passado" }, passado ? "passada" : "atual", (v) => telaTrofeus(gid, v === "passada", "temporada")),
+          h("p", null, passado ? `${nomeDe(mes)} já terminou.` : `Troféus de ${mes.nome}. ${dias === 1 ? "Termina hoje." : `Faltam ${dias} dias.`}`),
+          lista.length ? h("ol", { class: "ranking" }, lista.map((x) => h("li", { class: x.uid === uid() ? "eu" : null }, h("b", { class: "lugar" }, `${x.posicao}º`),
+            h("span", null, x.nome, h("small", null, `${x.arena}. ${plural(x.v, "vitória", "vitórias")} e ${plural(x.d, "derrota", "derrotas")}`)), h("b", null, String(x.trofeus), h("span", { class: "so-leitor" }, " troféus")))))
+            : h("p", { class: "nota-local" }, passado ? "Ninguém jogou valendo troféus nesse mês." : "Ninguém jogou valendo troféus este mês. Comece você."),
+          campeao && campeao.trofeus ? h("p", { class: "nota-local" }, `${nomeDe(anterior)} ficou com ${campeao.nome}: ${plural(campeao.trofeus, "troféu", "troféus")}.`) : null,
+          passado ? null : botao("acao", "Jogar valendo troféus", () => jogarAoVivo(gid)),
+          h("details", { class: "lembrar" }, h("summary", null, "Como funcionam os troféus"), h("ul", null,
+            h("li", null, "Valem as partidas ao vivo criadas para este grupo."),
+            h("li", null, `Vitória dá ${T.VITORIA} e derrota tira ${-T.DERROTA}. Vencer quem tem mais troféus rende até ${T.AJUSTE} a mais; vencer quem tem menos, até ${T.AJUSTE} a menos. Na derrota vale o mesmo ajuste.`),
+            h("li", null, "Ninguém fica abaixo de zero. Quem some por duas rodadas perde, se o adversário encerrar a partida."),
+            h("li", null, `Contam as ${T.POR_DIA} primeiras partidas do dia entre as mesmas duas pessoas.`),
+            h("li", null, "Todo mês recomeça do zero. A arena não cai até o mês acabar."),
+            h("li", null, `Arenas: ${T.ARENAS.map((a) => `${a.nome} (${a.de})`).join(", ")}.`)))));
+        focarEm(focar);
+        aoTrocarConta(telaGrupos);
+      }, telaGrupos, "Grupos");
+    }
+
+    function telaGrupo(gid, passada = false, focar = "") {
       // Sem isto, recarregar a página voltaria ao convite em vez da partida.
       limparEndereco();
       const semana = Dia.semana(hoje()) - (passada ? 1 : 0), geral = gid === GERAL;
@@ -195,8 +227,8 @@
             confirmar(`Passar o grupo para ${nomes.get(quem)}? Você deixa de ser dono.`, null, "Passar o grupo", async () => { await grupos.passar(gid, quem); atualizar(); }),
             confirmar(`Remover ${nomes.get(quem)}? O convite atual deixa de valer.`, null, "Remover", async () => { await grupos.remover(gid, quem); atualizar(); })) : null);
         mostrar(h("div", { class: "pilha" }, topo(g.nome, telaGrupos, "Grupos"),
-          geral ? h("p", null, `Não dá para impedir trapaça, então leve na esportiva. Mostra até ${Grupos.NO_GERAL} pessoas.`) : null,
-          escolha("Semana", "semana", { atual: "Esta semana", passada: "Semana passada" }, passada ? "passada" : "atual", (v) => telaGrupo(gid, v === "passada", true)),
+          geral ? h("p", null, `Não dá para impedir trapaça, então leve na esportiva. Mostra até ${Grupos.NO_GERAL} pessoas.`) : abas(gid, "dia"),
+          escolha("Semana", "semana", { atual: "Esta semana", passada: "Semana passada" }, passada ? "passada" : "atual", (v) => telaGrupo(gid, v === "passada", "semana")),
           lista.length ? h("ol", { class: "ranking" }, lista.map((x) => h("li", { class: x.uid === eu ? "eu" : null }, h("b", { class: "lugar" }, `${x.posicao}º`),
             h("span", null, x.nome, h("small", null, `${plural(x.dias, "dia", "dias")}, ${segundos(x.tempo)}`)), h("b", null, String(x.pontos), h("span", { class: "so-leitor" }, " pontos")))))
             : h("p", { class: "nota-local" }, passada ? "Ninguém jogou na semana passada." : feito ? "Ninguém jogou esta semana. Seu próximo desafio já entra aqui." : "Ninguém jogou esta semana. Comece você."),
@@ -205,10 +237,10 @@
           geral ? null : compartilhar("Convidar para o grupo", `Entre no grupo ${g.nome} do Duelo 5x5. Todo dia, os mesmos sorteios para todo mundo:`, () => linkDe("g", g.convite), feito || passada ? "acao" : "acao segunda"),
           h("details", { class: "lembrar pessoas" }, h("summary", null, plural(nomes.size, "pessoa", "pessoas")), h("ul", null, [...nomes.keys()].map(pessoa))),
           dono ? [confirmar("Trocar o convite? O link antigo deixa de valer.", "leve", "Trocar o convite", async () => { await grupos.trocarConvite(gid); atualizar(); }),
-            confirmar(`Apagar o grupo ${g.nome} para todo mundo? O ranking dele some e não dá para desfazer.`, "leve perigo", "Apagar o grupo", async () => { await grupos.apagar(gid); telaGrupos(); })]
+            confirmar(`Apagar o grupo ${g.nome} para todo mundo? O ranking e os troféus dele somem e não dá para desfazer.`, "leve perigo", "Apagar o grupo", async () => { await grupos.apagar(gid); telaGrupos(); })]
             : confirmar(geral ? "Sair do ranking geral?" : `Sair do grupo ${g.nome}?`, "leve", geral ? "Sair do ranking geral" : "Sair do grupo", async () => { await grupos.sair(gid); telaGrupos(); }),
           retorno));
-        if (focar) document.querySelector("input[name=semana]:checked").focus();
+        focarEm(focar);
         aoTrocarConta(telaGrupos);
       }, telaGrupos, "Grupos");
     }
@@ -231,7 +263,7 @@
       });
     }
 
-    return { cartaoDoDia, fimDoDia, fechar, telaGrupos, telaConviteDeGrupo, reenviar, renomear: grupos.renomear };
+    return { cartaoDoDia, fimDoDia, fechar, telaGrupos, telaTrofeus, meus: grupos.meus, telaConviteDeGrupo, reenviar, renomear: grupos.renomear };
   }
 
   raiz.GruposTela = { criar };

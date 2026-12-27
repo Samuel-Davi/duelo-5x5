@@ -384,11 +384,10 @@ test("ao vivo: rival continua ausente com rodada aberta, dá para encerrar e os 
   assert.equal(V.rivalSumiu(vivo, "a", Date.now()), 1);
   assert.equal((await ana.encerrar(sala, { lado: "a", r: 1 })).ok, true);
   await recusa(juntos("bia", { [`salas/${sala}/lances/2/b`]: { passou: true, em: AGORA, pena: 0 }, [`salas/${sala}/vivo/rodadas/2/pronto/b`]: AGORA }), "responder depois de encerrada");
-  // Falta pouco para a rodada aberta chegar ao limite: os dois esperam por ela e leem a mesma coisa.
-  await admin.por(`salas/${sala}/vivo/rodadas/2/inicio`, Date.now() - V.LIMITE_BASE + 1500);
+  // Depois do fim nada mais muda, então a rodada que ficou aberta já pode ser lida.
   const [a, b] = await Promise.all([ana.lerResultado(sala), bia.lerResultado(sala)]);
   assert.equal(a.ok, true);
-  assert.equal(a.lances[2].a.passou, true);
+  assert.deepEqual([a.ids.length, a.vencedor, a.abandono], [3, "a", "a"]);
   assert.deepEqual(a, b);
 });
 

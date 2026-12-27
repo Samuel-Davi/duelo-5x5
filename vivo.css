@@ -23,3 +23,8 @@
 @media (max-height: 470px) and (max-width: 520px) {
   .vivo-status { font-size: 1rem; }
 }
+
+/* Troféus no fim da partida ao vivo. */
+.trofeus-fim { display: grid; gap: 6px; padding: 16px 14px; background: var(--papel-claro); border: 2px solid var(--tinta); text-align: center; }
+.trofeus-fim .leve { justify-self: center; }
+.trofeus-mudou { font: 800 2.1rem/1 var(--titulo); }

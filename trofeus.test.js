@@ -1,0 +1,68 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const T = require("./trofeus.js");
+const C = require("./confronto.js");
+const R = require("./regras.js");
+
+const DIA = 86400000, t0 = Date.UTC(2027, 0, 5, 15);
+const jogo = (n, a, b, v, em = t0 + n * DIA) => ({ sala: String(n).padStart(22, "s"), a, b, v, em });
+
+test("mês de Brasília: vira às 3h de Londres, também de um ano para o outro", () => {
+  const jan = T.temporada(Date.UTC(2027, 0, 1, 3));
+  assert.deepEqual([jan.nome, jan.inicio, jan.fim], ["janeiro", Date.UTC(2027, 0, 1, 3), Date.UTC(2027, 1, 1, 3)]);
+  assert.equal(T.temporada(Date.UTC(2027, 0, 1, 2, 59)).nome, "dezembro");
+  const dez = T.temporada(Date.UTC(2027, 0, 31, 12), 1);
+  assert.deepEqual([dez.nome, dez.fim], ["dezembro", jan.inicio]);
+});
+
+test("vitória e derrota com ajuste, sem ficar abaixo de zero", () => {
+  const { pessoas, mudou } = T.calcular([jogo(1, "ana", "bia", "a")]);
+  assert.deepEqual(mudou.get(jogo(1).sala), { a: 30, b: 0, vale: true, depois: { a: 30, b: 0 }, subiu: {} });
+  assert.deepEqual(pessoas.get("bia"), { trofeus: 0, pico: 0, v: 0, d: 1, e: 0 });
+  // Ana sobe contra gente diferente; quem a vence ganha o máximo, e ela perde o máximo.
+  const subindo = Array.from({ length: 12 }, (_, i) => jogo(i, "ana", `r${i}`, "a"));
+  const antes = T.calcular(subindo).pessoas.get("ana").trofeus;
+  assert.ok(antes >= 225, String(antes));
+  const x = T.calcular([...subindo, jogo(12, "caio", "ana", "a")]).mudou.get(jogo(12).sala);
+  assert.deepEqual([x.a, x.b], [45, -40]);
+  // Vencer quem está muito abaixo rende menos.
+  const y = T.calcular([...subindo, jogo(12, "caio", "ana", "b")]).mudou.get(jogo(12).sala);
+  assert.deepEqual([y.a, y.b], [0, 15]);
+  assert.deepEqual([T.calcular([jogo(1, "ana", "bia", "-")]).mudou.get(jogo(1).sala).a], [0]);
+});
+
+test("só as 3 primeiras partidas do dia entre os mesmos dois valem, em qualquer ordem de chegada", () => {
+  const dia = (n, a = "ana", b = "bia") => jogo(n, a, b, "a", t0 + n * 60000);
+  const lista = [dia(1), dia(2, "bia", "ana"), dia(3), dia(4), dia(5, "ana", "caio"), jogo(6, "ana", "bia", "a", t0 + DIA)];
+  const certo = T.calcular(lista);
+  assert.deepEqual(lista.map((p) => certo.mudou.get(p.sala).vale), [true, true, true, false, true, true]);
+  assert.equal(certo.pessoas.get("ana").v + certo.pessoas.get("ana").d, 5);
+  assert.deepEqual([...T.calcular([...lista].reverse()).pessoas].sort(), [...certo.pessoas].sort());
+});
+
+test("arena segue o melhor momento do mês, e a lista só tem quem é do grupo", () => {
+  assert.deepEqual([0, 99, 100, 350, 699, 5000].map((n) => T.arenaDe(n).nome), ["Várzea", "Várzea", "Estadual", "Continental", "Mundial", "Lenda"]);
+  const jogos = [...Array.from({ length: 4 }, (_, i) => jogo(i, "ana", `r${i}`, "a")), jogo(4, "ana", "bia", "b"), jogo(5, "ana", "caio", "b")];
+  const { pessoas, mudou } = T.calcular(jogos), lista = T.classificar(pessoas, { ana: { nome: "Ana", em: 1 }, bia: { nome: "Bia", em: 2 }, caio: { nome: "Caio", em: 3 }, davi: { nome: "Davi", em: 4 } });
+  assert.deepEqual(lista.map((x) => x.nome).sort(), ["Ana", "Bia", "Caio"]);
+  const ana = lista.find((x) => x.uid === "ana");
+  assert.ok(ana.trofeus < 100 && ana.pico >= 100);
+  assert.equal(ana.arena, "Estadual");
+  assert.deepEqual(jogos.map((p) => mudou.get(p.sala).subiu.a), [undefined, undefined, undefined, "Estadual", undefined, undefined]);
+  assert.deepEqual(lista.map((x) => x.posicao), [1, 2, 3]);
+});
+
+test("retrospecto da partida ao vivo: conta uma vez, e quem sumiu perde", () => {
+  const id = (c) => c.repeat(22), s = [...R.sorteios.values()][0], j = [...s.jogadores.values()][0];
+  const eu = { nome: "Ana", time: [], tempo: 0 }, rival = { nome: "Bia", id: id("b"), tempo: 0, time: [{ n: j.nome, s: s.id, v: j.vagas[0] }] };
+  const base = { duelo: id("s"), resposta: id("s"), papel: "a", eu, rival, meuId: id("a"), agora: 5 };
+  const lista = C.incluir([], base);
+  assert.equal(lista[0].v, "b");
+  assert.equal(C.incluir(lista, base).length, 1);
+  assert.equal(C.incluir([], { ...base, vencedor: "a" })[0].v, "a");
+  assert.equal(C.incluir([], { ...base, rival: { ...rival, id: undefined } }).length, 0);
+  // Vai para a conta e volta igual.
+  const { enviar } = C.juntar(lista, null);
+  assert.deepEqual(Object.keys(enviar), [`${id("s")}_${id("s")}`]);
+  assert.equal(C.juntar([], enviar).lista.length, 1);
+});
