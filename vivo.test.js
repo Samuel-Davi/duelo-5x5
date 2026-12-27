@@ -203,9 +203,62 @@ test("cliente responder: só mostra +5s se o banco confirmar extra; erro de rede
   const fRede2 = criarFake([{ ok: false, tentarDepois: false }, { ok: false, tentarDepois: true }]);
   assert.deepEqual(await fRede2.vivo.responder({ salaId: "aaaaaaaaaaaaaaaaaaaaaa", r: 0, lado: "b", sorteioId: s, nome: "Gabigol", vaga: "ATA" }), { ok: false, motivo: "rede" });
 
-  // 5. Fora do prazo (ambos 401) -> motivo "tempo", nunca "pegado"
+  // 5. Fora do prazo (ambos 401 e sem lance gravado) -> motivo "tempo", nunca "pegado"
   const fPrazo = criarFake([{ ok: false, tentarDepois: false }, { ok: false, tentarDepois: false }]);
   assert.deepEqual(await fPrazo.vivo.responder({ salaId: "aaaaaaaaaaaaaaaaaaaaaa", r: 0, lado: "b", sorteioId: s, nome: "Gabigol", vaga: "ATA" }), { ok: false, motivo: "tempo" });
+
+  // 6. Gravação chegou mas resposta se perdeu: nova tentativa leva 401, lê o próprio lance e devolve ok!
+  const salvo = { n: "Gabigol", v: "ATA", p: kGabi, em: 20100, pena: 0 };
+  const bancoSalvo = {
+    async gravarValor() { return { ok: false, tentarDepois: false }; },
+    async ler(caminho) {
+      if (caminho.endsWith("/lances/0/b")) return { ok: true, valor: salvo };
+      if (caminho.endsWith("/vivo/estado")) return { ok: true, valor: "fim" };
+      return { ok: true, valor: null };
+    },
+  };
+  const vSalvo = V.criar({ banco: bancoSalvo, pessoa: () => ({ uid: "ub", nome: "Beto" }) });
+  const rResp = await vSalvo.responder({ salaId: "aaaaaaaaaaaaaaaaaaaaaa", r: 0, lado: "b", sorteioId: s, nome: "Gabigol", vaga: "ATA" });
+  assert.deepEqual(rResp, { ok: true, lance: salvo, jaExistia: true });
+  const rPass = await vSalvo.passar({ salaId: "aaaaaaaaaaaaaaaaaaaaaa", r: 0, lado: "b" });
+  assert.equal(rPass.ok, true);
+  assert.equal(rPass.jaExistia, true);
+  assert.deepEqual(rPass.lance, salvo);
+  // encerrar(): recusado mas estado já é "fim" -> devolve ok!
+  assert.deepEqual(await vSalvo.encerrar("aaaaaaaaaaaaaaaaaaaaaa"), { ok: true, jaExistia: true });
+});
+
+test("identificarLado diferencia falha de rede de não ser jogador da sala", async () => {
+  const s = "aaaaaaaaaaaaaaaaaaaaaa";
+  const vRede = V.criar({
+    banco: { async ler(c) { return c.endsWith("/a") ? { ok: false, tentarDepois: true } : { ok: false, tentarDepois: false }; } },
+    pessoa: () => ({ uid: "ana", nome: "Ana" }),
+  });
+  assert.deepEqual(await vRede.identificarLado(s), { ok: false, motivo: "rede" });
+
+  const vFora = V.criar({
+    banco: { async ler() { return { ok: false, tentarDepois: false }; } },
+    pessoa: () => ({ uid: "caio", nome: "Caio" }),
+  });
+  assert.deepEqual(await vFora.identificarLado(s), { ok: true, lado: null });
+
+  const vDono = V.criar({
+    banco: { async ler(c) { return c.endsWith("/b") ? { ok: true, valor: "bia" } : { ok: false, tentarDepois: false }; } },
+    pessoa: () => ({ uid: "bia", nome: "Bia" }),
+  });
+  assert.deepEqual(await vDono.identificarLado(s), { ok: true, lado: "b" });
+});
+
+test("aplicarEvento trata chaves com barra no patch como caminhos aninhados", () => {
+  let estado = { estado: "esperando", jogadores: { a: { nome: "Ana", em: 1 } } };
+  estado = V.aplicarEvento(estado, "patch", "/", { estado: "jogando", "rodadas/0/inicio": 1000 });
+  assert.equal(estado.estado, "jogando");
+  assert.equal(estado["rodadas/0/inicio"], undefined);
+  assert.equal(Array.isArray(estado.rodadas), true);
+  assert.equal(estado.rodadas[0].inicio, 1000);
+  estado = V.aplicarEvento(estado, "patch", "/rodadas/0", { "pronto/a": 2000, "extra/b": 2500 });
+  assert.equal(estado.rodadas[0].pronto.a, 2000);
+  assert.equal(estado.rodadas[0].extra.b, 2500);
 });
 
 test("acompanhar aplica eventos put/patch do EventSource, reconecta em erro e fecha limpo", async () => {

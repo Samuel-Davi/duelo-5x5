@@ -17,9 +17,47 @@ const apagar = (uid, caminho) => pedir("DELETE", caminho, { uid });
 async function passa(p, nome = "") { const r = await p; assert.ok(r.ok, `devia passar: ${nome} ${r.status} ${JSON.stringify(r.valor)}`); return r.valor; }
 async function recusa(p, nome = "") { const r = await p; assert.equal(r.status, 401, `devia ser recusado: ${nome} ${r.status} ${JSON.stringify(r.valor)}`); }
 
+// Cliente SSE real em Node (sem dependência externa) falando direto com o emulador do RTDB.
+class RealEventSource {
+  constructor(url) {
+    this.url = url;
+    this.ouvintes = {};
+    this.ctrl = new AbortController();
+    this._iniciar();
+  }
+  addEventListener(tipo, fn) { (this.ouvintes[tipo] ||= []).push(fn); }
+  close() { this.ctrl.abort(); }
+  _emitir(tipo, ev) { for (const f of this.ouvintes[tipo] || []) f(ev); }
+  async _iniciar() {
+    try {
+      const r = await fetch(this.url, { headers: { Accept: "text/event-stream" }, signal: this.ctrl.signal });
+      if (!r.ok || !r.body) { this._emitir("error", {}); return; }
+      const leitor = r.body.getReader(), dec = new TextDecoder();
+      let buf = "", tipo = "message", dados = [];
+      for (;;) {
+        const { value, done } = await leitor.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        for (let idx; (idx = buf.indexOf("\n")) >= 0;) {
+          const linha = buf.slice(0, idx).replace(/\r$/, "");
+          buf = buf.slice(idx + 1);
+          if (linha === "") {
+            if (dados.length) this._emitir(tipo, { data: dados.join("\n") });
+            tipo = "message";
+            dados = [];
+          } else if (linha.startsWith("event:")) tipo = linha.slice(6).trim();
+          else if (linha.startsWith("data:")) dados.push(linha.slice(5).trimStart());
+        }
+      }
+    } catch {
+      if (!this.ctrl.signal.aborted) this._emitir("error", {});
+    }
+  }
+}
+
 function cliente(uid, nome = uid) {
   const banco = Banco.criar({ url: BANCO, buscar, token: async () => (uid ? token(uid) : null) });
-  return V.criar({ banco, pessoa: () => (uid ? { uid, nome } : null), url: BANCO });
+  return V.criar({ banco, pessoa: () => (uid ? { uid, nome } : null), url: BANCO, consulta: `ns=${NS}`, EventSourceImpl: RealEventSource });
 }
 
 // Monta uma sala com Ana (a) e Bia (b) já na rodada 0 iniciada.
@@ -84,8 +122,9 @@ test("ao vivo: privacidade (sem uid em vivo, donos isolado) e segredos futuros b
 
   // Bia entra normalmente.
   assert.equal((await bia.entrarSala(sala, "Bia")).ok, true);
-  assert.equal(await ana.identificarLado(sala), "a");
-  assert.equal(await bia.identificarLado(sala), "b");
+  assert.deepEqual(await ana.identificarLado(sala), { ok: true, lado: "a" });
+  assert.deepEqual(await bia.identificarLado(sala), { ok: true, lado: "b" });
+  assert.deepEqual(await cliente("caio", "Caio").identificarLado(sala), { ok: true, lado: null });
 
   // Antes da rodada 0 começar: ninguém lê o segredo do rival (nem plateia).
   await recusa(ler("bia", `salas/${sala}/segredos/0`), "bia lê segredos/0 antes do início");
@@ -333,4 +372,123 @@ test("ao vivo: sincronizarRelogio e passar rodada funcionam contra as regras rea
   const conf = V.conferirRodada(s0, rev.lances, rev.trava);
   assert.equal(conf.a.motivo, "passou");
   assert.equal(conf.b.motivo, "tempo");
+});
+
+test("ao vivo (SSE real): partida completa de 5 rodadas comparando estado dos avisos com GET em cada passo", async () => {
+  await admin.limpar();
+  const ana = cliente("ana", "Ana"), bia = cliente("bia", "Bia");
+  const opcoes = { pacote: "BR", disputa: "forca", clube: false };
+  const c = await ana.criarSala(opcoes);
+  assert.equal(c.ok, true);
+  const sala = c.sala;
+
+  let vivoA = null, vivoB = null;
+  const subA = ana.acompanhar(sala, (v) => { vivoA = v; });
+  const subB = bia.acompanhar(sala, (v) => { vivoB = v; });
+
+  async function conferirIgualAoGet(etapa) {
+    const esperado = (await passa(ler(null, `salas/${sala}/vivo`), `GET ${etapa}`));
+    for (let i = 0; i < 40; i++) {
+      try {
+        assert.deepEqual(vivoA, esperado);
+        assert.deepEqual(vivoB, esperado);
+        return esperado;
+      } catch {
+        await new Promise((r) => setTimeout(r, 40));
+      }
+    }
+    assert.deepEqual(vivoA, esperado, `SSE de Ana divergiu do GET em: ${etapa}`);
+    assert.deepEqual(vivoB, esperado, `SSE de Bia divergiu do GET em: ${etapa}`);
+    return esperado;
+  }
+
+  try {
+    await conferirIgualAoGet("sala criada");
+
+    assert.equal((await bia.entrarSala(sala, "Bia")).ok, true);
+    await conferirIgualAoGet("bia entrou");
+
+    const segredos = {};
+    const timeA = [], timeB = [], sorteios = [], lancesTodas = {}, travasTodas = {};
+
+    for (let r = 0; r < 5; r++) {
+      if (r > 0) {
+        // Recua pronto da rodada anterior em 4100 ms para passar do intervalo sem dormir 4s por rodada.
+        const pPrev = await admin.ler(`salas/${sala}/vivo/rodadas/${r - 1}/pronto`);
+        await admin.por(`salas/${sala}/vivo/rodadas/${r - 1}/pronto`, { a: pPrev.a - 4100, b: pPrev.b - 4100 });
+        await conferirIgualAoGet(`intervalo pronto rodada ${r - 1}`);
+      }
+      assert.equal((await (r % 2 === 0 ? ana : bia).iniciarRodada(sala, r)).ok, true, `iniciar rodada ${r}`);
+      await conferirIgualAoGet(`inicio rodada ${r}`);
+
+      const seg = await ana.lerSegredos(sala, r);
+      assert.equal(seg.ok, true);
+      segredos[r] = seg.valor;
+      const sId = V.sorteioDaRodada(segredos, r, opcoes);
+      assert.ok(sId);
+      sorteios.push(sId);
+
+      // Acha jogadores válidos para Ana e Bia nas vagas ainda livres de cada uma.
+      const acharValido = (time, excluir) => {
+        for (const j of R.sorteioDe(sId).jogadores.values()) {
+          if (excluir && R.mesmaPessoa(j.nome, sId, excluir, sId)) continue;
+          const av = R.avaliar(time, sId, j.nome);
+          if (!av.erro) return { nome: av.jogador.nome, vaga: av.vagas[0] };
+        }
+        return null;
+      };
+
+      const pickA = acharValido(timeA, null);
+      assert.ok(pickA);
+      const ra = await ana.responder({ salaId: sala, r, lado: "a", sorteioId: sId, nome: pickA.nome, vaga: pickA.vaga });
+      assert.equal(ra.ok, true, `ana responde rodada ${r}`);
+      await conferirIgualAoGet(`ana respondeu rodada ${r}`);
+
+      if (r === 1) {
+        // Na rodada 1, Bia tenta o mesmo nome de Ana (ganha +5s!) e depois responde outro.
+        const rep = await bia.responder({ salaId: sala, r, lado: "b", sorteioId: sId, nome: pickA.nome, vaga: pickA.vaga });
+        assert.equal(rep.ok, false);
+        assert.equal(rep.motivo, "pegado");
+        assert.equal(rep.extra, true);
+        await conferirIgualAoGet(`bia ganhou extra rodada ${r}`);
+
+        const pickB = acharValido(timeB, pickA.nome);
+        assert.ok(pickB);
+        const rb = await bia.responder({ salaId: sala, r, lado: "b", sorteioId: sId, nome: pickB.nome, vaga: pickB.vaga, meuExtra: rep.extraRegistro });
+        assert.equal(rb.ok, true);
+      } else if (r === 3) {
+        // Na rodada 3, Bia passa a rodada.
+        const pb = await bia.passar({ salaId: sala, r, lado: "b" });
+        assert.equal(pb.ok, true);
+      } else {
+        const pickB = acharValido(timeB, pickA.nome);
+        assert.ok(pickB);
+        const rb = await bia.responder({ salaId: sala, r, lado: "b", sorteioId: sId, nome: pickB.nome, vaga: pickB.vaga });
+        assert.equal(rb.ok, true);
+      }
+      await conferirIgualAoGet(`bia respondeu rodada ${r}`);
+
+      const rev = await ana.lerRevelacao(sala, r);
+      assert.equal(rev.ok, true);
+      lancesTodas[r] = rev.lances;
+      travasTodas[r] = rev.trava;
+      const conf = V.conferirRodada(sId, rev.lances, rev.trava, { a: timeA, b: timeB });
+      if (conf.a.item) timeA.push(conf.a.item);
+      if (conf.b.item) timeB.push(conf.b.item);
+    }
+
+    // Encerra a partida (os dois tentam; ambos devem receber ok!).
+    assert.equal((await ana.encerrar(sala)).ok, true);
+    assert.equal((await bia.encerrar(sala)).ok, true);
+    const vivoFinal = await conferirIgualAoGet("fim da partida");
+
+    const times = V.montarTimes(vivoFinal, sorteios, lancesTodas, travasTodas);
+    assert.equal(times.a.time.length, 5);
+    assert.equal(times.b.time.length, 4); // passou na rodada 3
+    const comp = R.comparar(times.a, times.b, opcoes.disputa);
+    assert.equal(comp.duelos.length, 5);
+  } finally {
+    subA.fechar();
+    subB.fechar();
+  }
 });

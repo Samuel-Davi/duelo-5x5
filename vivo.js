@@ -151,39 +151,39 @@
   }
 
   // ---------- Aplicação de eventos SSE do RTDB (put / patch) ----------
+  const inteiro = (s) => /^(0|[1-9]\d*)$/.test(s);
   function aplicarEvento(atual, tipo, caminho, dado) {
-    const partes = String(caminho || "/").split("/").filter(Boolean);
     const clonar = (v) => (v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : v);
-    if (!partes.length) {
-      if (tipo === "put") return clonar(dado);
-      const base = atual && typeof atual === "object" ? clonar(atual) : {};
-      if (dado && typeof dado === "object") for (const [k, v] of Object.entries(dado)) {
-        if (v === null) delete base[k]; else base[k] = clonar(v);
-      }
-      return base;
+    if (tipo === "patch") {
+      if (!dado || typeof dado !== "object") return atual;
+      const prefixo = String(caminho || "/").replace(/\/+$/, "");
+      let res = atual;
+      for (const [k, v] of Object.entries(dado)) res = aplicarEvento(res, "put", `${prefixo}/${k}`, v);
+      return res;
     }
-    const raizObj = atual && typeof atual === "object" ? clonar(atual) : {};
+    const partes = String(caminho || "/").split("/").filter(Boolean);
+    if (!partes.length) return clonar(dado);
+    const raizObj = atual && typeof atual === "object" ? clonar(atual) : (inteiro(partes[0]) ? [] : {});
     let cur = raizObj;
     for (let i = 0; i < partes.length - 1; i++) {
-      const k = partes[i];
-      if (!cur[k] || typeof cur[k] !== "object") cur[k] = {};
+      const k = partes[i], prox = partes[i + 1];
+      if (!cur[k] || typeof cur[k] !== "object") cur[k] = inteiro(prox) ? [] : {};
       cur = cur[k];
     }
     const ult = partes[partes.length - 1];
-    if (tipo === "put") {
-      if (dado === null) delete cur[ult]; else cur[ult] = clonar(dado);
-    } else if (tipo === "patch" && dado && typeof dado === "object") {
-      if (!cur[ult] || typeof cur[ult] !== "object") cur[ult] = {};
-      for (const [k, v] of Object.entries(dado)) {
-        if (v === null) delete cur[ult][k]; else cur[ult][k] = clonar(v);
-      }
-    }
+    if (dado === null) {
+      if (Array.isArray(cur) && inteiro(ult)) {
+        cur[Number(ult)] = null;
+        while (cur.length && cur[cur.length - 1] === null) cur.pop();
+      } else delete cur[ult];
+    } else cur[ult] = clonar(dado);
     return raizObj;
   }
 
   // ---------- Cliente da sala (REST + EventSource) ----------
-  function criar({ banco, pessoa, url = "", EventSourceImpl = raiz.EventSource, agoraLocal = () => Date.now(), gerarId = novoId }) {
+  function criar({ banco, pessoa, url = "", consulta = "", EventSourceImpl = raiz.EventSource, agoraLocal = () => Date.now(), gerarId = novoId }) {
     const base = String(url || "").replace(/\/+$/, "");
+    const sufixo = consulta ? `?${String(consulta).replace(/^\?/, "")}` : "";
     let desvio = 0, sincronizado = false;
     const agoraServidor = () => agoraLocal() + desvio;
     const eu = () => { const p = pessoa && pessoa(); if (!p || !p.uid) return null; return p; };
@@ -255,11 +255,12 @@
 
     async function identificarLado(salaId) {
       const p = eu();
-      if (!p || !R.ID.test(salaId)) return null;
+      if (!p || !R.ID.test(salaId)) return { ok: true, lado: null };
       const [ra, rb] = await Promise.all([banco.ler(`salas/${salaId}/donos/a`), banco.ler(`salas/${salaId}/donos/b`)]);
-      if (ra.ok && ra.valor === p.uid) return "a";
-      if (rb.ok && rb.valor === p.uid) return "b";
-      return null;
+      if (ra.ok && ra.valor === p.uid) return { ok: true, lado: "a" };
+      if (rb.ok && rb.valor === p.uid) return { ok: true, lado: "b" };
+      if ((!ra.ok && ra.tentarDepois) || (!rb.ok && rb.tentarDepois)) return { ok: false, motivo: "rede" };
+      return { ok: true, lado: null };
     }
 
     async function iniciarRodada(salaId, r) {
@@ -313,7 +314,7 @@
       if (res.ok) return { ok: true, lance: { n: nome, v: vaga, p: chave, em: res.valor && res.valor[chavePronto], pena } };
       if (res.tentarDepois) return { ok: false, motivo: "rede" };
 
-      // 401: pode ser nome já travado pelo rival ou tempo esgotado / já respondido.
+      // 401: pode ser nome já travado pelo rival, lance já gravado cuja resposta se perdeu, ou tempo esgotado.
       if (!meuExtra) {
         const chaveExtraVivo = `salas/${salaId}/vivo/rodadas/${r}/extra/${lado}`;
         const ex = await gravarComRelogio({
@@ -326,6 +327,9 @@
         }
         if (ex.tentarDepois) return { ok: false, motivo: "rede" };
       }
+      const ja = await lerMeuLance(salaId, r, lado);
+      if (ja.ok && ja.valor) return { ok: true, lance: ja.valor, jaExistia: true };
+      if (!ja.ok && ja.tentarDepois) return { ok: false, motivo: "rede" };
       return { ok: false, motivo: "tempo" };
     }
 
@@ -336,8 +340,12 @@
         [`salas/${salaId}/lances/${r}/${lado}`]: { [campo]: true, em: AGORA, pena },
         [chavePronto]: AGORA,
       }, chavePronto);
-      if (res.ok) return { ok: true, em: res.valor && res.valor[chavePronto] };
-      return { ok: false, motivo: res.tentarDepois ? "rede" : "tempo" };
+      if (res.ok) return { ok: true, em: res.valor && res.valor[chavePronto], lance: { [campo]: true, em: res.valor && res.valor[chavePronto], pena } };
+      if (res.tentarDepois) return { ok: false, motivo: "rede" };
+      const ja = await lerMeuLance(salaId, r, lado);
+      if (ja.ok && ja.valor) return { ok: true, em: ja.valor.em, lance: ja.valor, jaExistia: true };
+      if (!ja.ok && ja.tentarDepois) return { ok: false, motivo: "rede" };
+      return { ok: false, motivo: "tempo" };
     }
 
     async function encerrar(salaId, abandono = null) {
@@ -347,7 +355,11 @@
       }
       const res = await banco.gravarValor(mapa);
       if (res.ok) return { ok: true };
-      return { ok: false, motivo: res.tentarDepois ? "rede" : "recusado" };
+      if (res.tentarDepois) return { ok: false, motivo: "rede" };
+      const est = await banco.ler(`salas/${salaId}/vivo/estado`);
+      if (est.ok && est.valor === "fim") return { ok: true, jaExistia: true };
+      if (!est.ok && est.tentarDepois) return { ok: false, motivo: "rede" };
+      return { ok: false, motivo: "recusado" };
     }
 
     // Abre 1 único EventSource em /salas/{salaId}/vivo.json (sem token na URL, compatível com plateia).
@@ -358,7 +370,7 @@
       const abrir = () => {
         if (!ativo) return;
         limpar();
-        const fonte = new EventSourceImpl(`${base}/salas/${salaId}/vivo.json`);
+        const fonte = new EventSourceImpl(`${base}/salas/${salaId}/vivo.json${sufixo}`);
         es = fonte;
         const tratar = (tipo) => (ev) => {
           if (!ativo || fonte !== es) return;
