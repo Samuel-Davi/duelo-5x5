@@ -120,7 +120,7 @@
     }
     const nova = opcoes.ids ? { ids: opcoes.ids, reserva: opcoes.reserva } : R.sortear(opcoes.pacote, Math.random, ler("recentes", []), [], opcoes.clube);
     P = { modo: opcoes.modo, disputa: R.disputaDe(opcoes.disputa), pacote: opcoes.pacote, nivel: opcoes.nivel, chave: opcoes.chave, duelo: opcoes.duelo, bd: opcoes.bd, revanche: opcoes.revanche, dia: opcoes.dia, rival: opcoes.rival || null, ids: nova.ids, reserva: nova.reserva,
-      rodada: 0, atual: nova.ids[0], trocou: false, fase: "modo", fim: 0, tempo: 0, time: [], ultimo: null, contestados: [] };
+      rodada: 0, atual: nova.ids[0], trocou: false, fase: "modo", fim: 0, tempo: 0, time: [], ultimo: null, passou: false, contestados: [] };
     // O computador escala antes da sua primeira resposta, para não se adaptar a ela.
     if (P.modo === "pc") P.rival = R.montarComputador(P.ids, P.nivel, Math.random, P.disputa);
     guardar("recentes", [...P.ids, P.reserva]);
@@ -189,17 +189,35 @@
     const lista = h("div");
     const recado = h("div", { role: "alert" });
     const troca = h("button", { class: "leve", type: "button", disabled: true, onclick: trocar }, P.trocou ? "Troca já usada" : "Trocar este sorteio (só uma vez)");
+    let passando = false;
+    const resetarPassar = () => {
+      if (!passando) return;
+      passando = false;
+      passar.textContent = "Não sei, passar";
+      passar.classList.remove("perigo");
+    };
+    const passar = h("button", { class: "leve", type: "button", disabled: true, onclick: () => {
+      if (P.fase !== "jogando") return;
+      if (!passando) {
+        passando = true;
+        passar.textContent = "Passar mesmo? A vaga fica vazia";
+        passar.classList.add("perigo");
+        return;
+      }
+      acabar(null, true);
+    } }, "Não sei, passar");
     let opcoes = [], marcada = 0;
 
     const sorteou = () => {
       if (P.fase === "girar") { P.fase = "jogando"; P.fim = Date.now() + R.TEMPO; salvar(); }
       avisar(`${s.clube}, ${epoca(s)}. Você tem 20 segundos.`);
       troca.disabled = P.trocou;
+      passar.disabled = false;
       bater();
       aCada(100, bater);
     };
     const camisa = vestir(s, { girar: girando, fim: sorteou });
-    painel.append(camisa.caixa, relogio, faltam, campo, lista, recado, troca);
+    painel.append(camisa.caixa, relogio, faltam, campo, lista, recado, h("div", { class: "atalhos" }, troca, passar));
     // Focar dentro do toque é o que abre o teclado no celular.
     campo.focus({ preventScroll: true });
 
@@ -217,47 +235,65 @@
       painel.classList.toggle("acabando", resta <= 5000);
     }
 
+    const jaAnotado = (n) => P.contestados.some((c) => c.s === P.atual && R.normalizar(c.n) === R.normalizar(n));
+    function anotarContestado(n) {
+      if (!P || !n || jaAnotado(n)) return;
+      P.contestados.push({ n, s: P.atual });
+      salvar();
+    }
+
     function pintarLista() {
-      const itens = opcoes.map((o, i) => h("li", { role: "presentation" }, h("button", { type: "button", role: "option", id: `sugestao-${i}`, tabindex: "-1", "aria-selected": String(i === marcada), class: i === marcada ? "marcada" : null, onclick: () => responder(o.nome, o.fora) }, o.fora ? `Usar “${o.nome}” mesmo assim` : o.nome)));
+      const itens = opcoes.map((nome, i) => h("li", { role: "presentation" }, h("button", { type: "button", role: "option", id: `sugestao-${i}`, tabindex: "-1", "aria-selected": String(i === marcada), class: i === marcada ? "marcada" : null, onclick: () => responder(nome) }, nome)));
       lista.replaceChildren(...(itens.length ? [h("ul", { class: "sugestoes", id: "sugestoes", role: "listbox", "aria-label": "Jogadores" }, itens)] : []));
       campo.setAttribute("aria-expanded", String(itens.length > 0));
       if (itens.length) campo.setAttribute("aria-activedescendant", `sugestao-${marcada}`); else campo.removeAttribute("aria-activedescendant");
     }
     function sugerir() {
-      const texto = R.limparNome(campo.value, 40);
+      const bruto = campo.value, texto = R.limparNome(bruto, 40);
       marcada = 0;
-      opcoes = R.buscar(texto, 5, R.soClube(P.ids)).map((nome) => ({ nome }));
-      // Nome que não existe na base inteira: entra com força mínima e fica marcado no resultado.
-      if (!opcoes.length && R.nomeValido(campo.value)) opcoes = [{ nome: texto, fora: true }];
+      opcoes = R.buscar(texto, 5, R.soClube(P.ids));
       pintarLista();
-      if (!opcoes.length && campo.value.trim().length >= 3) lista.replaceChildren(h("p", { class: "recado" }, "Nenhum jogador com esse nome. Use só letras."));
+      if (!opcoes.length && (texto.match(/\p{L}/gu) || []).length >= 3) {
+        let extra = null;
+        if (texto && R.nomeValido(bruto)) {
+          if (jaAnotado(texto)) extra = h("span", { class: "leve" }, "Anotado para conferir no fim.");
+          else {
+            const anotar = h("button", { class: "leve", type: "button", onclick: () => {
+              anotarContestado(texto);
+              anotar.replaceWith(h("span", { class: "leve" }, "Anotado para conferir no fim."));
+              campo.focus({ preventScroll: true });
+            } }, "Ele existe, anotar");
+            extra = anotar;
+          }
+        }
+        lista.replaceChildren(h("div", { class: "recado", role: "status" }, "Não achamos esse jogador. Confira o nome ou tente outro.", extra));
+      }
     }
-    campo.addEventListener("input", () => { recado.replaceChildren(); sugerir(); });
+    campo.addEventListener("input", () => { resetarPassar(); recado.replaceChildren(); sugerir(); });
     campo.addEventListener("keydown", (e) => {
       if ((e.key === "ArrowDown" || e.key === "ArrowUp") && opcoes.length) {
         e.preventDefault();
         marcada = (marcada + (e.key === "ArrowDown" ? 1 : opcoes.length - 1)) % opcoes.length;
         pintarLista();
-      } else if (e.key === "Enter" && !e.isComposing && opcoes[marcada]) {
+      } else if (e.key === "Enter" && !e.isComposing) {
         e.preventDefault();
-        responder(opcoes[marcada].nome, opcoes[marcada].fora);
+        if (opcoes[marcada]) responder(opcoes[marcada]);
+        else if (!lista.firstChild) sugerir();
       }
     });
 
     function limpar() { campo.value = ""; opcoes = []; pintarLista(); campo.focus({ preventScroll: true }); }
     const erro = (texto, extra) => { limpar(); recado.replaceChildren(h("div", { class: "recado erro" }, texto, extra)); };
 
-    function responder(nome, fora) {
+    function responder(nome) {
       if (P.fase !== "jogando") return;
       if (Date.now() >= P.fim) return acabar(null);
-      if (fora && P.time.some((t) => R.normalizar(t.n) === R.normalizar(nome))) return erro(`${nome} já está no seu time. Tente outro.`);
-      const r = fora ? { vagas: [...new Set(R.vagasLivres(P.time))] } : R.avaliar(P.time, P.atual, nome);
+      const r = R.avaliar(P.time, P.atual, nome);
       if (r.erro === "clube") {
         P.fim -= R.PENA;
         salvar();
         const certo = h("button", { class: "leve", type: "button", onclick: () => {
-          P.contestados.push({ n: nome, s: P.atual });
-          salvar();
+          anotarContestado(nome);
           certo.replaceWith(h("span", { class: "leve" }, "Anotado para conferir no fim. Os 5 segundos não voltam."));
           campo.focus({ preventScroll: true });
         } }, "Ele jogou lá, sim");
@@ -266,7 +302,7 @@
       }
       if (r.erro === "vaga") return erro(`${nome} joga de ${r.vagas.map((v) => VAGA[v].toLowerCase()).join(" ou ")}, e essa vaga já está ocupada. Tente outro.`);
       if (r.erro === "repetido") return erro(`${nome} já está no seu time. Tente outro.`);
-      const item = { s: P.atual, n: fora ? nome : r.jogador.nome, ...(fora ? { x: 1 } : {}) };
+      const item = { s: P.atual, n: r.jogador.nome };
       if (r.vagas.length === 1) return acabar({ v: r.vagas[0], ...item });
       opcoes = [];
       recado.replaceChildren();
@@ -287,7 +323,7 @@
     telaRodada();
   }
 
-  function acabar(item) {
+  function acabar(item, passou = false) {
     if (P.fase !== "jogando") return;
     // O tempo pode ter acabado com a pessoa escolhendo a vaga.
     if (item && Date.now() >= P.fim) item = null;
@@ -295,6 +331,7 @@
     P.fase = "resposta";
     if (item) P.time.push(item);
     P.ultimo = item;
+    P.passou = !item && Boolean(passou);
     salvar();
     telaRodada();
   }
@@ -302,7 +339,7 @@
   function painelResposta(painel) {
     const j = P.ultimo, s = S(P.atual), ultima = P.rodada + 1 === R.RODADAS;
     const bonus = j ? R.ficha(j, P.disputa).bonus : 0, medida = outra(P.disputa) && j ? R.ficha(j, P.disputa) : null;
-    const titulo = !j ? "Tempo esgotado" : medida ? "Está no time" : j.x ? "Entrou com a força mínima" : bonus ? `Mais ${bonus} de bônus` : "Está no time";
+    const titulo = !j ? (P.passou ? "Você passou" : "Tempo esgotado") : medida ? "Está no time" : j.x ? "Entrou com a força mínima" : bonus ? `Mais ${bonus} de bônus` : "Está no time";
     const texto = !j ? "Esta rodada passou em branco. Uma vaga vai ficar vazia."
       : medida && j.x ? `Ele não está na nossa base e entra com ${medida.texto}. Seu rival vai ver que é preciso conferir.`
       : medida ? `A ${medida.rotulo} dele aparece no resultado.`
@@ -314,6 +351,7 @@
       P.rodada++;
       P.atual = P.ids[P.rodada];
       P.fase = "girar";
+      P.passou = false;
       salvar();
       telaRodada();
     } }, !ultima ? "Próximo sorteio" : P.modo === "criar" || P.modo === "dia" ? "Ver meu time" : "Ver os duelos");
@@ -741,7 +779,7 @@
   function regras() {
     return h("details", { class: "lembrar" }, h("summary", null, "Como funciona"), h("ul", null,
       h("li", null, "Seu time tem 1 goleiro, 1 defensor (zagueiro ou lateral), 2 meias e 1 atacante."),
-      h("li", null, "Vale quem jogou pelo clube em qualquer momento daquela época. Errar custa 5 segundos."),
+      h("li", null, "Vale quem jogou pelo clube em qualquer momento daquela época. Só vale jogador da lista. Errar custa 5 segundos; se não lembrar, dá para passar e deixar a vaga vazia."),
       h("li", null, "Em “Só o clube” não há época: vale qualquer jogador da história do clube, com a nota da melhor fase dele ali."),
       h("li", null, "Craque tem nota alta. Nome que pouca gente lembra ganha 4 ou 8 pontos de bônus."),
       h("li", null, "Vence quem ganhar mais duelos por posição. Vaga vazia perde. Empate se decide na força somada e depois no tempo."),

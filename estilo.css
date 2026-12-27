@@ -131,9 +131,12 @@ button { cursor: pointer; touch-action: manipulation; }
 .sugestoes .marcada { background: var(--tinta); color: var(--branco); font-weight: 600; }
 .sugestoes button:focus-visible { outline-offset: -6px; outline-color: currentColor; }
 .recado { margin-top: 10px; }
+.recado .leve { display: block; padding-left: 0; }
 /* Errar é cartão amarelo. */
 .recado.erro { padding: 12px 14px; background: var(--cartao); color: var(--tinta); font-weight: 600; }
-.recado.erro .leve { display: block; padding-left: 0; font-weight: 400; }
+.recado.erro .leve { font-weight: 400; }
+.atalhos { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; margin-top: 4px; }
+.atalhos .leve { text-align: left; }
 .vagas { display: grid; grid-auto-flow: column; gap: 10px; margin-top: 8px; }
 .saida { display: grid; gap: 14px; padding-top: 14px; }
 .saida h2 { font: 800 2.1rem/1 var(--titulo); overflow-wrap: anywhere; }
