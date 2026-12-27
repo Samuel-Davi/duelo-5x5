@@ -34,22 +34,25 @@ button { cursor: pointer; touch-action: manipulation; }
 @keyframes apertar { from { transform: scale(1.16); } }
 
 /* ---------- Ações ---------- */
-/* O fundo fica no ::before: assim o corte não come o contorno de foco. */
-.acao { position: relative; z-index: 0; display: block; width: 100%; min-height: 56px; padding: 10px 18px; border: 0; background: none; color: var(--papel-claro); font: 800 1.4rem/1.1 var(--titulo); }
-.acao::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--tinta); clip-path: var(--corte); transition: background-color .15s; }
-.acao.segunda { color: var(--tinta); }
+/* Botão com corpo: a face (::after) sobre a beirada (::before). Ao toque ele afunda. O corte fica neles, para não comer o contorno de foco. */
+.acao { --face: var(--laranja); --beira: var(--laranja-beira); position: relative; z-index: 0; display: block; width: 100%; min-height: 60px; padding: 10px 18px 16px; border: 0; background: none; color: var(--noite); font: 800 1.4rem/1.1 var(--titulo); }
+.acao::before, .acao::after { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--beira); clip-path: var(--corte); }
+.acao::after { bottom: 6px; background: var(--face); transition: background-color .15s; }
+.acao.segunda { --face: var(--branco); --beira: #6fa574; color: var(--tinta); }
+.acao.escura { --face: #1c6b4e; --beira: #041d14; color: var(--papel-claro); }
 /* O foco vai por dentro, como costura: por fora pareceria outra moldura. */
-.acao:focus-visible { outline: 2px solid var(--papel-claro); outline-offset: -8px; }
-.acao.segunda:focus-visible { outline-color: var(--tinta); }
+.acao:focus-visible { outline: 2px solid currentColor; outline-offset: -11px; }
 .perigo, .acao.segunda.perigo { color: var(--falta); }
-.acao.segunda::before { background: var(--branco); }
-.acao:active { transform: translateY(2px); }
+.acao:not(:disabled):active { padding-top: 14px; padding-bottom: 12px; }
+.acao:not(:disabled):active::before { top: 4px; }
+.acao:not(:disabled):active::after { top: 4px; bottom: 2px; }
 .acao:disabled { opacity: .6; cursor: default; }
-.leve { min-height: 44px; padding: 8px 0; border: 0; background: none; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.leve { min-width: 44px; min-height: 44px; padding: 8px 0; border: 0; background: none; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .leve:disabled { opacity: .7; text-decoration: none; cursor: default; }
 @media (hover: hover) {
-  .acao:not(:disabled):hover::before { background: #14573f; }
-  .acao.segunda:not(:disabled):hover::before { background: var(--papel-claro); }
+  .acao:not(:disabled):hover { --face: #ff9d47; }
+  .acao.segunda:not(:disabled):hover { --face: var(--papel-claro); }
+  .acao.escura:not(:disabled):hover { --face: #237d5c; }
   .leve:not(:disabled):hover { text-decoration-thickness: 2px; }
 }
 .pilha { display: grid; gap: 14px; }
@@ -73,9 +76,8 @@ button { cursor: pointer; touch-action: manipulation; }
 .pergunta { font: 800 clamp(2.6rem, 12.5vw, 3.6rem)/.92 var(--titulo); letter-spacing: -.01em; }
 .inicio { gap: 18px; }
 .inicio .sub { max-width: 40ch; }
-.abertura { display: grid; gap: 12px; }
 
-.seus-duelos h2, .por-vaga h2, .do-dia h2, .geral h2 { font: 800 1.6rem/1 var(--titulo); }
+.seus-duelos h2, .por-vaga h2, .geral h2 { font: 800 1.6rem/1 var(--titulo); }
 .seus-duelos h2 { margin-bottom: 8px; }
 .seus-duelos li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 6px 0; border-top: 2px solid var(--linha); }
 .seus-duelos li span { min-width: 0; overflow-wrap: anywhere; }
@@ -154,7 +156,7 @@ button { cursor: pointer; touch-action: manipulation; }
 .placar b.subiu .numero { animation: apertar .35s ease-out; }
 .duelos { border-top: 3px solid var(--tinta); }
 .duelo { position: relative; display: grid; grid-template-columns: 1fr 1fr; min-height: 92px; padding-top: 24px; border-bottom: 2px solid var(--linha); overflow: hidden; }
-.duelo h2 { position: absolute; top: 4px; left: 0; right: 0; text-align: center; font: 600 1.05rem/1.1 var(--titulo); }
+.duelo h3 { margin: 0; position: absolute; top: 4px; left: 0; right: 0; text-align: center; font: 600 1.05rem/1.1 var(--titulo); }
 .lado { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 6px 6px; --t: 50px; }
 .lado .peca { flex: none; }
 .lado.b { flex-direction: row-reverse; text-align: right; }
@@ -162,28 +164,11 @@ button { cursor: pointer; touch-action: manipulation; }
 .lado .nome { display: block; font: 600 1.1rem/1.05 var(--titulo); overflow-wrap: anywhere; }
 .lado .forca { font: 800 1.8rem/1 var(--titulo); font-variant-numeric: tabular-nums; }
 .lado .bonus { font: 600 1rem/1 var(--titulo); display: inline-block; white-space: nowrap; }
-.duelo.fechado .lado { visibility: hidden; }
 /* Quem vence o duelo fica no bloco de tinta. */
 .duelo .venceu { background: var(--tinta); color: var(--papel-claro); }
 .duelo .venceu .contorno { stroke: var(--papel-claro); }
-.duelo.entrando .a { animation: bater-a .75s cubic-bezier(.5, 0, .3, 1); }
-.duelo.entrando .b { animation: bater-b .75s cubic-bezier(.5, 0, .3, 1); }
-@keyframes bater-a { 0% { transform: translateX(-110%); } 55% { transform: translateX(14%); } 100% { transform: none; } }
-@keyframes bater-b { 0% { transform: translateX(110%); } 55% { transform: translateX(-14%); } 100% { transform: none; } }
 .veredito { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 20px 0; text-align: center; }
 .veredito h1 { font: 800 2.7rem/.95 var(--titulo); }
-/* Vencer enche a tela de tinta e pendura as cinco camisas. Perder e empatar ficam no papel. */
-.veredito.vitoria { margin: 0 -16px; padding: 24px 16px 28px; background: var(--tinta); color: var(--papel-claro); }
-.veredito.vitoria h1 { font-size: 3.4rem; color: var(--papel); }
-.varal { display: flex; justify-content: center; gap: 6px; margin-bottom: 10px; --t: min(58px, 16vw); }
-.varal .contorno { stroke: var(--papel-claro); }
-.varal .peca { animation: pendurar .5s cubic-bezier(.2, .8, .2, 1) backwards; }
-.varal .peca:nth-child(2) { animation-delay: .07s; }
-.varal .peca:nth-child(3) { animation-delay: .14s; }
-.varal .peca:nth-child(4) { animation-delay: .21s; }
-.varal .peca:nth-child(5) { animation-delay: .28s; }
-@keyframes pendurar { from { transform: translateY(-70px); clip-path: inset(100% 0 0 0); } }
-
 .lembrar { border-top: 2px solid var(--linha); }
 .lembrar + .lembrar { margin-top: -14px; }
 .lembrar summary { min-height: 56px; display: flex; align-items: center; cursor: pointer; font: 600 1.25rem/1.1 var(--titulo); }
@@ -237,17 +222,6 @@ p[role="status"]:empty, p[role="alert"]:empty { display: none; }
 @media (max-height: 620px) and (max-width: 520px) {
   .painel:has(.saida) .cabide { width: 240px; margin-inline: auto; border: 0; }
   .painel .saida { padding-top: 12px; border-top: 3px solid var(--tinta); }
-}
-
-/* Tela larga: no início, a camisa de um lado e as escolhas do outro. */
-@media (min-width: 900px) {
-  #mesa:has(> .casa) { max-width: 1040px; padding-top: 24px; }
-  .casa { grid-template-columns: 1.1fr 1fr; column-gap: 56px; align-items: start; }
-  .casa > * { grid-column: 2; }
-  .casa > .topo, .casa > .rodape { grid-column: 1 / -1; }
-  .casa > .abertura { grid-column: 1; grid-row: 2 / span 6; position: sticky; top: 24px; }
-  .casa .pergunta { font-size: 5rem; }
-  .casa .cabide { margin: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

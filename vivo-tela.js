@@ -944,6 +944,16 @@
       const { pessoas, mudou } = await trofeus.abrir(gid, T.temporada(em)), m = mudou.get(sala);
       return m && { vale: m.vale, mudou: m[lado], agora: m.vale ? m.depois[lado] : (pessoas.get(uid) || { trofeus: 0 }).trofeus, subiu: m.subiu[lado], arena: T.arenaDe((pessoas.get(uid) || { pico: 0 }).pico).nome };
     }
+    // Barra até a próxima arena. Sai de onde a pessoa estava e enche (ou esvazia) até onde está.
+    function barraDeTrofeus({ mudou, agora, arena }) {
+      const i = T.ARENAS.findIndex((a) => a.nome === arena), prox = T.ARENAS[i + 1];
+      if (!prox) return null;
+      const parte = (n) => `scaleX(${Math.min(1, Math.max(0, (n - T.ARENAS[i].de) / (prox.de - T.ARENAS[i].de)))})`;
+      const cheio = h("i");
+      cheio.style.transform = parte(agora);
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) cheio.animate([{ transform: parte(agora - mudou) }, { transform: parte(agora) }], { duration: 900, delay: 300, fill: "backwards", easing: "cubic-bezier(.2,.7,.2,1)" });
+      return h("div", { class: "barra-trofeus", "aria-hidden": "true" }, cheio);
+    }
     function caixaTrofeus(gid, contagem) {
       const caixa = h("section", { class: "trofeus-fim", role: "status" }, h("p", null, "Contando os troféus..."));
       const ver = btn("leve", "Ver os troféus do grupo", () => telaTrofeus(gid));
@@ -952,7 +962,7 @@
         if (!c) return caixa.replaceChildren(h("p", null, "Esta partida não entrou na conta dos troféus."), ver);
         if (!c.vale) return caixa.replaceChildren(h("p", null, `Vocês já fizeram ${T.POR_DIA} partidas valendo hoje. Esta não contou. Você segue com ${total(c.agora)}.`), ver);
         caixa.replaceChildren(h("p", { class: "trofeus-mudou" }, `${c.mudou > 0 ? "+" : c.mudou < 0 ? "−" : ""}${total(Math.abs(c.mudou))}`),
-          h("p", null, c.subiu ? `Você chegou à arena ${c.subiu}, com ${total(c.agora)}.` : `Você tem ${total(c.agora)}. Arena ${c.arena}.`), ver);
+          barraDeTrofeus(c), h("p", null, c.subiu ? `Você chegou à arena ${c.subiu}, com ${total(c.agora)}.` : `Você tem ${total(c.agora)}. Arena ${c.arena}.`), ver);
       }, (e) => caixa.replaceChildren(h("p", null, e.motivo === "fora" ? "Esta partida não entrou nos troféus, porque você não está mais no grupo." : "Sem conexão agora. Os troféus entram quando você abrir o jogo com internet.")));
       return caixa;
     }

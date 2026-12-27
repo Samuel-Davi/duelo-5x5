@@ -27,7 +27,7 @@
   // O Google recusa o login nas janelas internas de outros aplicativos.
   const DENTRO_DE_APP = /Instagram|FBAN|FBAV|FB_IAB|\bLine\/|Twitter|TikTok|musical_ly|Bytedance|Snapchat|Pinterest|LinkedInApp|; wv\)|(?:iPhone|iPad|iPod)(?!.*Safari\/)/i;
   // Guardados à parte quando outra pessoa entra no mesmo aparelho.
-  const DA_PESSOA = ["eu", "historico", "duelos"];
+  const DA_PESSOA = ["eu", "historico", "duelos", "ultimoTime"];
 
   const valida = (c) => (c && typeof c.uid === "string" && typeof c.nome === "string" && R.ID.test(c.jogador) ? c : null);
 
@@ -157,7 +157,7 @@
         if (!(await banco.gravar(Object.fromEntries(caminhos.map((c) => [c, null])))).ok) throw erro("rede");
         // Antes de user.delete(), que já avisa as telas.
         for (const k of [...DA_PESSOA, "dono", "nome"]) guardar(k, null);
-        for (const k of ["dia", "vivoSala"]) if ((ler(k, null) || {}).uid === uid) guardar(k, null);
+        for (const k of ["dia", "vivoSala", "placa"]) if ((ler(k, null) || {}).uid === uid) guardar(k, null);
         guardar("diaPendente", (ler("diaPendente", null) || []).filter((d) => d.uid !== uid));
         await user.delete();
       } catch (e) { throw traduzir(e); }

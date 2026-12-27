@@ -6,7 +6,7 @@
   const segundos = (ms) => `${Math.round(ms / 1000)} s`;
   const plural = (n, um, muitos) => `${n} ${n === 1 ? um : muitos}`;
 
-  function criar({ h, numero, camisaDaCasa, mostrar, avisar, quandoSair, ler, guardar, escolha, iniciar, retomar, telaInicio, limparEndereco, compartilhar, linkDe, quadraDe, quemDava, contestados, conta, banco, botaoEntrar, aoTrocarConta, garantirTermos, trofeus, jogarAoVivo, avisarDesafios }) {
+  function criar({ h, numero, camisaDaCasa, mostrar, avisar, quandoSair, ler, guardar, escolha, iniciar, retomar, telaInicio, limparEndereco, compartilhar, linkDe, quadraDe, quemDava, contestados, conta, banco, botaoEntrar, aoTrocarConta, garantirTermos, menu, icone, trofeus, jogarAoVivo, avisarDesafios }) {
     const grupos = Grupos.criar(banco, conta.atual);
     const hoje = () => Dia.numero(Date.now());
     const uid = () => (conta.atual() || {}).uid || null;
@@ -16,6 +16,8 @@
     // Tela que depende do banco: mostra "Carregando", e não desenha nada se a pessoa já saiu dela.
     async function carregar(titulo, buscar, desenhar, voltar, rotulo) {
       mostrar(h("div", { class: "pilha" }, topo(titulo, voltar, rotulo), h("p", { role: "status" }, "Carregando...")));
+      // Sem `voltar`, é a tela que a barra de baixo abre.
+      if (!voltar) menu("grupos");
       let aqui = true;
       quandoSair(() => { aqui = false; });
       try {
@@ -25,6 +27,7 @@
         if (!aqui) return;
         mostrar(h("div", { class: "pilha" }, topo(titulo, voltar, rotulo), h("p", { class: "recado erro", role: "alert" }, e.motivo ? e.message : Grupos.TEXTOS.rede),
           e.motivo === "rede" || !e.motivo ? botao("acao", "Tentar de novo", () => carregar(titulo, buscar, desenhar, voltar, rotulo)) : null));
+        if (!voltar) menu("grupos");
       }
     }
     // Botão que fala com o banco: trava enquanto espera e mostra o erro no recado ao lado.
@@ -69,12 +72,11 @@
       iniciar({ modo: "dia", ...s, dia: { n, uid: quem, grupos: para } });
       return "";
     }
-    function cartaoDoDia() {
-      const retorno = h("p", { role: "status" }), feito = feitoHoje();
-      return h("section", { class: "do-dia" }, h("h2", null, "Desafio do dia"),
-        h("p", null, feito && feito.codigo ? `Você fez ${feito.f} pontos hoje. Amanhã tem outro.` : "Os mesmos cinco sorteios para todo mundo. Vale uma vez por dia."),
-        feito && feito.codigo ? botao("acao segunda", "Ver meu time de hoje", () => telaDia(feito)) : acaoNoBanco("acao segunda", "Jogar o desafio de hoje", retorno, comecar), retorno,
-        conta.ligada ? botao("leve", "Grupos e rankings", telaGrupos) : null);
+    // Botão da tela inicial. `retorno` mostra o que deu errado ao começar.
+    function atalhoDoDia(retorno) {
+      const feito = feitoHoje(), pronto = feito && feito.codigo;
+      const dentro = [icone("dia"), h("span", null, "Desafio do dia"), pronto ? h("small", null, `${feito.f} pontos`) : null];
+      return pronto ? botao("atalho feito", dentro, () => telaDia(feito)) : acaoNoBanco("atalho", dentro, retorno, comecar);
     }
 
     // Guarda o resultado e põe na fila de envio. O desafio de ontem, terminado hoje, não toma o lugar do de hoje.
@@ -136,12 +138,14 @@
     function pedirConta(titulo, texto, depoisDeEntrar, voltar) {
       const retorno = h("p", { role: "status" });
       mostrar(h("div", { class: "pilha" }, topo(titulo, voltar), titulo.startsWith("Convite") ? camisaDaCasa("Você", "no grupo", 10) : null, h("p", null, texto), conta.ligada ? botaoEntrar("acao", "Entrar com o Google", retorno) : h("p", null, "Abra o jogo pelo site para entrar."), retorno));
+      if (!voltar) menu("grupos");
       aoTrocarConta((eu) => { if (eu) depoisDeEntrar(); });
     }
     // Só segue com conta e com os termos atuais aceitos.
     async function comTermos(seguir) {
       if (await garantirTermos()) return seguir();
       mostrar(h("div", { class: "pilha" }, topo("Grupos e rankings"), h("p", null, "Para usar grupos e rankings é preciso aceitar os termos novos. O resto do jogo continua igual."), botao("acao", "Ver os termos e decidir", () => comTermos(seguir))));
+      menu("grupos");
     }
 
     function telaGrupos() {
@@ -159,6 +163,7 @@
             geral ? botao("acao segunda", "Ver o ranking geral", () => telaGrupo(GERAL))
               : [h("label", { class: "caixa-aceite" }, participar, h("span", null, "Quero participar. Seu nome no jogo, seus pontos e, depois de cada dia, seu time ficam visíveis para quem participa do ranking geral.")),
                 acaoNoBanco("acao segunda", "Entrar no ranking geral", retornoGeral, async () => { if (!participar.checked) return "Marque a caixa para participar."; await grupos.entrarNoGeral(); telaGrupo(GERAL); }), retornoGeral])));
+        menu("grupos");
         aoTrocarConta(telaGrupos);
       }));
     }
@@ -266,7 +271,7 @@
       });
     }
 
-    return { cartaoDoDia, fimDoDia, fechar, telaGrupos, telaTrofeus, meus: grupos.meus, telaConviteDeGrupo, reenviar, renomear: grupos.renomear };
+    return { atalhoDoDia, fimDoDia, fechar, telaGrupos, telaTrofeus, meus: grupos.meus, telaConviteDeGrupo, reenviar, renomear: grupos.renomear };
   }
 
   raiz.GruposTela = { criar };

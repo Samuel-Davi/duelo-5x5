@@ -27,6 +27,8 @@
 /* Troféus no fim da partida ao vivo. */
 .trofeus-fim { display: grid; gap: 6px; padding: 16px 14px; background: var(--papel-claro); border: 2px solid var(--tinta); text-align: center; }
 .trofeus-fim .leve { justify-self: center; }
+.barra-trofeus { height: 18px; background: var(--tinta); clip-path: var(--corte); }
+.barra-trofeus i { display: block; height: 100%; background: var(--cartao); transform-origin: left; }
 .trofeus-mudou { font: 800 2.1rem/1 var(--titulo); }
 
 /* Desafios abertos no grupo. */
