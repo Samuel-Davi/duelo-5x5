@@ -70,7 +70,7 @@
       const v = Camisa.vestir(s), deCima = nome && s === sorteio ? nome : s.clube, deBaixo = nome && s === sorteio ? s.clube : epoca(s);
       ultimo = h("div", { class: "camisa-numero" }, Camisa.numero(s === sorteio ? n : "?", v));
       cores = v;
-      return h("div", { class: "camisa-grande" }, Camisa.costas(s), h("div", { class: "nas-costas" + (deCima.length > 11 ? " longo" : ""), style: { "--placa-fundo": v.placa, "--placa-letra": v.nome } }, h("b", null, deCima), h("span", null, deBaixo)), ultimo);
+      return h("div", { class: "camisa-grande" }, Camisa.costas(s), h("div", { class: "nas-costas" + (deCima.length > 16 ? " muito-longo" : deCima.length > 11 ? " longo" : ""), style: { "--placa-fundo": v.placa, "--placa-letra": v.nome } }, h("b", null, deCima), h("span", null, deBaixo)), ultimo);
     });
     const arara = h("div", { class: "arara", "aria-hidden": "true" }, pecas);
     const caixa = h("div", { class: "cabide", role: "img", "aria-label": `${nome ? `${nome}, ` : ""}${sorteio.clube}, ${epoca(sorteio)}` }, arara);
@@ -87,7 +87,7 @@
   function camisaDaCasa(deCima, deBaixo, n) {
     const casa = { clube: "", cores: ["#0b3d2c", "#b9e2b4", "#b9e2b4"] };
     return h("div", { class: "cabide", "aria-hidden": "true" }, h("div", { class: "camisa-grande" }, Camisa.costas(casa),
-      deCima ? h("div", { class: "nas-costas" + (deCima.length > 11 ? " longo" : "") }, h("b", null, deCima), h("span", null, deBaixo)) : null,
+      deCima ? h("div", { class: "nas-costas" + (deCima.length > 16 ? " muito-longo" : deCima.length > 11 ? " longo" : "") }, h("b", null, deCima), h("span", null, deBaixo)) : null,
       h("div", { class: "camisa-numero" }, Camisa.numero(n, Camisa.vestir(casa)))));
   }
 
@@ -136,7 +136,7 @@
       h("header", { class: "topo" }, h("h1", null, `Rodada ${P.rodada + 1} de ${R.RODADAS}${outra(P.disputa) ? `: ${mais(P.disputa)}` : ""}`), h("button", { class: "leve", type: "button", onclick: sair }, "Sair")),
       // Com o teclado aberto só cabe a fileira; a quadra aparece entre uma rodada e outra.
       P.fase === "resposta" ? Quadra.desenhar(h, naQuadra(vagasNaTela().map((x) => x.j)), { compacta: true, botao, destaque: P.ultimo ? vagasNaTela().findIndex((x) => x.j && x.j.s === P.atual) : -1 })
-        : h("ol", { class: "escalacao", style: { "--t": "50px" } }, vagasNaTela().map(({ i, v, j }) => h("li", null, h("span", { class: "assento" }, botao(i, j && j.s)), h("span", null, j ? j.n : VAGA[v])))),
+        : h("ol", { class: "escalacao", style: { "--t": "50px" } }, vagasNaTela().map(({ i, v, j }) => h("li", null, h("span", { class: "assento" }, botao(i, j && j.s)), h("span", { style: { "--n": Math.max(...(j ? j.n : VAGA[v]).split(/[ -]/).map((x) => x.length)) } }, j ? j.n : VAGA[v])))),
       painel);
     if (P.fase === "resposta") return painelResposta(painel);
     painelJogada(painel, s);

@@ -18,10 +18,12 @@
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
-  // Mudar a lista de sorteios em dados.js muda o desafio do dia.
+  // Mudar a lista de sorteios em dados.js muda o desafio do dia. Para ninguém pegar times diferentes no mesmo dia,
+  // os novos só entram a partir de ESTREIA. Ao publicar mais times: some aqui e ponha o dia seguinte ao da publicação.
+  const ESTREIA = { dia: numero(Date.UTC(2026, 11, 28, 12)), ids: ["cam12", "flu09", "vas97", "sao91", "bot22", "bar04", "che09", "int08", "juv14", "ars02", "atm13", "bvb10"] };
   function sorteio(dia) {
     const pacote = dia % 2 === 0 ? "BR" : "EU";
-    return { pacote, ...R.sortear(pacote, gerador(dia)) };
+    return { pacote, ...R.sortear(pacote, gerador(dia), [], dia < ESTREIA.dia ? ESTREIA.ids : []) };
   }
   const pontos = (time) => R.escalar(time).reduce((t, j) => t + (j ? j.forca : 0), 0);
 
@@ -52,7 +54,7 @@
     return lista;
   }
 
-  const api = { numero, semana, sorteio, pontos, nomes, classificar, MELHORES };
+  const api = { numero, semana, sorteio, pontos, nomes, classificar, MELHORES, ESTREIA };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.Dia = api;
 })(typeof window !== "undefined" ? window : globalThis);

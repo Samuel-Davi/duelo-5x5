@@ -4,7 +4,7 @@ const C = require("./camisa.js");
 const R = require("./regras.js");
 
 const SORTEIOS = [...R.sorteios.values()];
-const luzes = (v) => (!v.padrao || v.padrao.tipo === "peito" ? [v.base] : [v.base, v.cores[v.padrao.b ?? v.padrao.a]]);
+const luzes = (v) => (!v.padrao || ["peito", "mangas"].includes(v.padrao.tipo) ? [v.base] : [v.base, v.cores[v.padrao.b ?? v.padrao.a]]);
 
 test("todo padrão é de um clube que existe e só usa as cores dele", () => {
   for (const [clube, p] of Object.entries(C.PADROES)) {

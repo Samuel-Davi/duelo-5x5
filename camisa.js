@@ -14,6 +14,12 @@
     "Fluminense": { tipo: "listras", a: 0, b: 2, fina: 1 },
     "São Paulo": { tipo: "peito", a: 1, b: 2 },
     "PSG": { tipo: "centro", a: 1, fina: 2 },
+    "Vasco": { tipo: "diagonal", a: 0, b: 1 },
+    "Botafogo": { tipo: "listras", a: 0, b: 1 },
+    "Inter de Milão": { tipo: "listras", a: 0, b: 1 },
+    "Juventus": { tipo: "listras", a: 0, b: 1 },
+    "Atlético de Madrid": { tipo: "listras", a: 0, b: 1 },
+    "Arsenal": { tipo: "mangas", a: 1 },
   };
 
   // ---------- Números de camisa: 62 x 100, cantos cortados ----------
@@ -49,7 +55,7 @@
     const outra = [c2, c3].find((c) => c !== c1) || BRANCO;
     const base = goleiro ? outra : c1, detalhe = goleiro ? c1 : p && p.tipo !== "peito" && p.b !== undefined ? cores[p.b] : outra;
     const padrao = goleiro ? null : p;
-    const fundos = !padrao || padrao.tipo === "peito" ? [base] : [base, cores[padrao.b ?? padrao.a]];
+    const fundos = !padrao || padrao.tipo === "peito" || padrao.tipo === "mangas" ? [base] : [base, cores[padrao.b ?? padrao.a]];
     const serve = (c) => Math.min(...fundos.map((f) => contraste(c, f)));
     // Preferência para uma cor do clube; sem contraste, a que melhor aparecer.
     const numero = [c3, c2, c1].find((c) => serve(c) >= 3.4) || [BRANCO, PRETO].reduce((x, y) => (serve(y) > serve(x) ? y : x));
@@ -59,8 +65,10 @@
     return { cores, padrao, base, detalhe, numero, placa, quadro, nome: contraste(numero, placa) >= 4.5 ? numero : melhor([BRANCO, PRETO], placa), borda: fundos.length > 1 && !quadro ? melhor([c1, c2, PRETO, BRANCO], numero) : null };
   }
 
-  // Faixas do tecido: [x, y, largura, altura, cor] dentro da caixa da camisa. `u` é a largura de uma listra.
-  function tecido({ padrao: p, cores }, l, a, u) {
+  // Partes do tecido, cada uma um polígono e a sua cor, dentro da caixa da camisa. `u` é a largura de uma listra.
+  const tecido = (v, l, a, u) => faixas(v, l, a, u).map(([x, y, w, h, cor, desce = 0]) => [[x, y, x + w, y, x + w + desce, y + h, x + desce, y + h], cor]);
+  // [x, y, largura, altura, cor, quanto anda para o lado ao descer]
+  function faixas({ padrao: p, cores }, l, a, u) {
     if (!p) return [];
     const cor = (i) => cores[i], saida = [];
     if (p.tipo === "faixas") for (let y = u * 0.6; y < a; y += u * 2) saida.push([0, y, l, u, cor(p.b)]);
@@ -72,6 +80,9 @@
       }
     }
     if (p.tipo === "peito") saida.push([0, a * 0.21, l, u * 0.6, cor(p.a)], [0, a * 0.21 + u * 0.8, l, u * 0.6, cor(p.b)]);
+    // As mangas começam onde o tronco acaba: 24 de 100 na camisa inteira, 74 de 360 nas costas.
+    if (p.tipo === "mangas") { const m = l > 100 ? 74 : 24; saida.push([0, 0, m, a, cor(p.a)], [l - m, 0, m, a, cor(p.a)]); }
+    if (p.tipo === "diagonal") saida.push([l * 0.2, 0, u * 2, a, cor(p.b), l * 0.46]);
     if (p.tipo === "centro") saida.push([l / 2 - u * 1.35, 0, u * 2.7, a, cor(p.fina)], [l / 2 - u, 0, u * 2, a, cor(p.a)]);
     return saida;
   }
@@ -103,7 +114,7 @@
   function corpo(v, forma, l, a, u, punho, gola, traco, quadro) {
     const id = `camisa-${++quantas}`;
     return [s("clipPath", { id }, s("path", { d: caminho([forma]) })),
-      s("g", { "clip-path": `url(#${id})` }, s("rect", { width: l, height: a, fill: v.base }), tecido(v, l, a, u).map(([x, y, w, h, fill]) => s("rect", { x, y, width: w, height: h, fill })),
+      s("g", { "clip-path": `url(#${id})` }, s("rect", { width: l, height: a, fill: v.base }), tecido(v, l, a, u).map(([p, fill]) => s("path", { d: caminho([p]), fill })),
         [punho, espelhar(punho, l), gola].map((p) => s("path", { d: caminho([p]), fill: v.detalhe })),
         v.quadro ? s("rect", { x: quadro[0], y: quadro[1], width: quadro[2], height: quadro[3], fill: v.quadro }) : null),
       s("path", { class: "contorno", d: caminho([forma]), fill: "none", "stroke-width": traco, "stroke-linejoin": "round" })];
@@ -159,7 +170,7 @@
     c.clip();
     c.fillStyle = v.base;
     c.fillRect(x, y, t, t);
-    for (const [fx, fy, l, a, cor] of tecido(v, 100, 100, 10.4)) { c.fillStyle = cor; c.fillRect(x + fx * k, y + fy * k, l * k, a * k); }
+    for (const [p, cor] of tecido(v, 100, 100, 10.4)) { tracar(c, [p], k, x, y); c.fillStyle = cor; c.fill(); }
     c.fillStyle = v.detalhe;
     for (const p of [punho, espelhar(punho, 100), GOLA]) { tracar(c, [p], k, x, y); c.fill(); }
     if (v.quadro) { c.fillStyle = v.quadro; c.fillRect(x + QUADRO[0] * k, y + QUADRO[1] * k, QUADRO[2] * k, QUADRO[3] * k); }

@@ -6,8 +6,8 @@ const { HOMONIMOS, APELIDOS } = require("./dados.js");
 const acaso = (n) => () => ((n = (n * 1103515245 + 12345) % 2147483648) / 2147483648);
 const item = (v, s, n) => ({ v, s, n });
 
-test("base: 30 sorteios, com opções para todas as vagas e notas na escala", () => {
-  assert.equal(R.sorteios.size, 30);
+test("base: 42 sorteios, com opções para todas as vagas e notas na escala", () => {
+  assert.equal(R.sorteios.size, 42);
   for (const s of R.sorteios.values()) {
     for (const v of ["GOL", "DEF", "MEI", "ATA"]) {
       assert.ok([...s.jogadores.values()].filter((j) => j.vagas.includes(v)).length >= 2, `${s.id} ${v}`);
@@ -18,7 +18,7 @@ test("base: 30 sorteios, com opções para todas as vagas e notas na escala", ()
 
 test("base: homônimos apontam para sorteios que têm aquele nome", () => {
   for (const [nome, grupos] of Object.entries(HOMONIMOS)) {
-    for (const id of grupos.flat()) assert.ok(R.sorteios.get(id)?.jogadores.has(nome), `${nome} ${id}`);
+    for (const id of grupos.flat()) assert.ok([...R.sorteios.get(id).jogadores.keys()].some((n) => R.normalizar(n) === R.normalizar(nome)), `${nome} ${id}`);
   }
 });
 
@@ -252,5 +252,22 @@ test("disputas: o computador joga certo e fica mais forte a cada nível", () => 
       media[nivel] = soma / n;
     }
     assert.ok(media.facil < media.normal && media.normal < media.dificil, JSON.stringify([disputa, media]));
+  }
+});
+
+test("homônimos batem com a pessoa de cada sorteio em ferramentas/corpo/pessoas.json", () => {
+  const quem = require("./ferramentas/corpo/pessoas.json"), por = new Map();
+  for (const s of R.sorteios.values()) for (const j of s.jogadores.values()) {
+    const q = quem[s.id]?.[j.nome], k = R.normalizar(j.nome);
+    if (q) por.set(k, [...(por.get(k) || []), { s: s.id, n: j.nome, q }]);
+  }
+  for (const l of por.values()) for (const a of l) for (const b of l) {
+    if (a.s < b.s) assert.equal(R.mesmaPessoa(a.n, a.s, b.n, b.s), a.q === b.q, `${a.n} ${a.s} ${b.s}`);
+  }
+});
+
+test("letras de fora do alfabeto daqui também são achadas sem acento", () => {
+  for (const [id, texto, nome] of [["bvb10", "blaszczykowski", "Błaszczykowski"], ["bvb10", "sahin", "Şahin"], ["juv14", "szczesny", "Szczęsny"], ["che09", "cech", "Čech"]]) {
+    assert.equal(R.avaliar([], id, texto).jogador?.nome, nome, texto);
   }
 });

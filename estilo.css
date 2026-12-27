@@ -26,6 +26,7 @@ button { cursor: pointer; touch-action: manipulation; }
 .nas-costas { --placa-fundo: var(--tinta); --placa-letra: var(--papel); position: absolute; top: 11.5%; left: 50%; display: grid; justify-items: center; max-width: 57%; padding: 3px 10px 5px; transform: translateX(-50%); background: var(--placa-fundo); color: var(--placa-letra); white-space: nowrap; line-height: 1.05; }
 .nas-costas b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font: 800 7.9cqw/1.05 var(--titulo); }
 .nas-costas.longo b { font-size: 6.4cqw; }
+.nas-costas.muito-longo b { font-size: 5.8cqw; }
 .nas-costas span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font: 600 4.9cqw/1.1 var(--titulo); }
 .camisa-numero { position: absolute; left: 0; right: 0; bottom: 6%; height: 46%; text-align: center; }
 .camisa-numero .numero { height: 100%; }
@@ -95,8 +96,9 @@ button { cursor: pointer; touch-action: manipulation; }
 .topo h1 { min-width: 0; overflow-wrap: anywhere; font: 800 1.6rem/1 var(--titulo); }
 .topo .leve { flex: none; }
 .escalacao { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin: 0 0 10px; }
-.escalacao li { display: grid; justify-items: center; align-content: start; gap: 2px; min-width: 0; font: 600 1rem/1.05 var(--titulo); text-align: center; }
-.escalacao li > span { max-width: 100%; overflow-wrap: anywhere; }
+.escalacao li { container-type: inline-size; display: grid; justify-items: center; align-content: start; gap: 2px; min-width: 0; font: 600 1rem/1.05 var(--titulo); text-align: center; }
+/* `--n` é o tamanho da maior palavra do nome: a letra encolhe até 12 px antes de a palavra quebrar. */
+.escalacao li > span { max-width: 100%; overflow-wrap: anywhere; font-size: clamp(.75rem, 100cqw / (var(--n, 8) * .52), 1rem); }
 .escalacao .novo .camisa { animation: pousar .35s cubic-bezier(.2, .8, .2, 1); }
 @keyframes pousar { from { transform: scale(1.5); opacity: 0; } }
 

@@ -21,7 +21,7 @@
   const disputaDe = (d) => (typeof d === "string" && Object.hasOwn(DISPUTAS, d) ? d : "forca");
 
   const normalizar = (s) =>
-    s.toLowerCase().replace(/ø/g, "o").replace(/ı/g, "i").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    s.toLowerCase().replace(/ø/g, "o").replace(/ı/g, "i").replace(/ł/g, "l").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
       .replace(/['’.]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 
   // ---------- Base ----------
@@ -155,9 +155,9 @@
     return l;
   }
 
-  // Cinco sorteios e uma troca, sem repetir clube. Os vistos há pouco vão para o fim da fila.
-  function sortear(pacote, rng = Math.random, recentes = []) {
-    const todos = embaralhar([...sorteios.values()].filter((s) => s.pacote === pacote), rng);
+  // Cinco sorteios e uma troca, sem repetir clube. Os vistos há pouco vão para o fim da fila; `fora` não entra.
+  function sortear(pacote, rng = Math.random, recentes = [], fora = []) {
+    const todos = embaralhar([...sorteios.values()].filter((s) => s.pacote === pacote && !fora.includes(s.id)), rng);
     todos.sort((a, b) => recentes.includes(a.id) - recentes.includes(b.id));
     const escolha = [];
     for (const s of todos) {

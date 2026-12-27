@@ -19,6 +19,14 @@ test("todo dia tem um sorteio válido, sempre igual, alternando os pacotes", () 
   }
   assert.ok(vistos.size > 390);
 });
+test("times novos entram no desafio do dia só a partir da estreia", () => {
+  const novos = (d) => Dia.sorteio(d).ids.some((id) => Dia.ESTREIA.ids.includes(id));
+  for (let d = Dia.ESTREIA.dia - 60; d < Dia.ESTREIA.dia; d++) assert.ok(!novos(d));
+  assert.ok(Array.from({ length: 10 }, (_, i) => Dia.ESTREIA.dia + i).some(novos));
+  for (const id of Dia.ESTREIA.ids) assert.ok(R.sorteios.has(id), id);
+  // O que o site no ar já sorteou não pode mudar.
+  assert.deepEqual(Dia.sorteio(20812), {"pacote":"BR","ids":["int06","cor09","cru13","fla19","san10"],"reserva":"flu20"});
+});
 const gente = (...n) => Object.fromEntries(n.map((nome, i) => [`u${i}`, { nome, em: i }]));
 test("contam os cinco melhores dias; com sete jogados, os dois piores saem", () => {
   const dias = Object.fromEntries([400, 300, 410, 420, 100, 430, 390].map((f, i) => [i, { f, t: 10 * (i + 1) }]));
