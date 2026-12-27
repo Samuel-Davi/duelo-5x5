@@ -78,7 +78,7 @@
     "grupos": {
       "$gid": {
         ".read": "auth != null && root.child('membros').child($gid).child(auth.uid).exists()",
-        ".write": "auth != null && ((!data.exists() && newData.exists() && $gid.matches(/^[a-z0-9]{22}$/) && newData.child('dono').val() == auth.uid && !root.child('membros').child($gid).exists() && !root.child('placar').child($gid).exists() && !root.child('times').child($gid).exists() && !root.child('trofeus').child($gid).exists()) || (data.child('dono').val() == auth.uid && newData.exists() && newData.child('em').val() == data.child('em').val() && (newData.child('convite').val() == data.child('convite').val() || !newData.parent().parent().child('convites').child(data.child('convite').val()).exists())) || (data.child('dono').val() == auth.uid && !newData.exists() && !newData.parent().parent().child('membros').child($gid).exists() && !newData.parent().parent().child('placar').child($gid).exists() && !newData.parent().parent().child('times').child($gid).exists() && !newData.parent().parent().child('trofeus').child($gid).exists() && !newData.parent().parent().child('convites').child(data.child('convite').val()).exists()))",
+        ".write": "auth != null && ((!data.exists() && newData.exists() && $gid.matches(/^[a-z0-9]{22}$/) && newData.child('dono').val() == auth.uid && !root.child('membros').child($gid).exists() && !root.child('placar').child($gid).exists() && !root.child('times').child($gid).exists() && !root.child('trofeus').child($gid).exists() && !root.child('chamadas').child($gid).exists()) || (data.child('dono').val() == auth.uid && newData.exists() && newData.child('em').val() == data.child('em').val() && (newData.child('convite').val() == data.child('convite').val() || !newData.parent().parent().child('convites').child(data.child('convite').val()).exists())) || (data.child('dono').val() == auth.uid && !newData.exists() && !newData.parent().parent().child('membros').child($gid).exists() && !newData.parent().parent().child('placar').child($gid).exists() && !newData.parent().parent().child('times').child($gid).exists() && !newData.parent().parent().child('trofeus').child($gid).exists() && !newData.parent().parent().child('chamadas').child($gid).exists() && !newData.parent().parent().child('convites').child(data.child('convite').val()).exists()))",
         ".validate": "newData.hasChildren(['nome', 'dono', 'em', 'convite']) && newData.parent().parent().child('membros').child($gid).child(newData.child('dono').val()).exists() && newData.parent().parent().child('convites').child(newData.child('convite').val()).val() == $gid",
         "nome": { ".validate": "newData.isString() && newData.val().matches(/^[^ <>&\"`=\\\\\\/{}()\\[\\];\u0000-\u001f\u007f-\u009f][^<>&\"`=\\\\\\/{}()\\[\\];\u0000-\u001f\u007f-\u009f]{0,29}$/) && !newData.val().contains('\u202a') && !newData.val().contains('\u202b') && !newData.val().contains('\u202c') && !newData.val().contains('\u202d') && !newData.val().contains('\u202e') && !newData.val().contains('\u2066') && !newData.val().contains('\u2067') && !newData.val().contains('\u2068') && !newData.val().contains('\u2069')" },
         "dono": { ".validate": "newData.isString()" },
@@ -187,6 +187,19 @@
           "a": { ".validate": "newData.val() == root.child('salas').child($sala).child('donos').child('a').val()" },
           "b": { ".validate": "newData.val() == root.child('salas').child($sala).child('donos').child('b').val()" },
           "em": { ".validate": "newData.isNumber()" },
+          "$outro": { ".validate": false }
+        }
+      }
+    },
+    "chamadas": {
+      "$gid": {
+        ".read": "auth != null && root.child('membros').child($gid).child(auth.uid).exists()",
+        ".write": "auth != null && !newData.exists() && root.child('grupos').child($gid).child('dono').val() == auth.uid && !newData.parent().parent().child('grupos').child($gid).exists()",
+        "$uid": {
+          ".write": "auth != null && ((auth.uid == $uid && (!newData.exists() || root.child('membros').child($gid).child($uid).exists())) || (!newData.exists() && root.child('grupos').child($gid).child('dono').val() == auth.uid))",
+          ".validate": "newData.hasChildren(['sala', 'em']) && root.child('salas').child(newData.child('sala').val()).child('donos').child('a').val() == $uid && root.child('salas').child(newData.child('sala').val()).child('vivo').child('grupo').val() == $gid && root.child('salas').child(newData.child('sala').val()).child('vivo').child('estado').val() == 'esperando' && !root.child('salas').child(newData.child('sala').val()).child('vivo').child('jogadores').child('b').exists()",
+          "sala": { ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{22}$/)" },
+          "em": { ".validate": "newData.val() == now" },
           "$outro": { ".validate": false }
         }
       }

@@ -5,7 +5,7 @@
 .vivo-status { font: 600 1.15rem/1.2 var(--titulo); min-height: 0; }
 .vivo-extra { padding: 12px 14px; background: var(--tinta); color: var(--papel-claro); font-weight: 600; }
 .vivo-aguarde { display: grid; gap: 6px; padding: 16px 14px; background: var(--papel-claro); border: 2px solid var(--tinta); text-align: center; }
-.vivo-raiz [hidden] { display: none; }
+.vivo-raiz [hidden], .pilha[hidden] { display: none; }
 .vivo-confirmado { font: 800 1.35rem/1.1 var(--titulo); }
 .vivo-revelacao { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .vivo-carta { display: grid; gap: 4px; padding: 14px 12px; background: var(--branco); border: 2px solid var(--tinta); min-width: 0; }
@@ -28,3 +28,9 @@
 .trofeus-fim { display: grid; gap: 6px; padding: 16px 14px; background: var(--papel-claro); border: 2px solid var(--tinta); text-align: center; }
 .trofeus-fim .leve { justify-self: center; }
 .trofeus-mudou { font: 800 2.1rem/1 var(--titulo); }
+
+/* Desafios abertos no grupo. */
+.desafios { padding: 14px 14px 6px; background: var(--papel-claro); border: 2px solid var(--tinta); }
+.desafios li > span { font: 700 1.3rem/1.1 var(--titulo); }
+.desafios small { display: block; margin-top: 3px; font: 400 .9rem/1.3 var(--texto); }
+.desafios [role=alert]:empty { display: none; }

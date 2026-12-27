@@ -811,7 +811,7 @@
     pref.disputa = R.disputaDe(pref.disputa);
     const retornoConta = h("p", { role: "status" });
     const novidades = h("div"), confrontos = h("div"), duelos = h("div");
-    const vitrine = h("div"), revanche = h("div");
+    const vitrine = h("div"), revanche = h("div"), desafios = h("div");
     const sortearVitrine = () => { const l = [...(pref.tipo === "clube" ? R.clubes : R.sorteios).values()].filter((s) => s.pacote === pref.pacote); const s = l[Math.floor(Math.random() * l.length)];
       vitrine.replaceChildren(vestir(s, { girar: true }).caixa); };
     const mudar = (k) => (v) => { pref[k] = v; guardar("pref", pref); if (k === "pacote" || k === "tipo") sortearVitrine(); };
@@ -828,6 +828,7 @@
       retornoConta,
       conta.ligada && banco.ligado ? aoVivo.voltarParaSala() : null,
       revanche,
+      desafios,
       novidades,
       h("div", { class: "abertura" }, h("h1", { class: "pergunta" }, "Quem vestiu esta camisa?"), vitrine,
         h("p", { class: "sub" }, "Você tem 20 segundos por sorteio. Monte um time de cinco e dispute posição por posição.")),
@@ -846,6 +847,7 @@
     sortearVitrine();
     aoTrocarConta(telaInicio);
     aoVivo.avisarRevanche(revanche);
+    aoVivo.avisarDesafios(desafios);
     if (!rede.ligada) return;
     const meus = () => registros().filter((g) => g.papel === "b" || g.enviado).slice(0, 12);
     const pintar = () => {
@@ -1048,7 +1050,7 @@
   };
   const trofeus = window.Trofeus.criar({ banco, ler, guardar });
   const turma = window.GruposTela.criar({ h, numero, camisaDaCasa, mostrar, avisar, quandoSair: (f) => aoSair.push(f), ler, guardar, escolha, iniciar, retomar, telaInicio, limparEndereco, compartilhar, linkDe, quemDava, contestados,
-    quadraDe: (time) => Quadra.desenhar(h, naQuadra(R.escalar(time)), { compacta: true, forca: true, botao }), conta, banco, botaoEntrar, aoTrocarConta, garantirTermos, trofeus, jogarAoVivo: (gid) => aoVivo.telaCriar({ grupo: gid }) });
+    quadraDe: (time) => Quadra.desenhar(h, naQuadra(R.escalar(time)), { compacta: true, forca: true, botao }), conta, banco, botaoEntrar, aoTrocarConta, garantirTermos, trofeus, jogarAoVivo: (gid) => aoVivo.telaCriar({ grupo: gid }), avisarDesafios: (...x) => aoVivo.avisarDesafios(...x) });
   const aoVivo = window.VivoTela.criar({ h, marca, camisaDaCasa, vestir, botao, mostrar, avisar, quandoSair: (f) => aoSair.push(f), depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl: window.DUELO_BANCO, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS, PACOTES, DISPUTAS, EXPLICACAO, VAGA, CAMISA, epoca, mais, vence, vagasDe, anotar, trofeus, meusGrupos: turma.meus, telaTrofeus: turma.telaTrofeus });
 
   const emDia = () => { rede.reenviar(); sincronizar(); turma.reenviar(); aoVivo.reenviar(); };

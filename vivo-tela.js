@@ -1,10 +1,11 @@
 // Telas do modo ao vivo (sala por link para 2 jogadores). Recebe de jogo.js as ferramentas de tela.
 (function (raiz) {
   "use strict";
-  const R = raiz.Regras, V = raiz.Vivo, T = raiz.Trofeus;
+  const R = raiz.Regras, V = raiz.Vivo, T = raiz.Trofeus, Chamadas = raiz.Chamadas;
 
   function criar({ h, marca, camisaDaCasa, vestir, botao, mostrar, avisar, quandoSair, depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS, PACOTES, DISPUTAS, EXPLICACAO, VAGA, CAMISA, epoca, mais, vence, vagasDe, anotar, trofeus, meusGrupos, telaTrofeus }) {
     const vivo = V.criar({ banco, pessoa: conta.atual, url: bancoUrl });
+    const chamadas = Chamadas.criar({ banco, pessoa: conta.atual, agora: vivo.agoraServidor });
     const btn = (classe, texto, onclick) => h("button", { class: classe, type: "button", onclick }, texto);
     const topo = (titulo, voltar, rotulo = "Sair") => h("header", { class: "topo" }, typeof titulo === "string" ? h("h1", null, titulo) : titulo, btn("leve", rotulo, voltar));
 
@@ -69,15 +70,17 @@
 
       // Os grupos chegam depois da tela: até lá, e se a internet falhar, a sala é um amistoso.
       const vale = h("div", { class: "pilha" }), desejado = pref.grupo || null;
+      let aberta = true;
       pref.grupo = null;
       const pintarVale = (lista) => {
         if (!lista.length) return vale.replaceChildren(h("p", { class: "nota-local" }, "Quer valer troféus? Crie um grupo com seus amigos em Grupos e rankings."));
         let gid = (lista.find((g) => g.gid === desejado) || lista[0]).gid;
-        const qual = lista.length === 1 ? h("p", null, `No grupo ${lista[0].nome}. Só quem é do grupo entra na sala.`)
+        const qual = lista.length === 1 ? h("p", null, `No grupo ${lista[0].nome}.`)
           : h("label", { class: "rotulo" }, "Em qual grupo", h("select", { class: "campo-nome", onchange: (e) => { pref.grupo = gid = e.target.value; } }, lista.map((g) => h("option", { value: g.gid }, g.nome))));
         if (lista.length > 1) qual.querySelector("select").value = gid;
-        const mudar = (v) => { pref.grupo = v === "sim" ? gid : null; qual.hidden = v !== "sim"; };
-        vale.replaceChildren(escolha("Esta partida", "vivo-vale", { nao: "Amistoso", sim: "Vale troféus" }, desejado ? "sim" : "nao", mudar), qual);
+        const quem = h("div", { class: "pilha" }, escolha("Quem pode aceitar", "vivo-quem", { grupo: "Qualquer um do grupo", link: "Só com o link" }, aberta ? "grupo" : "link", (v) => { aberta = v === "grupo"; }));
+        const mudar = (v) => { pref.grupo = v === "sim" ? gid : null; qual.hidden = quem.hidden = v !== "sim"; };
+        vale.replaceChildren(escolha("Esta partida", "vivo-vale", { nao: "Amistoso", sim: "Vale troféus" }, desejado ? "sim" : "nao", mudar), qual, quem);
         mudar(desejado ? "sim" : "nao");
       };
 
@@ -95,6 +98,7 @@
           retorno.textContent = r.motivo === "rede" ? "Sem conexão agora. Confira a internet e tente de novo." : "Não deu para criar a sala agora. Tente de novo.";
           return;
         }
+        guardar("vivoAberta", pref.grupo && aberta ? r.sala : null);
         irParaSala(r.sala, "a");
       });
 
@@ -250,8 +254,32 @@
           atualizar();
         }
       };
+      // Desafio aberto no grupo: renova o sinal só com esta tela à vista e a sala ainda vazia. `chamado` avisa a tela de espera.
+      let aberta = lado === "a" && !acabou && ler("vivoAberta", null) === salaId, chamado = null;
+      const chamarGrupo = async () => {
+        if (!aberta || document.hidden || !estado || !estado.grupo || estado.estado !== "esperando" || estado.jogadores.b) return;
+        const r = await chamadas.publicar(estado.grupo, salaId);
+        if (naSala && aberta && chamado) chamado(r);
+      };
+      const pararDeChamar = () => {
+        if (!aberta) return;
+        aberta = false;
+        if (estado && estado.grupo) chamadas.retirar(estado.grupo);
+      };
+      // A tela não pode apagar enquanto a pessoa espera ou joga. Nem todo navegador deixa.
+      let acesa = null;
+      const manterAcesa = async () => {
+        if (acabou || document.hidden || !navigator.wakeLock) return;
+        try {
+          const trava = await navigator.wakeLock.request("screen");
+          if (naSala) acesa = trava; else trava.release();
+        } catch { /* pouca bateria ou navegador que recusa: segue sem */ }
+      };
+
       const aoVoltar = () => {
         if (document.hidden || (estado && estado.estado === "fim")) return;
+        manterAcesa();
+        chamarGrupo();
         sub.reconectar();
         resincronizar();
       };
@@ -267,6 +295,8 @@
       quandoSair(() => {
         naSala = false;
         sub.fechar();
+        pararDeChamar();
+        if (acesa) acesa.release().catch(() => {});
         document.removeEventListener("visibilitychange", aoVoltar);
         removeEventListener("online", aoVoltar);
         removeEventListener("offline", aoFicarOffline);
@@ -274,6 +304,8 @@
         removeEventListener("pageshow", aoReabrirPagina);
       });
       resincronizar();
+      manterAcesa();
+      if (aberta) aCada(Chamadas.SINAL, chamarGrupo);
 
       const opcoes = () => ({ pacote: estado.pacote, clube: Boolean(estado.clube) });
       const rodadaAtualIndice = () => {
@@ -375,19 +407,32 @@
       function pintarEspera() {
         onTick = null;
         const link = () => linkDe("v", salaId);
+        const situacao = h("p", { class: "vivo-status", role: "status" }, aberta ? "Chamando o grupo..." : revancheDe ? `Esperando ${revancheDe} aceitar...` : "Esperando seu adversário entrar pelo link...");
+        const outros = h("div"), direto = Boolean(revancheDe) || aberta;
+        chamado = !aberta ? null : (r) => {
+          const texto = r.ok ? "Esperando alguém do grupo aceitar..." : r.tentarDepois ? "Sem conexão agora. Tentando chamar o grupo de novo..." : "Não deu para chamar o grupo. Mande o convite pelo link.";
+          if (situacao.textContent !== texto) situacao.textContent = texto;
+        };
         raizTela.replaceChildren(h("div", { class: "pilha inicio" },
           topo(marca(), sairDaSala),
-          h("h1", { class: "pergunta" }, revancheDe ? "Revanche pedida" : "Sala criada"),
+          h("h1", { class: "pergunta" }, revancheDe ? "Revanche pedida" : aberta ? "Desafio aberto no grupo" : "Sala criada"),
+          outros,
           quadroModo(estado.disputa, true),
           detalhes(estado),
-          h("p", { class: "vivo-status", role: "status" }, revancheDe ? `Esperando ${revancheDe} aceitar...` : "Esperando seu adversário entrar pelo link..."),
+          situacao,
+          aberta ? h("p", null, "Quem é do grupo vê seu desafio ao abrir o jogo, e o primeiro que aceitar joga. Deixe esta tela aberta: se você sair, o desafio some.") : null,
           revancheDe ? h("p", null, `O pedido já aparece para ${revancheDe} no jogo. Não precisa mandar link.`) : null,
-          ...compartilhar(revancheDe ? "Avisar com o link" : "Mandar o convite", textoConvite(estado), link, revancheDe ? "acao segunda" : "acao")));
-        avisar(revancheDe ? `Revanche pedida. Esperando ${revancheDe} aceitar.` : "Sala criada. Mande o convite para seu adversário entrar.");
+          ...compartilhar(direto ? "Avisar com o link" : "Mandar o convite", textoConvite(estado), link, direto ? "acao segunda" : "acao")));
+        // Se outra pessoa do grupo chamou antes, um dos dois precisa aceitar: só quem chamou depois vê o outro desafio.
+        if (aberta) { avisarDesafios(outros, { grupos: [{ gid: estado.grupo, nome: "" }], antesDe: estado.criada, titulo: "Também esperando no grupo", ms: 5000 }); chamarGrupo(); }
+        avisar(aberta ? "Desafio aberto no grupo. Esperando alguém aceitar." : revancheDe ? `Revanche pedida. Esperando ${revancheDe} aceitar.` : "Sala criada. Mande o convite para seu adversário entrar.");
       }
 
       function pintarModoAntes() {
         onTick = null;
+        chamado = null;
+        if (aberta && navigator.vibrate) navigator.vibrate(200);
+        pararDeChamar();
         const d = R.disputaDe(estado.disputa);
         const retorno = h("p", { role: "status" });
         // Só quem criou a sala começa: ele pode estar fora da tela, mandando o convite.
@@ -826,6 +871,64 @@
       });
     }
 
+    // ---------- Desafios abertos nos grupos ----------
+    // Mostra em `caixa` os desafios que dá para aceitar agora, e some quando não há nenhum. Chamar depois de mostrar a tela.
+    function avisarDesafios(caixa, { grupos = null, antesDe, titulo = "Desafios valendo troféus", ms = 15000 } = {}) {
+      if (!conta.atual()) return;
+      let aqui = true, ocupado = false, entrando = false, ver = null, varios = false, pintado = "";
+      const vivos = new Set();
+      quandoSair(() => { aqui = false; });
+      const olhar = async () => {
+        // A caixa também pode sair sozinha, quando a sala muda de fase.
+        if (!aqui || ocupado || entrando || document.hidden || !caixa.isConnected) return;
+        ocupado = true;
+        try {
+          if (!ver) {
+            const meus = grupos || (await meusGrupos()).grupos;
+            varios = !grupos && meus.length > 1;
+            ver = chamadas.leitor(meus, antesDe);
+          }
+          const lista = await ver();
+          if (aqui && lista && !entrando) pintar(lista);
+        } catch { /* sem internet: tenta de novo na próxima */ }
+        ocupado = false;
+      };
+      function pintar(lista) {
+        const chave = lista.map((d) => d.sala).join();
+        if (chave === pintado) return;
+        pintado = chave;
+        for (const d of lista) if (!vivos.has(d.sala)) { vivos.add(d.sala); avisar(`${d.nome} está desafiando o grupo.`); }
+        if (!lista.length) return caixa.replaceChildren();
+        const retorno = h("p", { role: "alert" });
+        caixa.replaceChildren(h("section", { class: "seus-duelos desafios" }, h("h2", null, titulo), h("ul", null, lista.map((d) => {
+          const jogar = h("button", { type: "button", "aria-label": `Jogar contra ${d.nome}`, onclick: () => aceitar(d, retorno) }, "Jogar");
+          return h("li", { class: "novo" }, h("span", null, d.nome, h("small", null, `${vence(d.disputa)}. ${PACOTES[d.pacote]}${d.clube ? ", só o clube" : ""}.${varios ? ` Grupo ${d.grupo}.` : ""}`)), jogar);
+        })), retorno));
+      }
+      async function aceitar(d, retorno) {
+        entrando = true;
+        const travar = (sim) => { for (const b of caixa.querySelectorAll("button")) b.disabled = sim; };
+        travar(true);
+        retorno.textContent = "Entrando na sala...";
+        const r = (await garantirTermos()) ? await vivo.entrarSala(d.sala, conta.atual().nome) : { ok: false, motivo: "termos" };
+        if (r.ok) {
+          // Trocou de tela enquanto entrava: a tela inicial oferece voltar para a sala.
+          if (!aqui) return guardar("vivoSala", { sala: d.sala, uid: conta.atual().uid, em: Date.now() });
+          return irParaSala(d.sala, "b");
+        }
+        if (!aqui) return;
+        travar(false);
+        // Dá tempo de ler o recado antes de a lista mudar.
+        depois(4000, () => { entrando = false; olhar(); });
+        retorno.textContent = r.motivo === "termos" ? "Para jogar ao vivo é preciso aceitar os termos atuais." : r.motivo === "rede" ? "Sem conexão agora. Tente de novo." : `Outra pessoa aceitou o desafio de ${d.nome} antes.`;
+      }
+      aCada(ms, olhar);
+      olhar();
+      // Quem volta para a aba não espera a próxima olhada.
+      document.addEventListener("visibilitychange", olhar);
+      quandoSair(() => document.removeEventListener("visibilitychange", olhar));
+    }
+
     // ---------- Troféus ----------
     const semPendente = (sala) => guardar("trofeuPendente", (ler("trofeuPendente", null) || []).filter((p) => p.sala !== sala));
     async function registrarTrofeus(p) {
@@ -864,7 +967,7 @@
       return sala ? btn("acao", "Voltar para a sala ao vivo", () => { history.replaceState(null, "", linkDe("v", sala)); abrirSala(sala); }) : null;
     }
 
-    return { telaCriar, abrirSala, voltarParaSala, avisarRevanche, reenviar };
+    return { telaCriar, abrirSala, voltarParaSala, avisarRevanche, avisarDesafios, reenviar };
   }
 
   raiz.VivoTela = { criar };

@@ -30,7 +30,9 @@
   function criar(banco, pessoa) {
     const eu = () => { const p = pessoa(); if (!p) throw erro("rede"); return p; };
     const entrada = (p, gid, convite) => ({ [`membros/${gid}/${p.uid}`]: { nome: p.nome, em: AGORA, ...(convite ? { convite } : {}) }, [`meus_grupos/${p.uid}/${gid}`]: "dentro" });
-    const saida = (uid, gid) => ({ [`membros/${gid}/${uid}`]: null, [`meus_grupos/${uid}/${gid}`]: "saiu" });
+    const fora = (uid, gid) => ({ [`membros/${gid}/${uid}`]: null, [`meus_grupos/${uid}/${gid}`]: "saiu" });
+    // Quem sai leva junto o desafio que deixou aberto.
+    const saida = (uid, gid) => ({ ...fora(uid, gid), [`chamadas/${gid}/${uid}`]: null });
 
     // Códigos dos grupos em que a pessoa está, com "geral" se participa do ranking geral.
     async function codigos() {
@@ -84,7 +86,7 @@
       // Se alguém entrar entre a leitura e o pedido, o banco recusa: lê de novo uma vez.
       for (let vez = 0; ; vez++) {
         const [g, membros] = await Promise.all([lerGrupo(gid), lerMembros(gid)]);
-        const r = await banco.gravar({ [`grupos/${gid}`]: null, [`convites/${g.convite}`]: null, [`placar/${gid}`]: null, [`times/${gid}`]: null, [`trofeus/${gid}`]: null, ...Object.assign({}, ...Object.keys(membros).map((uid) => saida(uid, gid))) });
+        const r = await banco.gravar({ [`grupos/${gid}`]: null, [`convites/${g.convite}`]: null, [`placar/${gid}`]: null, [`times/${gid}`]: null, [`trofeus/${gid}`]: null, [`chamadas/${gid}`]: null, ...Object.assign({}, ...Object.keys(membros).map((uid) => fora(uid, gid))) });
         if (r.ok) return;
         if (r.tentarDepois || vez) certo(r, "dono");
       }
