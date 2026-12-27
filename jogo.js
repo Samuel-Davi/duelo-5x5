@@ -362,6 +362,12 @@
   }
 
   function sair() {
+    // Antes de "Começar" nenhum sorteio foi visto: sair não gasta a tentativa. O desafio do dia fica guardado, já marcado como começado.
+    if (P.fase === "modo") {
+      if (P.modo !== "dia") guardar("partida", null);
+      P = null;
+      return telaInicio();
+    }
     // Num desafio, sair conta como a sua tentativa: os sorteios já foram vistos.
     const vale = P.modo === "desafio" || P.modo === "dia";
     if (!confirm(vale ? "Sair agora? Vale o time que você montou até aqui." : "Sair da partida? O que você jogou até aqui será perdido.")) return;
