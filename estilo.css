@@ -91,9 +91,22 @@ button { cursor: pointer; touch-action: manipulation; }
 .por-vaga i { display: block; height: 12px; margin-top: 5px; background: linear-gradient(90deg, var(--tinta) var(--eu), var(--branco) var(--eu)); }
 .por-vaga i.sem { background: var(--linha); }
 
+/* ---------- Modo antes da rodada ---------- */
+.tela-modo { display: flex; flex-direction: column; gap: 18px; min-height: calc(100dvh - 52px); }
+.modo-corpo { margin: auto 0; display: grid; gap: 18px; }
+.quadro-modo { display: grid; gap: 10px; padding: 24px 20px; background: var(--tinta); color: var(--papel-claro); clip-path: var(--corte); }
+.quadro-modo h1 { font: 800 clamp(2.2rem, 11vw, 3.2rem)/.95 var(--titulo); color: var(--papel); }
+.quadro-modo h2 { font: 800 clamp(1.7rem, 7.5vw, 2.2rem)/1 var(--titulo); color: var(--papel); }
+.quadro-modo p { font-size: 1.1rem; line-height: 1.35; }
+.quadro-modo.compacto { gap: 6px; padding: 16px 18px; }
+.quadro-modo.compacto p { font-size: 1rem; }
+.modo-detalhes { display: grid; border-top: 2px solid var(--tinta); border-bottom: 2px solid var(--tinta); }
+.modo-detalhes li { padding: 12px 0; font: 600 1.2rem/1.2 var(--titulo); }
+.modo-detalhes li + li { border-top: 2px solid var(--linha); }
+
 /* ---------- Rodada ---------- */
 .topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
-.topo h1 { min-width: 0; overflow-wrap: anywhere; font: 800 1.6rem/1 var(--titulo); }
+.topo h1 { min-width: 0; overflow-wrap: anywhere; font: 800 clamp(1.25rem, 6.2vw, 1.6rem)/1.05 var(--titulo); }
 .topo .leve { flex: none; }
 .escalacao { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin: 0 0 10px; }
 .escalacao li { container-type: inline-size; display: grid; justify-items: center; align-content: start; gap: 2px; min-width: 0; font: 600 1rem/1.05 var(--titulo); text-align: center; }
@@ -192,6 +205,8 @@ p[role="status"]:empty, p[role="alert"]:empty { display: none; }
 
 /* Celulares estreitos. */
 @media (max-width: 350px) {
+  .quadro-modo { padding: 20px 16px; }
+  .quadro-modo.compacto { padding: 14px 16px; }
   .placar { gap: 4px; }
   .placar .numeros { gap: 4px; }
   .placar .quem { font-size: 1.1rem; }
