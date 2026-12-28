@@ -20,3 +20,13 @@
 .comp-placar { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; font: 800 1.6rem/1 var(--titulo); font-variant-numeric: tabular-nums; }
 .comp-placar b { font-size: 2.4rem; color: var(--cartao); }
 .comp-arena { font: 800 1.3rem/1.2 var(--titulo); }
+
+.comp-atalhos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.comp-atalhos .acao { height: 100%; padding-inline: 6px; font-size: 1.2rem; }
+.comp-lista { display: grid; gap: 10px; }
+.comp-visivel { font-size: .9rem; }
+.comp-aviso { text-align: center; font-weight: 600; }
+.comp-quem { display: block; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; }
+.comp-quem:focus-visible { outline: 2px solid var(--cartao); outline-offset: -2px; }
+.eu .comp-quem:focus-visible { outline-color: var(--tinta); }
+.ranking.comp-partidas li { grid-template-columns: minmax(0, 1fr) auto; }

@@ -126,10 +126,101 @@
         rotular();
       }
       rotular();
-      montar(quadro, botao, contagem, recado, h("p", { class: "comp-regra" }, REGRA));
+      montar(quadro, botao, contagem, recado,
+        h("div", { class: "comp-atalhos" }, h("button", { class: "acao segunda", type: "button", onclick: telaRanking }, "Ranking geral"), h("button", { class: "acao segunda", type: "button", onclick: telaPartidas }, "Minhas partidas")),
+        h("p", { class: "comp-regra" }, REGRA));
       // Um resultado que não chegou ao banco vai primeiro, para o total já aparecer certo.
       await comp.reenviar();
       if (aqui) atualizar();
+    }
+
+    // ---------- Ranking geral ----------
+    // Uma tela dentro da aba, com volta para o Competir. `estaAqui()` diz se ela ainda está na frente.
+    function subtela(titulo, ...corpo) {
+      let aqui = true;
+      mostrar(pagina(cabeca(titulo, telaCompetir, "Competir"), ...corpo));
+      menu("competir");
+      aoTrocarConta(() => telaCompetir());
+      quandoSair(() => { aqui = false; });
+      return () => aqui;
+    }
+    const tentarDeNovo = (texto, tela) => [h("p", null, texto), h("button", { class: "acao segunda", type: "button", onclick: tela }, "Tentar de novo")];
+    const STATUS = { confere: "Confere", nao: "Não confere", sem: "Sem conferir" };
+    const SEM_RANKING = { semjogo: "Jogue uma partida valendo antes de entrar no ranking.", rede: "Precisa de internet.", recusado: "Não deu para entrar no ranking." };
+
+    async function telaRanking() {
+      const eu = conta.atual();
+      if (!eu) return telaCompetir();
+      const marcar = h("input", { type: "checkbox", disabled: true }), retorno = h("p", { class: "recado", role: "status" });
+      const corpo = h("div", { class: "comp-lista" }, h("p", null, "Carregando...")), anuncio = h("p", { class: "so-leitor", role: "status" });
+      const aqui = subtela("Ranking geral",
+        h("section", { class: "bloco" }, h("label", { class: "caixa-aceite" }, marcar, h("span", null, "Aparecer no ranking")),
+          h("p", { class: "comp-visivel" }, "Quem tem conta passa a ver seu nome no jogo, seus troféus, vitórias e derrotas, e os times e horários das suas últimas 20 partidas."), retorno),
+        h("p", { class: "comp-aviso" }, "Sem garantia contra trapaça."), corpo, anuncio);
+
+      let carga = 0;
+      async function carregar() {
+        const vez = ++carga, r = await comp.ranking();
+        if (!aqui() || vez !== carga) return;
+        if (!r.ok) return corpo.replaceChildren(...tentarDeNovo("Precisa de internet para ver o ranking.", telaRanking));
+        if (!r.lista.length) return corpo.replaceChildren(h("p", null, "Ainda não há ninguém no ranking."));
+        const linhas = r.lista.map((x) => {
+          const estado = h("small", null, "Tocar para conferir");
+          const conferir = async () => {
+            estado.textContent = "Conferindo...";
+            const c = await comp.conferirPessoa(x.uid);
+            estado.textContent = c.ok ? STATUS[c.status] : c.motivo === "rede" ? "Tocar para conferir" : STATUS.sem;
+          };
+          const li = h("li", { class: x.eu ? "eu" : null }, h("b", { class: "lugar" }, `${x.posicao}º`),
+            h("span", null, h("button", { class: "comp-quem", type: "button", onclick: async () => { await conferir(); anuncio.textContent = `${x.nome}: ${estado.textContent}`; } }, x.nome, estado)),
+            h("b", { class: "total" }, String(x.t), h("span", { class: "so-leitor" }, " troféus")));
+          return { li, conferir };
+        });
+        corpo.replaceChildren(h("ol", { class: "ranking" }, linhas.map((l) => l.li)));
+        // Os dez primeiros são conferidos sozinhos, um de cada vez.
+        for (const l of linhas.slice(0, 10)) {
+          if (!aqui() || vez !== carga) return;
+          await l.conferir();
+        }
+      }
+
+      marcar.addEventListener("change", async () => {
+        marcar.disabled = true;
+        retorno.textContent = "";
+        const r = await (marcar.checked ? comp.entrarNoRanking() : comp.sairDoRanking());
+        if (!r.ok) { marcar.checked = !marcar.checked; retorno.textContent = SEM_RANKING[r.motivo] || SEM_RANKING.rede; }
+        marcar.disabled = false;
+        if (r.ok) carregar();
+      });
+
+      await comp.reenviar();
+      const s = await comp.estado();
+      if (!aqui()) return;
+      if (s.ok) {
+        marcar.checked = Boolean(s.ranking);
+        marcar.disabled = false;
+        // O nome no jogo mudou depois de entrar no ranking.
+        if (s.ranking && s.ranking.nome !== eu.nome) await comp.entrarNoRanking();
+      }
+      carregar();
+    }
+
+    // ---------- Minhas partidas ----------
+    const RESULTADO = { v: "Vitória", d: "Derrota", e: "Empate" };
+    const quando = (em) => new Date(em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+    async function telaPartidas() {
+      if (!conta.atual()) return telaCompetir();
+      const corpo = h("div", { class: "comp-lista" }, h("p", null, "Carregando..."));
+      const aqui = subtela("Minhas partidas", corpo, h("p", { class: "comp-regra" }, "Partida que ficou pela metade conta como derrota e não aparece aqui."));
+      await comp.reenviar();
+      const r = await comp.minhasPartidas();
+      if (!aqui()) return;
+      if (!r.ok) return corpo.replaceChildren(...tentarDeNovo("Precisa de internet para ver as partidas.", telaPartidas));
+      if (!r.partidas.length) return corpo.replaceChildren(h("p", null, "Você ainda não jogou no Competir."));
+      corpo.replaceChildren(h("ol", { class: "ranking comp-partidas" }, r.partidas.map((p) => h("li", null,
+        h("span", null, p.placar ? `${RESULTADO[p.r]} por ${p.placar.a} a ${p.placar.b}` : RESULTADO[p.r],
+          h("small", null, p.rival ? `Contra ${p.rival}, robô nível ${p.nivel}` : "Contra uma pessoa"), h("small", null, quando(p.em))),
+        h("b", { class: "total" }, sinal(p.mudou), h("span", { class: "so-leitor" }, " troféus"))))));
     }
 
     return { telaCompetir, jogar, treinar, enviar, desistir, faixaDoFim, RECADOS, PERDIDA };

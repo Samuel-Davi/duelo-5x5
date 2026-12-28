@@ -273,4 +273,25 @@ test("o segundo aparelho começa e o primeiro fica com a derrota", async () => {
   assert.equal((await lerComp(uid)).eu.d, 2);
 });
 
+test("outra conta lê o ranking pelo jogo e confere as partidas de quem está nele, e só enquanto estiver", async () => {
+  await admin.por("compRanking", null);
+  const ana = await conta(), bia = await conta(), a = aparelho(ana), b = aparelho(bia);
+  for (let i = 0; i < 3; i++) {
+    const r = await a.comecar();
+    assert.equal((await a.terminar(jogar(r.partida))).ok, true);
+  }
+  assert.equal((await b.conferirPessoa(ana)).motivo, "recusado", "antes de entrar no ranking ninguém lê");
+  assert.deepEqual(await a.entrarNoRanking(), { ok: true });
+  const lista = await b.ranking();
+  assert.equal(lista.ok, true, JSON.stringify(lista));
+  assert.deepEqual(lista.lista.map((x) => [x.uid, x.posicao, x.eu]), [[ana, 1, false]]);
+  const c = await b.conferirPessoa(ana);
+  assert.equal(c.ok, true, JSON.stringify(c));
+  assert.equal(c.status, "confere", JSON.stringify(c.partidas));
+  assert.equal(c.partidas.length, 3);
+  assert.deepEqual(await a.sairDoRanking(), { ok: true });
+  await recusa(ler(bia, `comp/${ana}/p`), "saiu do ranking");
+  assert.deepEqual((await b.ranking()).lista, []);
+});
+
 test.after(() => admin.limpar());

@@ -358,3 +358,132 @@ test("quem está no ranking manda o total novo junto, no começo e no fim", asyn
   const r = await a.terminar(jogar(partida));
   assert.equal(banco.pegar("compRanking/ana/t"), r.total);
 });
+
+// ---------- Conferência e ranking ----------
+const MARCA = T.marcaDaBase();
+// Uma partida jogada de verdade, com o registro que vai para o banco.
+async function registrada(resultado) {
+  const { banco, aparelho } = mundo(), a = aparelho();
+  for (let i = 0; i < 40; i++) {
+    const { partida } = await a.comecar(), reg = jogar(partida, `conf${i}`);
+    await a.terminar(reg);
+    if (!resultado || reg.r === resultado) return { banco, a, partida, registro: banco.pegar(`comp/ana/p/${partida.n % 20}`) };
+    banco.gravarEm("comp/ana/eu/hoje", 0);
+  }
+  throw new Error(`não saiu ${resultado}`);
+}
+const refazer = (registro, mudar) => {
+  const d = R.decodificar(registro.c);
+  mudar(d);
+  return R.codificar({ ids: d.ids, reserva: d.reserva, disputa: d.disputa, a: d.a, b: d.b });
+};
+
+test("partida certa confere, ganha ou perdida", async () => {
+  for (const r of ["v", "d"]) {
+    const { registro } = await registrada(r);
+    assert.equal(K.conferirRegistro("ana", registro, MARCA), "confere", r);
+  }
+});
+
+test("vencedor falso não confere", async () => {
+  const { registro } = await registrada("d");
+  assert.equal(K.conferirRegistro("ana", { ...registro, r: "v" }, MARCA), "nao");
+  assert.equal(K.conferirRegistro("ana", { ...registro, r: "e" }, MARCA), "nao");
+});
+
+test("robô trocado por um mais fraco, ou sorteio, nível ou troféus falsos não conferem", async () => {
+  const { registro } = await registrada("v");
+  const erros = {
+    "robô sem time": refazer(registro, (d) => { d.b.time = []; }),
+    "robô mais lento": refazer(registro, (d) => { d.b.tempo += 90000; }),
+    "outro nome de robô": refazer(registro, (d) => { d.b.nome = "Fulano"; }),
+    "outra disputa": refazer(registro, (d) => { d.disputa = R.disputaDe(d.disputa) === "forca" ? "alto" : "forca"; }),
+    "jogador fora da base": refazer(registro, (d) => { d.a.time[0] = { ...d.a.time[0], n: "Craque Inventado", x: 1 }; }),
+    "código quebrado": "WzEsInh4Il0",
+  };
+  for (const [nome, c] of Object.entries(erros)) assert.equal(K.conferirRegistro("ana", { ...registro, c }, MARCA), "nao", nome);
+  assert.equal(K.conferirRegistro("ana", { ...registro, nivel: registro.nivel === 0 ? 1 : registro.nivel - 1 }, MARCA), "nao", "nível");
+  assert.equal(K.conferirRegistro("ana", { ...registro, antes: registro.antes + 500 }, MARCA), "nao", "troféus de antes");
+  assert.equal(K.conferirRegistro("ana", { ...registro, em: registro.em + 1 }, MARCA), "nao", "outro horário");
+  assert.equal(K.conferirRegistro("bia", registro, MARCA), "nao", "partida de outra pessoa");
+});
+
+test("base ou versão mudada dá sem conferir, mas derrota não precisa de conferência", async () => {
+  const { registro } = await registrada("v");
+  assert.equal(K.conferirRegistro("ana", { ...registro, marca: "outrabase" }, MARCA), "sem");
+  assert.equal(K.conferirRegistro("ana", { ...registro, versao: K.VERSAO + 1 }, MARCA), "sem");
+  // Quem registra a própria derrota não ganha nada com isso.
+  assert.equal(K.conferirRegistro("ana", { ...registro, r: "d", marca: "outrabase" }, MARCA), "confere");
+  assert.equal(K.conferirRegistro("ana", null, MARCA), "sem");
+});
+
+test("o resumo da pessoa: uma partida que não confere pesa mais que as outras", () => {
+  assert.equal(K.resumirConferencia([]), "confere");
+  assert.equal(K.resumirConferencia(["confere", "confere"]), "confere");
+  assert.equal(K.resumirConferencia(["confere", "sem"]), "sem");
+  assert.equal(K.resumirConferencia(["sem", "nao", "confere"]), "nao");
+});
+
+test("entrar e sair do ranking, com o próprio total e nome", async () => {
+  const { banco, aparelho } = mundo(), a = aparelho();
+  assert.deepEqual(await a.entrarNoRanking(), { ok: false, motivo: "semjogo" });
+  const { partida } = await a.comecar();
+  await a.terminar(jogar(partida));
+  assert.deepEqual(await a.entrarNoRanking(), { ok: true });
+  assert.deepEqual(banco.pegar("compRanking/ana"), { nome: "Ana", t: eu(banco).t });
+  assert.deepEqual(await a.sairDoRanking(), { ok: true });
+  assert.equal(banco.pegar("compRanking/ana"), null);
+});
+
+test("o ranking vem do maior para o menor, com empate na mesma posição e nomes iguais numerados", () => {
+  const lista = K.classificar({ c: { nome: "Bia", t: 40 }, a: { nome: "Ana", t: 90 }, b: { nome: "Ana", t: 40 }, x: { nome: "<b>", t: 10 }, y: null }, "b");
+  assert.deepEqual(lista.map((x) => [x.posicao, x.nome, x.t, x.eu]), [[1, "Ana", 90, false], [2, "Ana (2)", 40, true], [2, "Bia", 40, false], [4, "b", 10, false]]);
+});
+
+test("conferir uma pessoa baixa as partidas uma vez e guarda no aparelho", async () => {
+  const { banco, aparelho } = mundo(), a = aparelho();
+  for (let i = 0; i < 3; i++) { const { partida } = await a.comecar(); await a.terminar(jogar(partida, `k${i}`)); }
+  const outra = aparelho(0, "bia");
+  let lidas = 0;
+  const ler = banco.ler.bind(banco);
+  banco.ler = (c, q) => { if (c === "comp/ana/p") lidas++; return ler(c, q); };
+  const r = await outra.conferirPessoa("ana");
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.status, "confere");
+  assert.deepEqual(r.partidas.map((p) => [p.n, p.status]), [[3, "confere"], [2, "confere"], [1, "confere"]]);
+  assert.equal((await outra.conferirPessoa("ana")).status, "confere");
+  assert.equal(lidas, 1);
+  // Uma partida nova muda o número dela, e aí baixa de novo.
+  const { partida } = await a.comecar();
+  await a.terminar(jogar(partida, "k9"));
+  assert.equal((await outra.conferirPessoa("ana")).partidas.length, 4);
+  assert.equal(lidas, 2);
+});
+
+test("minhas partidas: as últimas, com o adversário, o placar e o que mudou", async () => {
+  const { aparelho } = mundo(), a = aparelho();
+  const jogadas = [];
+  for (let i = 0; i < 3; i++) {
+    const { partida } = await a.comecar(), reg = jogar(partida, `m${i}`);
+    await a.terminar(reg);
+    jogadas.push({ partida, reg });
+  }
+  const r = await a.minhasPartidas();
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual(r.partidas.map((p) => p.n), [3, 2, 1]);
+  const p = r.partidas[0], { partida, reg } = jogadas[2], d = R.decodificar(reg.c);
+  assert.deepEqual(p, { n: 3, em: partida.em, r: reg.r, mudou: K.aplicar(partida.antes, reg.r) - partida.antes, nivel: partida.nivel, rival: partida.rival.nome, placar: R.comparar(d.a, d.b, d.disputa).placar });
+});
+
+test("partida largada no meio aparece sem placar, para não mostrar uma derrota com mais duelos ganhos", async () => {
+  const { aparelho } = mundo(), a = aparelho();
+  for (let i = 0; i < 40; i++) {
+    const { partida } = await a.comecar(), reg = jogar(partida, `s${i}`);
+    if (reg.r !== "v") { await a.terminar(reg); continue; }
+    await a.terminar({ ...reg, r: "d" });
+    const [p] = (await a.minhasPartidas()).partidas;
+    assert.deepEqual([p.r, p.rival, p.placar], ["d", partida.rival.nome, undefined]);
+    return;
+  }
+  assert.fail("não saiu vitória");
+});

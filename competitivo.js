@@ -9,7 +9,7 @@
 
   // Gravada em cada partida. Aumente ao mudar qualquer número daqui: partidas antigas deixam de ser conferidas.
   const VERSAO = 1;
-  const VITORIA = 30, DERROTA = 25, POR_DIA = 10, PRAZO = 600000;
+  const VITORIA = 30, DERROTA = 25, POR_DIA = 10, PRAZO = 600000, NO_RANKING = 50;
 
   // Nomes inventados. Nenhum é de uma pessoa de verdade.
   const ROBOS = ["Zé Prancheta", "Dona Tática", "Pipoca", "Professor Retranca", "Tia do Apito", "Seu Escanteio", "Marreta", "Caneleira",
@@ -97,6 +97,36 @@
   function registroDe(partida, eu) {
     const c = R.codificar({ ids: partida.ids, reserva: partida.reserva, disputa: partida.disputa, a: { nome: eu.nome || "Jogador", time: eu.time, tempo: eu.tempo }, b: partida.rival });
     return { n: partida.n, r: julgarCodigo(c), nivel: partida.nivel, c };
+  }
+
+  // ---------- Conferência e ranking ----------
+  // Outro aparelho refaz a partida: "confere", "nao" (não confere) ou "sem" (a base ou as regras mudaram desde então).
+  function conferirRegistro(uid, p, marca) {
+    if (!p) return "sem";
+    // Ninguém ganha nada registrando a própria derrota.
+    if (p.r === "d") return "confere";
+    if (p.versao !== VERSAO || p.marca !== marca) return "sem";
+    const d = R.decodificar(p.c);
+    if (!d || !d.b) return "nao";
+    const q = montar(uid, p.n, p.em, p.antes);
+    const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const lado = (j) => [j.nome, Math.round(j.tempo), j.time.map((x) => [x.v, x.s, x.n, Boolean(x.x)])];
+    // Os times só com quem está na base, e no máximo um jogador do sorteio de troca.
+    const troca = d.a.time.filter((x) => !q.ids.includes(x.s)).length;
+    const certo = igual([d.ids, d.reserva, R.disputaDe(d.disputa)], [q.ids, q.reserva, q.disputa]) && p.nivel === q.nivel &&
+      igual(lado(d.b), lado(q.rival)) && troca <= 1 && !d.a.time.some((x) => x.x) && julgarCodigo(p.c) === p.r;
+    return certo ? "confere" : "nao";
+  }
+  // Uma partida que não confere pesa mais que todas as outras.
+  const resumirConferencia = (lista) => (lista.includes("nao") ? "nao" : lista.includes("sem") ? "sem" : "confere");
+
+  // O que vem de compRanking: do maior para o menor, empate na mesma posição, nomes iguais numerados.
+  function classificar(ranking, euUid) {
+    const quem = Dia.nomes(ranking);
+    const lista = [...quem].map(([uid, nome]) => ({ uid, nome, t: Number(ranking[uid].t) || 0, eu: uid === euUid }))
+      .sort((a, b) => b.t - a.t || a.nome.localeCompare(b.nome, "pt-BR"));
+    lista.forEach((x, i) => (x.posicao = i && lista[i - 1].t === x.t ? lista[i - 1].posicao : i + 1));
+    return lista;
   }
 
   // Guardado no aparelho: "comp" é a partida em andamento; "compPendente", o fim que ainda não chegou ao banco;
@@ -220,10 +250,61 @@
       return { tipo: "continuar", salvo, partida: jogo.adv === "robo" ? montar(u.uid, jogo.n, jogo.em, jogo.antes) : { uid: u.uid, n: jogo.n, em: jogo.em, antes: jogo.antes, sala: jogo.sala, lado: jogo.lado } };
     }
 
-    return { estado, comecar, terminar, reenviar, retomar, servidor };
+    async function entrarNoRanking() {
+      const s = await estado();
+      if (!s.ok) return s;
+      if (!s.eu) return { ok: false, motivo: "semjogo" };
+      const r = await banco.gravar({ [`compRanking/${s.uid}`]: { nome: pessoa().nome, t: s.t } });
+      return r.ok ? { ok: true } : falha(r);
+    }
+    async function sairDoRanking() {
+      const u = pessoa();
+      if (!u) return { ok: false, motivo: "conta" };
+      const r = await banco.gravar({ [`compRanking/${u.uid}`]: null });
+      return r.ok ? { ok: true } : falha(r);
+    }
+    async function ranking() {
+      const u = pessoa();
+      if (!u) return { ok: false, motivo: "conta" };
+      const r = await banco.ler("compRanking", { orderBy: "t", limitToLast: NO_RANKING });
+      return r.ok ? { ok: true, lista: classificar(r.valor || {}, u.uid) } : falha(r);
+    }
+
+    // Confere as partidas guardadas de alguém. Fica no aparelho até a pessoa jogar de novo ou a base mudar.
+    async function conferirPessoa(uid) {
+      const lido = await banco.ler(`comp/${uid}/eu`);
+      if (!lido.ok) return falha(lido);
+      const eu = lido.valor;
+      if (!eu) return { ok: true, status: "confere", partidas: [] };
+      const chave = [eu.n, eu.v, eu.d, eu.e, VERSAO, marca()].join(":"), feitas = ler("compConf", {});
+      if (feitas[uid] && feitas[uid].chave === chave) return { ok: true, ...feitas[uid] };
+      const p = await banco.ler(`comp/${uid}/p`);
+      if (!p.ok) return falha(p);
+      // Vagas numeradas: o banco pode devolver uma lista com buracos.
+      const partidas = Object.values(p.valor || {}).filter(Boolean).map((x) => ({ n: x.n, r: x.r, status: conferirRegistro(uid, x, marca()) })).sort((a, b) => b.n - a.n);
+      const feito = { chave, status: resumirConferencia(partidas.map((x) => x.status)), partidas };
+      // Cabem as pessoas de um ranking: quem não foi visto há mais tempo sai.
+      guardar("compConf", Object.fromEntries([...Object.entries(ler("compConf", {})).filter(([k]) => k !== uid), [uid, feito]].slice(-NO_RANKING)));
+      return { ok: true, ...feito };
+    }
+
+    // Para a tela "Minhas partidas". As que ficaram pela metade não têm registro.
+    async function minhasPartidas() {
+      const u = pessoa();
+      if (!u) return { ok: false, motivo: "conta" };
+      const lido = await banco.ler(`comp/${u.uid}/p`);
+      if (!lido.ok) return falha(lido);
+      const partidas = Object.values(lido.valor || {}).filter(Boolean).sort((a, b) => b.n - a.n).map((p) => {
+        const d = p.c ? R.decodificar(p.c) : null;
+        return { n: p.n, em: p.em, r: p.r, mudou: aplicar(p.antes, p.r) - p.antes, ...(d && d.b ? { nivel: p.nivel, rival: d.b.nome, ...(julgarCodigo(p.c) === p.r ? { placar: R.comparar(d.a, d.b, d.disputa).placar } : {}) } : {}) };
+      });
+      return { ok: true, partidas };
+    }
+
+    return { estado, comecar, terminar, reenviar, retomar, servidor, minhasPartidas, entrarNoRanking, sairDoRanking, ranking, conferirPessoa };
   }
 
-  const api = { VERSAO, VITORIA, DERROTA, POR_DIA, PRAZO, ROBOS, semente, aplicar, teto, nivelDaPartida, modoDe, robo, partidaDe, montar, julgarCodigo, registroDe, criar };
+  const api = { VERSAO, VITORIA, DERROTA, POR_DIA, PRAZO, NO_RANKING, ROBOS, semente, aplicar, teto, nivelDaPartida, modoDe, robo, partidaDe, montar, julgarCodigo, registroDe, conferirRegistro, resumirConferencia, classificar, criar };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.Competitivo = api;
 })(typeof window !== "undefined" ? window : globalThis);
