@@ -178,8 +178,9 @@
   const salvar = () => guardar(ondeGuardar(P), P);
 
   // `p`: a partida montada por competitivo.js. Já está gravada no banco quando chega aqui.
+  // `treino` só existe em partidas guardadas antes da v=27: elas ainda terminam, mas não começam novas.
   function iniciarComp(p) {
-    P = { modo: "comp", treino: Boolean(p.treino), uid: p.uid, n: p.n, em: p.em, antes: p.antes, nivel: p.nivel, disputa: p.disputa, pacote: p.pacote, ids: p.ids, reserva: p.reserva, rival: p.rival,
+    P = { modo: "comp", versao: p.versao, uid: p.uid, n: p.n, em: p.em, antes: p.antes, nivel: p.nivel, disputa: p.disputa, pacote: p.pacote, ids: p.ids, reserva: p.reserva, rival: p.rival,
       rodada: 0, atual: p.ids[0], trocou: false, fase: "modo", fim: 0, tempo: 0, time: [], ultimo: null, passou: false, contestados: [] };
     salvar();
     telaRodada();
@@ -640,7 +641,7 @@
         h("button", { class: "acao segunda", type: "button", onclick: () => telaMeuTime(jogo, jogo.eu) }, "Desafiar um amigo com este time"));
     } else if (jogo.modo === "comp") {
       const aviso = h("p", { class: "recado", role: "alert" });
-      itens.push(compTela.faixaDoFim(jogo.envio), h("button", { class: "acao", type: "button", onclick: () => (jogo.treino ? compTela.treinar(jogo.antes) : compTela.jogar((t) => (aviso.textContent = t))) }, "Jogar outra"), aviso);
+      itens.push(compTela.faixaDoFim(jogo.envio), h("button", { class: "acao", type: "button", onclick: () => compTela.jogar((t) => (aviso.textContent = t)) }, "Jogar outra"), aviso);
     } else if (jogo.modo === "vivo" || jogo.modo === "assistindo") {
       itens.push(...jogo.acoes());
     } else if (jogo.reg) {
@@ -1329,7 +1330,7 @@
   // "Jogar contra o computador" da aba Competir, para quem não tem conta: as últimas escolhas de quem joga.
   const jogarComputador = () => { const p = preferencias(); iniciar({ modo: "pc", nivel: p.nivel, pacote: p.pacote, disputa: disputaDaPartida(p), tipo: p.tipo, fama: p.fama }); };
   const compTela = window.CompetitivoTela.criar({ h, icone, cabeca, pagina, mostrar, menu, conta, botaoEntrar, aoTrocarConta, quandoSair: (f) => aoSair.push(f), limparEndereco, ler, comp: competitivo, garantirTermos, iniciarComp, continuarComp, jogarComputador,
-    desenho: window.ArenasTela.desenho, barraDeTrofeus: (...x) => aoVivo.barraDeTrofeus(...x), busca: () => aoVivo.busca, abrirSalaComp: (sala, lado) => aoVivo.irParaSala(sala, lado), liberarTreino: () => liberarDesafio("comp") });
+    desenho: window.ArenasTela.desenho, barraDeTrofeus: (...x) => aoVivo.barraDeTrofeus(...x), busca: () => aoVivo.busca, abrirSalaComp: (sala, lado) => aoVivo.irParaSala(sala, lado) });
   const assistir = window.AssistirTela.criar({ h, cabeca, pagina, botao, vestir, veste, mostrar, avisar, quandoSair: (f) => aoSair.push(f), aCada, ler, telaDuelos, conta, banco, bancoUrl: window.DUELO_BANCO, rotuloDe, vence, VAGA, desenharMaletas: (...x) => maletas.desenharMaletas(...x) });
   const turma = window.GruposTela.criar({ h, numero, cabeca, pagina, vazio, telaDeEntrada, Cena, medalha, barraDeTrofeus: (...x) => aoVivo.barraDeTrofeus(...x), mostrar, avisar, quandoSair: (f) => aoSair.push(f), ler, guardar, escolha, iniciar, retomar, telaInicio, limparEndereco, compartilhar, linkDe, quemDava, contestados,
     quadraDe: (time) => Quadra.desenhar(h, naQuadra(R.escalar(time)), { compacta: true, forca: true, botao }), conta, banco, botaoEntrar, aoTrocarConta, garantirTermos, menu, icone, trofeus, jogarAoVivo: (gid) => aoVivo.telaCriar({ grupo: gid }), avisarDesafios: (...x) => aoVivo.avisarDesafios(...x), avisarPartidas: assistir.partidas });

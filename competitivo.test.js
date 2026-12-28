@@ -9,18 +9,20 @@ const rng = (texto) => Dia.gerador(V.sementeDe(texto));
 const sementes = (n, prefixo = "s") => Array.from({ length: n }, (_, i) => K.semente(`${prefixo}${i}`, i + 1, 1798000000000 + i));
 
 test("o teto do robô sobe com os troféus e para em 100", () => {
-  assert.deepEqual([0, 9, 10, 50, 100, 200, 350, 500, 700, 899, 900, 5000].map(K.teto), [10, 10, 11, 15, 20, 30, 45, 60, 80, 99, 100, 100]);
+  assert.deepEqual([0, 28, 29, 50, 400, 800, 1200, 1600, 2000, 2571, 2572, 5000].map((t) => K.teto(t)), [10, 10, 11, 11, 24, 38, 52, 66, 80, 99, 100, 100]);
+  // As partidas da versão 1 continuam com o robô que tinham.
+  assert.deepEqual([0, 50, 200, 899, 900].map((t) => K.teto(t, 1)), [10, 15, 30, 99, 100]);
 });
 
 test("o nível da partida fica entre o teto menos 10 e o teto, com os dois extremos", () => {
-  for (const trofeus of [0, 5, 50, 140, 905]) {
+  for (const trofeus of [0, 5, 50, 140, 905, 2600]) {
     const teto = K.teto(trofeus), saiu = new Set();
     const sorte = rng(`nivel${trofeus}`);
     for (let i = 0; i < 600; i++) saiu.add(K.nivelDaPartida(sorte, trofeus));
     assert.deepEqual([...saiu].sort((a, b) => a - b), Array.from({ length: 11 }, (_, i) => teto - 10 + i), `${trofeus} troféus`);
   }
-  assert.equal(K.nivelDaPartida(() => 0, 50), 5);
-  assert.equal(K.nivelDaPartida(() => 0.999999, 50), 15);
+  assert.equal(K.nivelDaPartida(() => 0, 400), 14);
+  assert.equal(K.nivelDaPartida(() => 0.999999, 400), 24);
 });
 
 test("o sorteio traz todos os tipos e disputas, nunca maletas, e velho só em clube e época", () => {
@@ -49,20 +51,20 @@ test("a mesma semente dá a mesma partida em qualquer aparelho, sem usar o acaso
 
 test("a partida respeita o modo sorteado, o nível dos troféus e tem um robô da lista", () => {
   for (const s of sementes(200, "p")) {
-    const p = K.partidaDe(s, 50), m = K.modoDe(s);
+    const p = K.partidaDe(s, 400), m = K.modoDe(s);
     assert.equal(p.disputa, m.disputa);
     assert.equal(R.tipoDe(p.ids), m.tipo);
     if (m.pacote) assert.equal(R.sorteioDe(p.ids[0]).pacote, m.pacote);
     assert.equal(p.ids.length, 5);
     assert.ok(!p.ids.includes(p.reserva));
-    assert.ok(p.nivel >= 5 && p.nivel <= 15, String(p.nivel));
+    assert.ok(p.nivel >= 14 && p.nivel <= 24, String(p.nivel));
     assert.ok(K.ROBOS.includes(p.rival.nome), p.rival.nome);
   }
 });
 
 test("todo modo sorteado passa por codificar e decodificar", () => {
   for (const s of sementes(600, "cod")) {
-    const p = K.partidaDe(s, 900);
+    const p = K.partidaDe(s, 2600);
     const c = R.codificar({ ids: p.ids, reserva: p.reserva, disputa: p.disputa, a: p.rival, b: p.rival });
     assert.ok(c.length < 2400, String(c.length));
     const d = R.decodificar(c);
@@ -244,12 +246,12 @@ test("recusa das regras aparece como recusa", async () => {
   assert.deepEqual(await aparelho(0, null).comecar(), { ok: false, motivo: "conta" });
 });
 
-test("dez por dia: a 11ª não começa, e no dia seguinte começa", async () => {
+test("sem limite por dia: a 11ª também vale, e no dia seguinte a conta recomeça", async () => {
   const { banco, aparelho, relogio } = mundo(), a = aparelho();
   banco.gravarEm("comp/ana/eu", { t: 100, n: 10, v: 5, d: 5, e: 0, dia: Dia.numero(relogio.agora), hoje: 10 });
   assert.equal((await a.estado()).hoje, 10);
-  assert.deepEqual(await a.comecar(), { ok: false, motivo: "limite" });
-  assert.equal(banco.pedidos.length, 0);
+  assert.equal((await a.comecar()).ok, true);
+  assert.deepEqual([eu(banco).hoje, eu(banco).n, eu(banco).t], [11, 11, 75]);
   relogio.agora += 86400000;
   assert.equal((await a.estado()).hoje, 0);
   assert.equal((await a.comecar()).ok, true);
@@ -406,6 +408,20 @@ test("robô trocado por um mais fraco, ou sorteio, nível ou troféus falsos nã
   assert.equal(K.conferirRegistro("ana", { ...registro, antes: registro.antes + 500 }, MARCA), "nao", "troféus de antes");
   assert.equal(K.conferirRegistro("ana", { ...registro, em: registro.em + 1 }, MARCA), "nao", "outro horário");
   assert.equal(K.conferirRegistro("bia", registro, MARCA), "nao", "partida de outra pessoa");
+});
+
+test("uma partida da versão 1, com o robô de antes, ainda termina e confere", async () => {
+  const { banco, aparelho } = mundo(), a = aparelho();
+  banco.gravarEm("comp/ana/eu", { t: 500, n: 6, v: 5, d: 1, e: 0, dia: 0, hoje: 0 });
+  const { partida } = await a.comecar(), antiga = K.montar("ana", partida.n, partida.em, 500, 1);
+  assert.ok(antiga.nivel >= 50 && partida.nivel <= 27, `${antiga.nivel} e ${partida.nivel}`);
+  // O que a v=26 deixava guardado no aparelho não dizia a versão.
+  const { versao, ...registro } = jogar({ ...antiga, versao: undefined });
+  await a.terminar(registro);
+  const gravado = Object.values(banco.pegar("comp/ana/p")).find((p) => p && p.n === partida.n);
+  assert.equal(gravado.versao, 1);
+  assert.equal(K.conferirRegistro("ana", gravado, MARCA), "confere");
+  assert.equal(K.conferirRegistro("ana", { ...gravado, versao: 2 }, MARCA), gravado.r === "d" ? "confere" : "nao");
 });
 
 test("base ou versão mudada dá sem conferir, mas derrota não precisa de conferência", async () => {
@@ -689,7 +705,7 @@ function tela(extra) {
     h, icone: () => "", cabeca: () => h("header"), pagina: (...x) => h("div", null, ...x), mostrar: (x) => (feito.tela = x), menu: nada,
     conta: { atual: () => ({ uid: "ana", nome: "Ana" }), ligada: true }, botaoEntrar: () => h("button"), aoTrocarConta: nada, quandoSair: nada, limparEndereco: nada,
     ler: (k, padrao) => padrao, garantirTermos: async () => true, iniciarComp: (p) => feito.iniciadas.push(p), continuarComp: nada, jogarComputador: nada,
-    desenho: () => h("svg"), barraDeTrofeus: nada, busca: () => ({}), abrirSalaComp: nada, liberarTreino: () => true, ...extra,
+    desenho: () => h("svg"), barraDeTrofeus: nada, busca: () => ({}), abrirSalaComp: nada, ...extra,
   });
   const botao = (texto, no = feito.tela) => (!no || typeof no !== "object" ? null : no.tag === "button" && no.kids.includes(texto) ? no : no.kids.reduce((achado, k) => achado || botao(texto, k), null));
   return { ...t, feito, botao };
@@ -707,7 +723,7 @@ test("Jogar com resultado por enviar avisa, sem falar em outro aparelho nem proc
 });
 
 test("Cancelar antes de o robô entrar não grava partida, e depois o botão some", async () => {
-  const base = { pendente: async () => false, retomar: async () => ({ tipo: "nada" }), estado: async () => ({ ok: true, hoje: 0, aberta: false }), reenviar: async () => null };
+  const base = { pendente: async () => false, retomar: async () => ({ tipo: "nada" }), estado: async () => ({ ok: true, hoje: 15, aberta: false }), reenviar: async () => null };
   let comecou = 0;
   const t = tela({ comp: { ...base, procurar: async () => { t.botao("Cancelar").onclick(); return { tipo: "robo" }; }, comecar: async () => { comecou++; return { ok: true, partida: {} }; } } });
   await t.jogar(() => {});
@@ -717,13 +733,4 @@ test("Cancelar antes de o robô entrar não grava partida, e depois o botão som
   const u = tela({ comp: { ...base, procurar: async () => ({ tipo: "robo" }), comecar: async () => { sumiu = u.botao("Cancelar").hidden; return { ok: true, partida: { n: 1 } }; } } });
   await u.jogar(() => {});
   assert.deepEqual([sumiu, u.feito.iniciadas.length], [true, 1]);
-});
-
-test("Treinar não começa por cima de um desafio do dia sem a pessoa liberar", () => {
-  const nao = tela({ comp: {}, liberarTreino: () => false });
-  nao.treinar(0);
-  assert.equal(nao.feito.iniciadas.length, 0);
-  const sim = tela({ comp: {} });
-  sim.treinar(0);
-  assert.equal(sim.feito.iniciadas.length, 1);
 });

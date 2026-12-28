@@ -41,15 +41,16 @@ test("só as 3 primeiras partidas do dia entre os mesmos dois valem, em qualquer
 });
 
 test("arena segue o melhor momento do mês, e a lista só tem quem é do grupo", () => {
-  assert.deepEqual([0, 99, 100, 350, 699, 5000].map((n) => T.arenaDe(n).nome), ["Várzea", "Várzea", "Estadual", "Continental", "Mundial", "Lenda"]);
-  const jogos = [...Array.from({ length: 4 }, (_, i) => jogo(i, "ana", `r${i}`, "a")), jogo(4, "ana", "bia", "b"), jogo(5, "ana", "caio", "b")];
+  assert.deepEqual([0, 399, 400, 1200, 1999, 5000].map((n) => T.arenaDe(n).nome), ["Várzea", "Várzea", "Estadual", "Continental", "Mundial", "Lenda"]);
+  const jogos = [...Array.from({ length: 22 }, (_, i) => jogo(i, "ana", `r${i}`, "a")), jogo(22, "ana", "bia", "b"), jogo(23, "ana", "caio", "b")];
   const { pessoas, mudou } = T.calcular(jogos), lista = T.classificar(pessoas, { ana: { nome: "Ana", em: 1 }, bia: { nome: "Bia", em: 2 }, caio: { nome: "Caio", em: 3 }, davi: { nome: "Davi", em: 4 } });
   assert.deepEqual(lista.map((x) => x.nome).sort(), ["Ana", "Bia", "Caio"]);
   const ana = lista.find((x) => x.uid === "ana");
-  assert.ok(ana.trofeus < 100 && ana.pico >= 100);
+  assert.ok(ana.trofeus < 400 && ana.pico >= 400);
   assert.equal(ana.arena, "Estadual");
-  assert.deepEqual(jogos.map((p) => mudou.get(p.sala).subiu.a), [undefined, undefined, undefined, "Estadual", undefined, undefined]);
-  assert.deepEqual(lista.map((x) => x.posicao), [1, 2, 3]);
+  assert.deepEqual(jogos.map((p) => mudou.get(p.sala).subiu.a), [...Array(21).fill(undefined), "Estadual", undefined, undefined]);
+  // Bia e Caio ganharam da mesma pessoa com o ajuste máximo: empatam.
+  assert.deepEqual(lista.map((x) => x.posicao), [1, 2, 2]);
 });
 
 test("retrospecto da partida ao vivo: conta uma vez, e quem sumiu perde", () => {

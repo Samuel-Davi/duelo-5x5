@@ -11,7 +11,7 @@
   const L = raiz.MaletasVivo || (no ? require("./maletas-vivo.js") : null);
 
   const VITORIA = 30, DERROTA = -25, AJUSTE = 15, POR_DIA = 3;
-  const ARENAS = [["Várzea", 0], ["Estadual", 100], ["Nacional", 200], ["Continental", 350], ["Mundial", 500], ["Lenda", 700]].map(([nome, de]) => ({ nome, de }));
+  const ARENAS = [["Várzea", 0], ["Estadual", 400], ["Nacional", 800], ["Continental", 1200], ["Mundial", 1600], ["Lenda", 2000]].map(([nome, de]) => ({ nome, de }));
   const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
   const BRASILIA = 10800000;
 

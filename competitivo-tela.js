@@ -5,14 +5,13 @@
 
   const RECADOS = {
     rede: "Precisa de internet para valer troféus.",
-    limite: "Hoje você já jogou as 10 partidas que valem. Amanhã tem mais.",
     recusado: "Não deu para começar. Tente de novo. Se continuar, confira a data e a hora do celular.",
     conta: "Entre na sua conta para valer troféus.",
     pendente: "O resultado da última partida ainda não foi enviado. Confira a internet e tente de novo.",
   };
   const PERDIDA = "Sua última partida ficou pela metade e contou como derrota.";
 
-  function criar({ h, icone, cabeca, pagina, mostrar, menu, conta, botaoEntrar, aoTrocarConta, quandoSair, limparEndereco, ler, comp, garantirTermos, iniciarComp, continuarComp, jogarComputador, desenho, barraDeTrofeus, busca, abrirSalaComp, liberarTreino }) {
+  function criar({ h, icone, cabeca, pagina, mostrar, menu, conta, botaoEntrar, aoTrocarConta, quandoSair, limparEndereco, ler, comp, garantirTermos, iniciarComp, continuarComp, jogarComputador, desenho, barraDeTrofeus, busca, abrirSalaComp }) {
     // ---------- Começar ----------
     let ocupado = false;
     // `aviso` recebe o recado quando a partida não começa.
@@ -29,7 +28,6 @@
         const s = await comp.estado();
         if (!s.ok) return aviso(RECADOS[s.motivo]);
         if (s.aberta && !confirm("Há uma partida aberta em outro aparelho. Começar aqui encerra a de lá como derrota.")) return;
-        if (s.hoje >= K.POR_DIA) return aviso(RECADOS.limite);
         await procurar();
       } finally { ocupado = false; }
     }
@@ -64,13 +62,6 @@
       if (!r.ok) return telaCompetir(RECADOS[r.motivo]);
       iniciarComp(r.partida);
     }
-    // Sem valer: a mesma partida, sem gravar nada.
-    function treinar(trofeus = 0) {
-      // Um desafio do dia aberto não pode sumir por baixo do treino.
-      if (!liberarTreino()) return;
-      const semente = `treino:${Math.random()}`;
-      iniciarComp({ ...K.partidaDe(semente, trofeus), antes: trofeus, treino: true });
-    }
 
     // ---------- Fim ----------
     // Manda o resultado na hora, sem esperar a animação dos duelos. `partida` é a do jogo.js; `eu`: { nome, time, tempo }.
@@ -90,7 +81,7 @@
       const a = T.arenaDe(antes), b = T.arenaDe(total);
       return a === b ? null : `Você ${total > antes ? "subiu" : "caiu"} para a ${b.nome}.`;
     }
-    // O quadro de troféus do resultado. `envio` é a promessa de enviar(); no treino não há envio.
+    // O quadro de troféus do resultado. `envio` é a promessa de enviar(); num treino guardado de antes da v=27 não há envio.
     function faixaDoFim(envio) {
       const caixa = h("div", { class: "comp-fim", role: "status" });
       if (!envio) {
@@ -147,26 +138,24 @@
           h("p", { class: "nota-local" }, "Contra o computador não vale troféus."));
       }
       const guardado = ler("compEu", null);
-      let total = guardado && guardado.uid === eu.uid ? guardado.t : null, hoje = 0;
+      let total = guardado && guardado.uid === eu.uid ? guardado.t : null;
       let quadro = quadroDaArena(total);
       const salvo = () => { const c = ler("comp", null); return c && c.uid === eu.uid; };
       const recado = h("p", { class: "recado", role: "alert" }, typeof mensagem === "string" ? mensagem : null), contagem = h("p", { class: "comp-hoje" });
       const botao = h("button", { class: "acao grande", type: "button", onclick: () => {
         recado.textContent = "";
-        if (hoje >= K.POR_DIA && !salvo()) return treinar(total || 0);
         jogar((texto) => { recado.textContent = texto; atualizar(); });
       } });
-      const rotular = () => (botao.textContent = salvo() ? "Continuar a partida" : hoje >= K.POR_DIA ? "Treinar sem valer" : "Jogar");
+      const rotular = () => (botao.textContent = salvo() ? "Continuar a partida" : "Jogar");
       async function atualizar() {
         const s = await comp.estado();
         if (!aqui || !conta.atual() || conta.atual().uid !== eu.uid) return;
         if (!s.ok) { contagem.textContent = ""; if (!recado.textContent) recado.textContent = RECADOS.rede; return rotular(); }
         total = s.t;
-        hoje = s.hoje;
         const novo = quadroDaArena(total);
         quadro.replaceWith(novo);
         quadro = novo;
-        contagem.textContent = hoje >= K.POR_DIA ? `Hoje: ${K.POR_DIA} de ${K.POR_DIA} valendo. Amanhã tem mais.` : `Hoje: ${hoje} de ${K.POR_DIA} valendo`;
+        contagem.textContent = `Hoje: ${s.hoje} ${s.hoje === 1 ? "partida" : "partidas"}`;
         rotular();
       }
       rotular();
@@ -267,7 +256,7 @@
         h("b", { class: "total" }, sinal(p.mudou), h("span", { class: "so-leitor" }, " troféus"))))));
     }
 
-    return { telaCompetir, jogar, treinar, enviar, desistir, enviarSala, acoesDaSala, faixaDoFim, RECADOS, PERDIDA };
+    return { telaCompetir, jogar, enviar, desistir, enviarSala, acoesDaSala, faixaDoFim, RECADOS, PERDIDA };
   }
 
   raiz.CompetitivoTela = { criar };

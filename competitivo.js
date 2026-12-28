@@ -8,8 +8,9 @@
   const V = raiz.Vivo || (no ? require("./vivo.js") : null);
 
   // Gravada em cada partida. Aumente ao mudar qualquer número daqui: partidas antigas deixam de ser conferidas.
-  const VERSAO = 1;
-  const VITORIA = 30, DERROTA = 25, POR_DIA = 10, PRAZO = 600000, NO_RANKING = 50;
+  // Da 1 para a 2 só mudou o teto do robô, então as da 1 ainda são refeitas (`teto`).
+  const VERSAO = 2;
+  const VITORIA = 30, DERROTA = 25, PRAZO = 600000, NO_RANKING = 50;
   // A busca de adversário: quanto se espera, até quando uma entrada vale e quanto quem criou a sala aguarda o outro
   // entrar. As regras do banco fecham a sala aos 8 segundos.
   const ESPERA = 10000, FRESCO = 12000, ENTRAR = 10000;
@@ -25,8 +26,9 @@
   const aplicar = (total, r) => (r === "v" ? total + VITORIA : r === "d" ? Math.max(0, total - DERROTA) : total);
 
   // ---------- Sorteio ----------
-  const teto = (trofeus) => Math.min(100, 10 + Math.floor(trofeus / 10));
-  const nivelDaPartida = (rng, trofeus) => teto(trofeus) - 10 + Math.floor(rng() * 11);
+  // Acompanha as faixas das arenas: 80 na entrada da Lenda. As regras do banco repetem esta conta.
+  const teto = (trofeus, versao = VERSAO) => Math.min(100, 10 + Math.floor(versao === 1 ? trofeus / 10 : (trofeus * 7) / 200));
+  const nivelDaPartida = (rng, trofeus, versao) => teto(trofeus, versao) - 10 + Math.floor(rng() * 11);
 
   // O tipo de partida. Sem Maletas; idade só existe no sorteio de clube e época.
   function modoDe(s) {
@@ -76,18 +78,18 @@
   }
 
   // Tudo o que a partida tem, a partir da semente e dos troféus de antes: jogar e conferir usam a mesma conta.
-  function partidaDe(s, trofeus) {
+  function partidaDe(s, trofeus, versao = VERSAO) {
     const modo = modoDe(s), rng = sorte(`${s}:sorteio`);
     const { ids, reserva } = modo.tipo === "letra" ? R.sortearLetras(rng, []) : R.sortear(modo.pacote, rng, [], [], modo.tipo === "clube");
-    const nivel = nivelDaPartida(sorte(`${s}:nivel`), trofeus);
+    const nivel = nivelDaPartida(sorte(`${s}:nivel`), trofeus, versao);
     const rival = { nome: um(ROBOS, sorte(`${s}:nome`)), ...robo(ids, nivel, sorte(`${s}:time`), modo.disputa) };
-    return { ...modo, ids, reserva, nivel, rival };
+    return { ...modo, ids, reserva, nivel, rival, versao };
   }
 
 
   // ---------- A partida no banco ----------
   // O que a partida de um número tem: jogar e conferir refazem a mesma.
-  const montar = (uid, n, em, antes) => ({ ...partidaDe(semente(uid, n, em), antes), uid, n, em, antes });
+  const montar = (uid, n, em, antes, versao) => ({ ...partidaDe(semente(uid, n, em), antes, versao), uid, n, em, antes });
 
   // O resultado sai do código da partida, com a mesma conta da tela de duelos: "v", "d" ou "e".
   function julgarCodigo(c) {
@@ -99,7 +101,7 @@
   // `eu`: { nome, time, tempo } de quem jogou.
   function registroDe(partida, eu) {
     const c = R.codificar({ ids: partida.ids, reserva: partida.reserva, disputa: partida.disputa, a: { nome: eu.nome || "Jogador", time: eu.time, tempo: eu.tempo }, b: partida.rival });
-    return { n: partida.n, r: julgarCodigo(c), nivel: partida.nivel, c };
+    return { n: partida.n, r: julgarCodigo(c), nivel: partida.nivel, versao: partida.versao, c };
   }
 
   // ---------- Conferência e ranking ----------
@@ -109,11 +111,11 @@
     if (!p) return "sem";
     // Ninguém ganha nada registrando a própria derrota.
     if (p.r === "d") return "confere";
-    if (p.versao !== VERSAO || p.marca !== marca) return "sem";
+    if (![1, VERSAO].includes(p.versao) || p.marca !== marca) return "sem";
     if (p.sala) return "sala";
     const d = R.decodificar(p.c);
     if (!d || !d.b) return "nao";
-    const q = montar(uid, p.n, p.em, p.antes);
+    const q = montar(uid, p.n, p.em, p.antes, p.versao);
     const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     const lado = (j) => [j.nome, Math.round(j.tempo), j.time.map((x) => [x.v, x.s, x.n, Boolean(x.x)])];
     // Os times só com quem está na base, e no máximo um jogador do sorteio de troca.
@@ -170,15 +172,9 @@
         return { ok: true, partida };
       };
       guardar("comp", { uid, n, fase: "comecando" });
-      let cheio = false;
       // O dia é o do servidor. Se o relógio daqui estiver errado, a gravação é recusada e tentamos o dia vizinho.
       for (const dia of [hojeAqui, hojeAqui - 1, hojeAqui + 1]) {
         const hoje = eu && eu.dia === dia ? eu.hoje + 1 : 1;
-        if (hoje > POR_DIA) {
-          cheio = true;
-          if (dia === hojeAqui) break;
-          continue;
-        }
         const t0 = agora();
         const mapa = {
           [`comp/${uid}/eu`]: { t: aplicar(s.t, "d"), n, v: eu ? eu.v : 0, d: (eu ? eu.d : 0) + 1, e: eu ? eu.e : 0, dia, hoje },
@@ -201,7 +197,7 @@
         }
       }
       guardar("comp", null);
-      return { ok: false, motivo: cheio ? "limite" : "recusado" };
+      return { ok: false, motivo: "recusado" };
     }
 
     // `registro`: o que registroDe devolveu. Contra pessoa: { sala, r }.
@@ -245,7 +241,8 @@
       const feito = (total, r = jogo.r) => { lembrar(uid, total); return fim({ ok: true, r, antes: jogo.antes, total }); };
       if (jogo.r) return feito(s.t);
       const r = p.r, total = r === "v" ? jogo.antes + VITORIA : r === "e" ? jogo.antes : eu.t;
-      const registro = { n: jogo.n, em: jogo.em, antes: jogo.antes, r, versao: VERSAO, marca: marca(),
+      // Uma partida contra o robô começada antes da versão 2 não diz a versão.
+      const registro = { n: jogo.n, em: jogo.em, antes: jogo.antes, r, versao: jogo.adv === "robo" ? p.versao || 1 : VERSAO, marca: marca(),
         ...(jogo.adv === "robo" ? { nivel: p.nivel, c: p.c } : { sala: jogo.sala, lado: jogo.lado }) };
       const gravado = await banco.gravar({
         [`comp/${uid}/eu`]: { ...eu, t: total, v: eu.v + (r === "v" ? 1 : 0), e: eu.e + (r === "e" ? 1 : 0), d: eu.d - (r === "d" ? 0 : 1) },
@@ -415,7 +412,7 @@
     return { estado, comecar, terminar, terminarSala, pendente, reenviar, retomar, servidor, procurar, registrarSala, minhasPartidas, entrarNoRanking, sairDoRanking, ranking, conferirPessoa };
   }
 
-  const api = { VERSAO, VITORIA, DERROTA, POR_DIA, PRAZO, NO_RANKING, ESPERA, ENTRAR, ROBOS, semente, aplicar, teto, nivelDaPartida, modoDe, robo, partidaDe, montar, julgarCodigo, registroDe, conferirRegistro, resumirConferencia, classificar, criar };
+  const api = { VERSAO, VITORIA, DERROTA, PRAZO, NO_RANKING, ESPERA, ENTRAR, ROBOS, semente, aplicar, teto, nivelDaPartida, modoDe, robo, partidaDe, montar, julgarCodigo, registroDe, conferirRegistro, resumirConferencia, classificar, criar };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.Competitivo = api;
 })(typeof window !== "undefined" ? window : globalThis);

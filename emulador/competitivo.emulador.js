@@ -37,7 +37,7 @@ async function fim(uid, r, troca = {}) {
   const { eu, jogo } = await lerComp(uid);
   const novo = { ...eu, t: r === "v" ? jogo.antes + 30 : r === "e" ? jogo.antes : eu.t, v: eu.v + (r === "v"), e: eu.e + (r === "e"), d: eu.d - (r !== "d"), ...troca.eu };
   const teto = K.teto(jogo.antes);
-  const p = { n: jogo.n, em: jogo.em, antes: jogo.antes, r, nivel: teto - 3, versao: 1, marca: "abc123", c: "WzEsInRlc3RlIl0", ...troca.p };
+  const p = { n: jogo.n, em: jogo.em, antes: jogo.antes, r, nivel: teto - 3, versao: K.VERSAO, marca: "abc123", c: "WzEsInRlc3RlIl0", ...troca.p };
   return { [`comp/${uid}/eu`]: novo, [`comp/${uid}/jogo`]: { ...jogo, r, ...troca.jogo }, [`comp/${uid}/p/${troca.vaga ?? jogo.n % 20}`]: p, ...troca.mais };
 }
 const comecar = async (uid, troca) => juntos(uid, await inicio(uid, troca));
@@ -138,11 +138,12 @@ test("depois de 10 minutos a partida já era", async () => {
   await passa(terminar(uid, "v"), "no último minuto");
 });
 
-test("dez partidas por dia valendo, e amanhã a conta recomeça", async () => {
+test("sem limite de partidas por dia, com a contagem certa, e amanhã ela recomeça", async () => {
   const uid = await conta({ eu: { t: 100, n: 30, v: 10, d: 20, e: 0, dia: hoje(), hoje: 10 } });
-  await recusa(comecar(uid), "a 11ª");
   await recusa(comecar(uid, { eu: { hoje: 1 } }), "a 11ª fingindo ser a 1ª");
   await recusa(comecar(uid, { eu: { dia: hoje() + 1, hoje: 1 } }), "a 11ª fingindo ser amanhã");
+  await passa(comecar(uid), "a 11ª");
+  assert.equal((await lerComp(uid)).eu.hoje, 11);
   await admin.por(`comp/${uid}/eu/dia`, hoje() - 1);
   await passa(comecar(uid), "virou o dia");
   assert.equal((await lerComp(uid)).eu.hoje, 1);
@@ -184,7 +185,7 @@ test("o registro da partida só entra no fim dela, na vaga certa e sem inventar"
 });
 
 test("o robô do registro fica na faixa dos troféus de antes", async () => {
-  for (const [trofeus, fora, dentro] of [[0, [11], [0, 10]], [140, [13, 25], [14, 24]], [905, [89], [90, 100]], [1500, [89], [90, 100]]]) {
+  for (const [trofeus, fora, dentro] of [[0, [11], [0, 10]], [140, [3, 15], [4, 14]], [905, [30, 42], [31, 41]], [2571, [88, 100], [89, 99]], [2572, [89], [90, 100]], [5000, [89], [90, 100]]]) {
     const uid = await conta({ eu: { t: trofeus, n: 40, v: 40, d: 0, e: 0, dia: hoje() - 1, hoje: 1 } });
     await passa(comecar(uid));
     for (const nivel of fora) await recusa(terminar(uid, "d", { p: { nivel } }), `${trofeus}: nível ${nivel}`);
@@ -193,6 +194,14 @@ test("o robô do registro fica na faixa dos troféus de antes", async () => {
     const t2 = (await lerComp(uid)).jogo.antes, teto = K.teto(t2);
     await passa(terminar(uid, "d", { p: { nivel: teto } }), `${trofeus}: teto ${teto}`);
   }
+});
+
+test("a v=26 ainda termina: a versão 1 fica na faixa antiga, que é sempre de robô mais forte", async () => {
+  const uid = await conta({ eu: { t: 500, n: 40, v: 40, d: 0, e: 0, dia: hoje() - 1, hoje: 1 } });
+  await passa(comecar(uid));
+  for (const nivel of [20, 49, 61]) await recusa(terminar(uid, "v", { p: { versao: 1, nivel } }), `versão 1, nível ${nivel}`);
+  await recusa(terminar(uid, "v", { p: { nivel: 55 } }), "nível antigo com a versão nova");
+  await passa(terminar(uid, "v", { p: { versao: 1, nivel: 55 } }), "a partida da v=26");
 });
 
 test("ranking: entra quem quer, com o próprio total, e toda partida atualiza junto", async () => {
@@ -243,9 +252,9 @@ function aparelho(uid, desvio = 0) {
 }
 const jogar = (p) => { const x = R.montarComputador(p.ids, "dificil", Math.random, p.disputa); return K.registroDe(p, { nome: "Ana", time: x.time, tempo: x.tempo }); };
 
-test("o jogo começa e termina partidas, dentro e fora do ranking, até o limite do dia", async () => {
+test("o jogo começa e termina partidas, dentro e fora do ranking, sem limite no dia", async () => {
   const uid = await conta(), a = aparelho(uid);
-  for (let i = 1; i <= 10; i++) {
+  for (let i = 1; i <= 12; i++) {
     const r = await a.comecar();
     assert.equal(r.ok, true, `${i}: ${JSON.stringify(r)}`);
     const fim = await a.terminar(jogar(r.partida));
@@ -255,8 +264,7 @@ test("o jogo começa e termina partidas, dentro e fora do ranking, até o limite
     if (i > 3) assert.equal(await admin.ler(`compRanking/${uid}/t`), fim.total);
   }
   // Chaves numéricas voltam como lista, com buracos.
-  assert.equal(Object.values((await lerComp(uid)).p).filter(Boolean).length, 10);
-  assert.deepEqual(await a.comecar(), { ok: false, motivo: "limite" });
+  assert.equal(Object.values((await lerComp(uid)).p).filter(Boolean).length, 12);
 });
 
 test("o jogo com o relógio um dia errado ainda grava a partida", async () => {
