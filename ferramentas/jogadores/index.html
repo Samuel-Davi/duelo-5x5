@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<!-- Ferramenta do dono. Só lê os arquivos do jogo; a política abaixo impede qualquer pedido à internet. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jogadores do Duelo 5x5</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../../fontes.css">
+<link rel="stylesheet" href="tela.css">
+</head>
+<body>
+<header>
+  <h1>Jogadores do jogo</h1>
+  <p id="totais"></p>
+</header>
+<nav id="abas" aria-label="Telas"></nav>
+<main id="tela"></main>
+<p id="aviso" role="status" aria-live="polite"></p>
+<noscript>A tela precisa de JavaScript ligado no navegador.</noscript>
+<script src="../../dados.js"></script>
+<script src="../../clubes.js"></script>
+<script src="../../corpo.js"></script>
+<script src="../../regras.js"></script>
+<script src="../../temas.js"></script>
+<script src="../../conhecidos.js"></script>
+<script src="../../maletas.js"></script>
+<script src="base.js"></script>
+<script src="tela.js"></script>
+</body>
+</html>
