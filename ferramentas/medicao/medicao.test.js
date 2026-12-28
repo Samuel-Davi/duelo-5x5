@@ -73,8 +73,9 @@ test("partidas por tipo, das mais jogadas às menos, e os dias do mais novo ao m
 test("avisa quando os números não fecham ou dão um salto", () => {
   const avisos = (d) => B.resumo(d, HOJE).avisos.join("\n");
   assert.equal(avisos({ 20890: dia({ amigo: [10] }), 20891: dia({ amigo: [12, 3] }) }), "");
-  assert.match(avisos({ 20890: dia({ amigo: [10] }), 20891: dia({ amigo: { 1: 11 } }) }), /mais voltas do que chegadas/);
-  assert.match(avisos({ 20890: dia({ amigo: [10] }, { primeira: { amigo: { terminou: 11 } } }) }), /mais primeiras partidas do que chegadas/);
+  assert.equal(avisos({ 20890: dia({ amigo: [1] }), 20891: dia({ amigo: { 1: 2 } }) }), "", "uma chegada que se perdeu na rede não é fraude");
+  assert.match(avisos({ 20890: dia({ amigo: [10] }), 20891: dia({ amigo: { 1: 21 } }) }), /mais voltas do que chegadas/);
+  assert.match(avisos({ 20890: dia({ amigo: [10] }, { primeira: { amigo: { terminou: 21 } } }) }), /mais primeiras partidas do que chegadas/);
   const calmos = Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((n) => [20880 + n, dia({ direto: [20] })]));
   assert.match(avisos({ ...calmos, 20888: dia({ direto: [400] }) }), /salto/);
   assert.equal(avisos({ ...calmos, 20888: dia({ direto: [45] }) }), "");

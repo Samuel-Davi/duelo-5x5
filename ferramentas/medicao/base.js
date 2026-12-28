@@ -45,10 +45,12 @@
     // Qualquer pessoa pode somar 1 por fora do jogo. Isto mostra onde os números não fecham.
     function avisos() {
       const lista = [];
+      // Folga: uma chegada que se perdeu na rede não é repetida, mas a volta dela conta.
+      const demais = (x, c) => x > c + Math.max(5, c * 0.1);
       for (const d of dias) for (const o of ORIGENS) {
         const c = volta(d, o, 0);
-        if (["comecou", "terminou"].some((p) => passo(d, o, p) > c)) lista.push(`${data(d)}: mais primeiras partidas do que chegadas.`);
-        for (let k = 1; k <= Medida.ULTIMO && d + k <= ultimo; k++) if (volta(d + k, o, k) > c) { lista.push(`${data(d)}: mais voltas do que chegadas.`); break; }
+        if (["comecou", "terminou"].some((p) => demais(passo(d, o, p), c))) lista.push(`${data(d)}: mais primeiras partidas do que chegadas.`);
+        for (let k = 1; k <= Medida.ULTIMO && d + k <= ultimo; k++) if (demais(volta(d + k, o, k), c)) { lista.push(`${data(d)}: mais voltas do que chegadas.`); break; }
       }
       porDia.forEach((x, i) => {
         for (const [campo, nome] of [["chegaram", "chegadas"], ["partidas", "partidas"]]) {
