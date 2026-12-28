@@ -135,6 +135,9 @@ test("apagar a conta: não sobra nenhum caminho com o uid, o código da pesquisa
   await assert.rejects(b.conta.apagar(), (e) => { assert.equal(e.motivo, "grupo"); assert.deepEqual(e.grupos, [{ gid: g2, nome: "Turma" }]); return true; });
   assert.ok((await admin.ler(`usuarios/${bia}`)));
   await certo(b.banco.gravar({ [`grupos/${g2}`]: null, [`convites/${c2}`]: null, [`placar/${g2}`]: null, [`times/${g2}`]: null, [`membros/${g2}/${bia}`]: null, [`meus_grupos/${bia}/${g2}`]: "saiu" }));
+  // O competitivo: os troféus, uma partida guardada, o ranking e a fila.
+  await admin.por(`comp/${bia}`, { eu: { t: 30, n: 1, v: 1, d: 0, e: 0, dia: HOJE, hoje: 1 }, jogo: { n: 1, em: 1, antes: 0, adv: "robo", r: "v" }, p: { 1: { n: 1 } } });
+  await admin.por(`compRanking/${bia}`, { nome: "Bia", t: 30 }); await admin.por(`fila/${bia}`, { em: 1, t: 30 });
   const inicio = Date.now();
   assert.equal(await b.conta.apagar(), true);
   assert.ok(Date.now() - inicio < 8000, `${Date.now() - inicio} ms`);

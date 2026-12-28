@@ -1139,7 +1139,7 @@
 
   // ---------- Conta (opcional) ----------
   // Ao mudar os termos, subir a versão: quem já tem conta aceita de novo antes de usar o que mudou (garantirTermos).
-  const TERMOS_V = 5;
+  const TERMOS_V = 6;
   // Só troca de pessoa ou de nome redesenha a tela. O aceite de termos novos não: apagaria o que está em andamento nela.
   const aoTrocarConta = (f) => {
     const quem = (eu) => (eu ? `${eu.uid} ${eu.nome}` : "");
@@ -1233,7 +1233,7 @@
       } }, "Aceitar e continuar");
       const janela = h("dialog", { class: "aceite", "aria-labelledby": "titulo-termos", onclose: () => { janela.remove(); pronto(aceitou); } }, h("div", { class: "pilha" },
         h("h2", { id: "titulo-termos" }, "Os termos mudaram"),
-        h("p", null, "Agora quem é do grupo pode assistir, enquanto acontecem, às partidas ao vivo criadas para ele. Elas valem troféus e entram no retrospecto dos dois jogadores. Quem é do grupo vê seus troféus, suas vitórias e derrotas e as escolhas dessas partidas. Quem tem o link de uma sala ao vivo vê seu nome no jogo, suas escolhas e o resultado."),
+        h("p", null, "Chegou o modo competitivo. Os troféus de arena não zeram, sair sem terminar conta como derrota e o adversário pode ser alguém que você não conhece ou um robô. Se você aparecer no ranking, quem tem conta vê suas partidas guardadas. Também: quem é do grupo pode assistir às partidas ao vivo criadas para ele."),
         h("label", { class: "caixa-aceite" }, aceito, h("span", null, "Aceito os novos ", fora("termos.html", "Termos"), " e a ", fora("privacidade.html", "Política de Privacidade"), ".")),
         erro, aceitar, h("button", { class: "leve", type: "button", onclick: () => janela.close() }, "Agora não")));
       document.body.append(janela);

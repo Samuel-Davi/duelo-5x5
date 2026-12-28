@@ -16,6 +16,7 @@ Jogar: https://samuel-davi.github.io/duelo-5x5/
 - `termos.html`, `privacidade.html`, `textos.css`: os textos que a pessoa aceita ao criar a conta
 - `confronto.js`: retrospecto entre dois jogadores
 - `vivo.js`, `vivo-tela.js`, `vivo.css`: partidas ao vivo; `chamadas.js`: desafio aberto no grupo; `trofeus.js`: troféus do mês
+- `competitivo.js`, `competitivo-tela.js`, `competitivo.css`: o modo competitivo, com troféus de arena, robôs, fila de adversários e ranking. Para bloquear alguém do ranking, grave `bloqueados/<código da conta>` e apague `compRanking/<código da conta>`
 - `assistir.js`, `assistir-tela.js`, `assistir.css`: assistir às partidas ao vivo do grupo, inclusive as de maletas; quem joga vê um olho com quantos assistem
 - `banco.regras.json`: regras de acesso do banco (publicadas à mão no console)
 - `arenas-tela.js`, `arenas.css`: o caminho das arenas, com as próximas bloqueadas, e o cenário da arena atual no início

@@ -421,4 +421,17 @@ test("dois jogos se acham pela fila, jogam uma sala inteira, os totais mudam cer
   assert.equal(c.status, "confere", JSON.stringify(c));
 });
 
+test("o cadastro não sai deixando o competitivo para trás: some tudo junto", async () => {
+  for (const resto of ["comp", "compRanking", "fila"]) {
+    const uid = await conta();
+    await passa(comecar(uid));
+    await passa(por(uid, `compRanking/${uid}`, { nome: "Ana", t: 0 }));
+    await passa(por(uid, `fila/${uid}`, naFila(AGORA)));
+    const tudo = { [`usuarios/${uid}`]: null, [`comp/${uid}`]: null, [`compRanking/${uid}`]: null, [`fila/${uid}`]: null };
+    const { [`${resto}/${uid}`]: _, ...faltando } = tudo;
+    await recusa(juntos(uid, faltando), `deixando ${resto}`);
+    await passa(juntos(uid, tudo), "tudo junto");
+  }
+});
+
 test.after(() => admin.limpar());

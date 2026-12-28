@@ -243,7 +243,8 @@ test("quem para de ouvir não é mais avisado", async () => {
 // ---------- Apagar ----------
 const HOJE = Math.floor((Date.now() - 10800000) / 86400000);
 async function comTudo() {
-  const m = mundo(), a = m.aparelho({ local: { historico: ["x"] } });
+  const comp = { uid: "ana", n: 1 };
+  const m = mundo(), a = m.aparelho({ local: { historico: ["x"], comp, compPendente: comp, compEu: { uid: "ana", t: 30 }, compConf: { ana: {} } } });
   await a.conta.entrar();
   Object.assign(m.nuvem, { meus_grupos: { ana: { geral: "saiu", ["g".repeat(22)]: "dentro" } }, grupos: { ["g".repeat(22)]: { nome: "Turma", dono: "bia" } }, diario: { ana: { 20811: 1, 20812: 1, 20815: 1 } }, pesquisa_aceite: { ana: { pid: "p".repeat(22), v: 1 } }, plateia_chaves: { ["g".repeat(22)]: { ana: { sala: "s".repeat(22), chave: "k".repeat(22) } } } });
   return { m, a, g: "g".repeat(22) };
@@ -255,12 +256,12 @@ test("apagar pede o login de novo, apaga todos os caminhos em um pedido e depois
   assert.equal(mapas.length, 1);
   assert.ok(Object.values(mapas[0]).every((v) => v === null));
   const c = Object.keys(mapas[0]);
-  for (const x of ["usuarios/ana", "historico/ana", "votos/ana", "diario/ana", "pesquisa_aceite/ana", `pesquisa/${"p".repeat(22)}`, `membros/${g}/ana`, `meus_grupos/ana/${g}`, "meus_grupos/ana/geral", `chamadas/${g}/ana`, `assistir/${g}/ana`, `plateia_chaves/${g}/ana`, `plateia/${g}/${"s".repeat(22)}/${"k".repeat(22)}`,
+  for (const x of ["comp/ana", "compRanking/ana", "fila/ana", "usuarios/ana", "historico/ana", "votos/ana", "diario/ana", "pesquisa_aceite/ana", `pesquisa/${"p".repeat(22)}`, `membros/${g}/ana`, `meus_grupos/ana/${g}`, "meus_grupos/ana/geral", `chamadas/${g}/ana`, `assistir/${g}/ana`, `plateia_chaves/${g}/ana`, `plateia/${g}/${"s".repeat(22)}/${"k".repeat(22)}`,
     ...[g, "geral"].flatMap((q) => [`placar/${q}/2973/ana`, `placar/${q}/2974/ana`, `times/${q}/20811/ana`, `times/${q}/20815/ana`, `times/${q}/${HOJE}/ana`])]) assert.ok(c.includes(x), x);
   const ordem = m.chamadas.filter((x) => ["reautenticar", "apagarGoogle"].includes(x));
   assert.deepEqual(ordem, ["reautenticar", "apagarGoogle"]);
   assert.equal(a.conta.atual(), null);
-  for (const k of ["conta", "eu", "historico", "dono"]) assert.equal(a.local[k], undefined, k);
+  for (const k of ["conta", "eu", "historico", "dono", "comp", "compPendente", "compEu", "compConf"]) assert.equal(a.local[k], undefined, k);
 });
 test("dono de grupo é avisado antes de perder qualquer coisa", async () => {
   const { m, a, g } = await comTudo();
