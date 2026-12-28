@@ -1,0 +1,233 @@
+// Ataques às regras do modo competitivo no emulador real do Firebase Realtime Database.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { pedir, admin } = require("./apoio.js");
+const Dia = require("../dia.js");
+const K = require("../competitivo.js");
+const { novoId } = require("../rede.js");
+
+const AGORA = { ".sv": "timestamp" };
+const juntos = (uid, corpo) => pedir("PATCH", "", { uid, corpo });
+const ler = (uid, caminho, consulta) => pedir("GET", caminho, { uid, consulta });
+const por = (uid, caminho, corpo) => pedir("PUT", caminho, { uid, corpo });
+const apagar = (uid, caminho) => pedir("DELETE", caminho, { uid });
+async function passa(p, nome = "") { const r = await p; assert.ok(r.ok, `devia passar: ${nome} ${r.status} ${JSON.stringify(r.valor)}`); return r.valor; }
+async function recusa(p, nome = "") { const r = await p; assert.equal(r.status, 401, `devia ser recusado: ${nome} ${r.status} ${JSON.stringify(r.valor)}`); }
+
+let seq = 0;
+async function conta(extra = {}) {
+  const uid = `c${++seq}x${novoId().slice(0, 6)}`;
+  await admin.por(`usuarios/${uid}`, { nome: "Ana", jogador: novoId(), termos: { v: 5, em: 1 } });
+  if (extra.eu) await admin.por(`comp/${uid}`, { eu: extra.eu, jogo: extra.jogo || { n: extra.eu.n, em: 1, antes: extra.eu.t, adv: "robo", r: "d" } });
+  return uid;
+}
+const hoje = () => Dia.numero(Date.now());
+const lerComp = async (uid) => (await admin.ler(`comp/${uid}`)) || {};
+
+// O pedido que o jogo faz para começar e para terminar. `troca` deixa o atacante mudar qualquer valor.
+async function inicio(uid, troca = {}) {
+  const { eu } = await lerComp(uid), antes = eu ? eu.t : 0, n = eu ? eu.n + 1 : 1;
+  const novo = { t: Math.max(0, antes - 25), n, v: eu?.v || 0, d: (eu?.d || 0) + 1, e: eu?.e || 0, dia: hoje(), hoje: eu?.dia === hoje() ? eu.hoje + 1 : 1 };
+  return { [`comp/${uid}/eu`]: { ...novo, ...troca.eu }, [`comp/${uid}/jogo`]: { n, em: AGORA, antes, adv: "robo", ...troca.jogo }, ...troca.mais };
+}
+async function fim(uid, r, troca = {}) {
+  const { eu, jogo } = await lerComp(uid);
+  const novo = { ...eu, t: r === "v" ? jogo.antes + 30 : r === "e" ? jogo.antes : eu.t, v: eu.v + (r === "v"), e: eu.e + (r === "e"), d: eu.d - (r !== "d"), ...troca.eu };
+  const teto = K.teto(jogo.antes);
+  const p = { n: jogo.n, em: jogo.em, antes: jogo.antes, r, nivel: teto - 3, versao: 1, marca: "abc123", c: "WzEsInRlc3RlIl0", ...troca.p };
+  return { [`comp/${uid}/eu`]: novo, [`comp/${uid}/jogo`]: { ...jogo, r, ...troca.jogo }, [`comp/${uid}/p/${troca.vaga ?? jogo.n % 20}`]: p, ...troca.mais };
+}
+const comecar = async (uid, troca) => juntos(uid, await inicio(uid, troca));
+const terminar = async (uid, r, troca) => juntos(uid, await fim(uid, r, troca));
+
+test("uma partida certa: começa descontando a derrota e terminar devolve o que for", async () => {
+  const uid = await conta();
+  await passa(comecar(uid), "primeira");
+  assert.deepEqual((await lerComp(uid)).eu, { t: 0, n: 1, v: 0, d: 1, e: 0, dia: hoje(), hoje: 1 });
+  await passa(terminar(uid, "v"), "vitória");
+  assert.deepEqual((await lerComp(uid)).eu, { t: 30, n: 1, v: 1, d: 0, e: 0, dia: hoje(), hoje: 1 });
+  await passa(comecar(uid), "segunda");
+  assert.equal((await lerComp(uid)).eu.t, 5);
+  await passa(terminar(uid, "e"), "empate");
+  assert.equal((await lerComp(uid)).eu.t, 30);
+  await passa(comecar(uid), "terceira");
+  await passa(terminar(uid, "d"), "derrota");
+  assert.deepEqual((await lerComp(uid)).eu, { t: 5, n: 3, v: 1, d: 1, e: 1, dia: hoje(), hoje: 3 });
+  // Começar de novo sem terminar a anterior: ela fica como derrota.
+  await passa(comecar(uid), "quarta");
+  await passa(comecar(uid), "quinta");
+  assert.deepEqual((await lerComp(uid)).eu, { t: 0, n: 5, v: 1, d: 3, e: 1, dia: hoje(), hoje: 5 });
+  assert.equal((await lerComp(uid)).p["3"].r, "d");
+});
+
+test("o total não se grava direto, e o começo não aceita número inventado", async () => {
+  const uid = await conta({ eu: { t: 100, n: 4, v: 4, d: 0, e: 0, dia: hoje(), hoje: 4 } });
+  await recusa(por(uid, `comp/${uid}/eu/t`, 900), "t sozinho");
+  await recusa(por(uid, `comp/${uid}/eu`, { t: 900, n: 4, v: 4, d: 0, e: 0, dia: hoje(), hoje: 4 }), "eu sozinho");
+  await recusa(juntos(uid, { [`comp/${uid}/eu`]: { t: 900, n: 4, v: 4, d: 0, e: 0, dia: hoje(), hoje: 4 }, [`comp/${uid}/jogo`]: { n: 4, em: 1, antes: 100, adv: "robo", r: "d" } }), "eu com o jogo de antes");
+  await recusa(comecar(uid, { eu: { t: 100 } }), "sem descontar");
+  await recusa(comecar(uid, { eu: { t: 75 + 900 } }), "t inventado");
+  await recusa(comecar(uid, { eu: { v: 9 } }), "vitórias inventadas");
+  await recusa(comecar(uid, { eu: { d: 0 } }), "derrota não contada");
+  await recusa(comecar(uid, { eu: { hoje: 1 } }), "contagem do dia zerada");
+  await recusa(comecar(uid, { eu: { dia: hoje() - 1 } }), "dia falso");
+  await recusa(comecar(uid, { eu: { n: 4 }, jogo: { n: 4 } }), "mesmo número");
+  await recusa(comecar(uid, { eu: { n: 9 }, jogo: { n: 9 } }), "número pulado");
+  await recusa(comecar(uid, { jogo: { antes: 500 }, eu: { t: 475 } }), "antes falso");
+  await recusa(comecar(uid, { jogo: { em: Date.now() + 3600000 } }), "em no futuro");
+  await recusa(comecar(uid, { jogo: { em: Date.now() - 1000 } }), "em no passado");
+  await recusa(comecar(uid, { jogo: { r: "v" } }), "já com vitória");
+  await recusa(comecar(uid, { jogo: { adv: "ninguem" } }), "adversário inventado");
+  await recusa(comecar(uid, { jogo: { sala: novoId(), lado: "a" } }), "robô com sala");
+  await recusa(comecar(uid, { jogo: { adv: "pessoa", sala: novoId(), lado: "a" } }), "pessoa sem sala");
+  await recusa(comecar(uid, { eu: { extra: 1 } }), "campo a mais em eu");
+  await recusa(comecar(uid, { jogo: { extra: 1 } }), "campo a mais em jogo");
+  const sem = await inicio(uid);
+  await recusa(juntos(uid, { [`comp/${uid}/eu`]: sem[`comp/${uid}/eu`] }), "eu sem jogo");
+  await recusa(juntos(uid, { [`comp/${uid}/jogo`]: sem[`comp/${uid}/jogo`] }), "jogo sem eu");
+  await passa(comecar(uid), "o começo certo continua valendo");
+});
+
+test("primeira partida parte do zero", async () => {
+  const uid = await conta();
+  await recusa(comecar(uid, { jogo: { antes: 700 }, eu: { t: 675 } }), "começar já na Lenda");
+  await recusa(comecar(uid, { eu: { v: 50 } }), "começar com vitórias");
+});
+
+test("sem conta no banco não há competitivo, e ninguém mexe no comp de outra pessoa", async () => {
+  const semConta = `x${novoId()}`;
+  await recusa(comecar(semConta), "sem cadastro");
+  const ana = await conta(), bia = await conta();
+  await passa(comecar(ana));
+  await recusa(juntos(bia, await inicio(ana)), "começar pela outra");
+  await recusa(juntos(bia, await fim(ana, "d")), "terminar pela outra");
+  await recusa(ler(bia, `comp/${ana}`), "ler quem não está no ranking");
+  await recusa(ler(undefined, `comp/${ana}`), "ler sem login");
+  await passa(ler(ana, `comp/${ana}`), "ler o próprio");
+});
+
+test("terminar só a partida aberta, uma vez, com o total certo e dentro do prazo", async () => {
+  const uid = await conta({ eu: { t: 100, n: 4, v: 4, d: 0, e: 0, dia: hoje(), hoje: 4 }, jogo: { n: 4, em: 1, antes: 70, adv: "robo", r: "v" } });
+  await recusa(terminar(uid, "v", { jogo: { r: "v" } }), "vitória sem partida aberta");
+  await passa(comecar(uid));
+  await recusa(terminar(uid, "v", { eu: { t: 900 } }), "vitória valendo 900");
+  await recusa(terminar(uid, "d", { eu: { t: 130 } }), "derrota que soma");
+  await recusa(terminar(uid, "v", { eu: { v: 40 } }), "vitórias demais");
+  await recusa(terminar(uid, "v", { eu: { d: 0, hoje: 0 } }), "apagando a contagem do dia");
+  await recusa(terminar(uid, "v", { jogo: { antes: 500 }, eu: { t: 530 }, p: { antes: 500 } }), "antes trocado");
+  await recusa(terminar(uid, "v", { jogo: { em: Date.now() + 1 }, p: { em: Date.now() + 1 } }), "em trocado");
+  await recusa(terminar(uid, "x"), "resultado inventado");
+  await passa(terminar(uid, "v"), "a vitória certa");
+  await recusa(terminar(uid, "v", { eu: { t: 160, v: 6, d: -1 } }), "terminar duas vezes");
+  await recusa(terminar(uid, "e"), "trocar o resultado depois");
+  await passa(comecar(uid));
+  await passa(terminar(uid, "d"));
+  await recusa(terminar(uid, "v", { eu: { t: 135, v: 6, d: 0 } }), "virar a derrota em vitória");
+});
+
+test("depois de 10 minutos a partida já era", async () => {
+  const uid = await conta();
+  await passa(comecar(uid));
+  await admin.por(`comp/${uid}/jogo/em`, Date.now() - 601000);
+  await recusa(terminar(uid, "v"), "vitória atrasada");
+  await recusa(terminar(uid, "d"), "nem a derrota muda mais nada");
+  await admin.por(`comp/${uid}/jogo/em`, Date.now() - 590000);
+  await passa(terminar(uid, "v"), "no último minuto");
+});
+
+test("dez partidas por dia valendo, e amanhã a conta recomeça", async () => {
+  const uid = await conta({ eu: { t: 100, n: 30, v: 10, d: 20, e: 0, dia: hoje(), hoje: 10 } });
+  await recusa(comecar(uid), "a 11ª");
+  await recusa(comecar(uid, { eu: { hoje: 1 } }), "a 11ª fingindo ser a 1ª");
+  await recusa(comecar(uid, { eu: { dia: hoje() + 1, hoje: 1 } }), "a 11ª fingindo ser amanhã");
+  await admin.por(`comp/${uid}/eu/dia`, hoje() - 1);
+  await passa(comecar(uid), "virou o dia");
+  assert.equal((await lerComp(uid)).eu.hoje, 1);
+});
+
+test("nada some enquanto a conta existe", async () => {
+  const uid = await conta();
+  await passa(comecar(uid));
+  await passa(terminar(uid, "v"));
+  for (const caminho of [`comp/${uid}`, `comp/${uid}/eu`, `comp/${uid}/jogo`, `comp/${uid}/jogo/r`, `comp/${uid}/p`, `comp/${uid}/p/1`, `comp/${uid}/eu/t`]) await recusa(apagar(uid, caminho), caminho);
+  await recusa(juntos(uid, { [`comp/${uid}`]: null }), "apagar por pedido conjunto");
+  await admin.por(`usuarios/${uid}`, null);
+  await passa(apagar(uid, `comp/${uid}`), "junto com a conta");
+});
+
+test("o registro da partida só entra no fim dela, na vaga certa e sem inventar", async () => {
+  const uid = await conta();
+  await passa(comecar(uid));
+  await recusa(terminar(uid, "v", { vaga: 0 }), "vaga errada");
+  await recusa(terminar(uid, "v", { vaga: 21 }), "vaga além da 19");
+  await recusa(terminar(uid, "v", { mais: { [`comp/${uid}/p/7`]: { n: 7, em: 1, antes: 0, r: "v", nivel: 5, versao: 1, marca: "a", c: "WzEs" } } }), "uma partida a mais no histórico");
+  await recusa(terminar(uid, "v", { p: { r: "d" } }), "registro diferente do resultado");
+  await recusa(terminar(uid, "v", { p: { n: 2 } }), "outro número");
+  await recusa(terminar(uid, "v", { p: { antes: 900, nivel: 95 } }), "troféus de antes falsos no registro");
+  await recusa(terminar(uid, "v", { p: { nivel: 11 } }), "robô acima do teto");
+  await recusa(terminar(uid, "v", { p: { nivel: -1 } }), "robô abaixo de zero");
+  await recusa(terminar(uid, "v", { p: { nivel: 2.5 } }), "nível quebrado");
+  await recusa(terminar(uid, "v", { p: { c: "qualquer coisa" } }), "código que não é do jogo");
+  await recusa(terminar(uid, "v", { p: { c: `WzEs${"a".repeat(2400)}` } }), "código grande demais");
+  await recusa(terminar(uid, "v", { p: { marca: "<b>" } }), "marca inválida");
+  await recusa(terminar(uid, "v", { p: { extra: 1 } }), "campo a mais");
+  const semRegistro = await fim(uid, "v");
+  delete semRegistro[`comp/${uid}/p/1`];
+  await recusa(juntos(uid, semRegistro), "terminar sem registro");
+  await passa(terminar(uid, "v"), "o fim certo");
+  await recusa(por(uid, `comp/${uid}/p/1/r`, "d"), "mexer no registro depois");
+  await passa(comecar(uid));
+  await recusa(juntos(uid, { [`comp/${uid}/p/1/c`]: "WzEsOutro" }), "trocar o time de uma partida passada");
+});
+
+test("o robô do registro fica na faixa dos troféus de antes", async () => {
+  for (const [trofeus, fora, dentro] of [[0, [11], [0, 10]], [140, [13, 25], [14, 24]], [905, [89], [90, 100]], [1500, [89], [90, 100]]]) {
+    const uid = await conta({ eu: { t: trofeus, n: 40, v: 40, d: 0, e: 0, dia: hoje() - 1, hoje: 1 } });
+    await passa(comecar(uid));
+    for (const nivel of fora) await recusa(terminar(uid, "d", { p: { nivel } }), `${trofeus}: nível ${nivel}`);
+    await passa(terminar(uid, "d", { p: { nivel: dentro[0] } }), `${trofeus}: nível ${dentro[0]}`);
+    await passa(comecar(uid));
+    const t2 = (await lerComp(uid)).jogo.antes, teto = K.teto(t2);
+    await passa(terminar(uid, "d", { p: { nivel: teto } }), `${trofeus}: teto ${teto}`);
+  }
+});
+
+test("ranking: entra quem quer, com o próprio total, e toda partida atualiza junto", async () => {
+  const uid = await conta(), outra = await conta();
+  await recusa(por(uid, `compRanking/${uid}`, { nome: "Ana", t: 0 }), "entrar sem nunca ter jogado");
+  await passa(comecar(uid));
+  await passa(terminar(uid, "v"));
+  await recusa(por(uid, `compRanking/${uid}`, { nome: "Ana", t: 900 }), "t inventado");
+  await recusa(por(outra, `compRanking/${uid}`, { nome: "Ana", t: 30 }), "pela outra pessoa");
+  await recusa(por(uid, `compRanking/${uid}`, { nome: "<b>x</b>", t: 30 }), "nome com código");
+  await recusa(por(uid, `compRanking/${uid}`, { nome: "Ana", t: 30, email: "a@b" }), "campo a mais");
+  await passa(por(uid, `compRanking/${uid}`, { nome: "Ana", t: 30 }), "entrar");
+  await recusa(comecar(uid), "começar sem atualizar o ranking");
+  await recusa(comecar(uid, { mais: { [`compRanking/${uid}/t`]: 900 } }), "atualizar o ranking com outro número");
+  await passa(comecar(uid, { mais: { [`compRanking/${uid}/t`]: 5 } }), "atualizando junto");
+  await recusa(terminar(uid, "v"), "terminar sem atualizar o ranking");
+  await passa(terminar(uid, "v", { mais: { [`compRanking/${uid}/t`]: 60 } }));
+  // Quem está no ranking pode ser conferido; quem não está, não.
+  await passa(ler(outra, `comp/${uid}`), "conferir quem está no ranking");
+  await recusa(ler(undefined, `comp/${uid}`), "sem login");
+  // A lista só sai ordenada por t e com no máximo 100.
+  await passa(ler(outra, "compRanking", { orderBy: '"t"', limitToLast: "100" }), "top 100");
+  await passa(ler(outra, "compRanking", { orderBy: '"t"', limitToLast: "50" }), "top 50");
+  await recusa(ler(outra, "compRanking"), "lista inteira");
+  await recusa(ler(outra, "compRanking", { orderBy: '"t"', limitToLast: "101" }), "101");
+  await recusa(ler(outra, "compRanking", { orderBy: '"nome"', limitToLast: "10" }), "outra ordem");
+  await recusa(ler(undefined, "compRanking", { orderBy: '"t"', limitToLast: "10" }), "sem login");
+  await passa(ler(uid, `compRanking/${uid}`), "ver a própria entrada");
+  await passa(apagar(uid, `compRanking/${uid}`), "sair do ranking");
+  await passa(comecar(uid), "fora do ranking não precisa atualizar nada");
+});
+
+test("quem está bloqueado não entra no ranking", async () => {
+  const uid = await conta();
+  await passa(comecar(uid));
+  await passa(terminar(uid, "v"));
+  await admin.por(`bloqueados/${uid}`, true);
+  await recusa(por(uid, `compRanking/${uid}`, { nome: "Ana", t: 30 }), "bloqueado");
+});
+
+test.after(() => admin.limpar());
