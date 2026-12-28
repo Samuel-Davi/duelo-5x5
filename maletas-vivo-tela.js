@@ -4,7 +4,7 @@
   const R = raiz.Regras, M = raiz.Maletas, V = raiz.Vivo, L = raiz.MaletasVivo;
 
   // `aoVivo`: vivo-tela.js, dono da tela de criar sala, do desafio aberto no grupo e da contagem de troféus.
-  function criar({ h, icone, som, entrada, escolha, aoVivo, mostrar, avisar, quandoSair, aCada, ler, guardar, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl, botaoEntrar, aoTrocarConta, garantirTermos, vence, EXPLICACAO, anotar, mesaDeJogo }) {
+  function criar({ h, icone, som, entrada, escolha, aoVivo, mostrar, avisar, quandoSair, aCada, ler, guardar, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl, botaoEntrar, aoTrocarConta, garantirTermos, vence, EXPLICACAO, anotar, mesaDeJogo, sinalDaPartida }) {
     const vivo = V.criar({ banco, pessoa: conta.atual, url: bancoUrl }), rede = L.criar({ banco, pessoa: conta.atual, vivo });
     const chamadas = raiz.Chamadas.criar({ banco, pessoa: conta.atual, agora: vivo.agoraServidor });
     const btn = (classe, texto, onclick) => h("button", { class: classe, type: "button", onclick }, texto);
@@ -19,7 +19,8 @@
       linha("maleta", "Cinco maletas por rodada, todas da mesma posição"),
       linha("mudar", "Uma troca por rodada, depois que os dois abrirem"),
       linha("relogio", `${L.TEMPO.resto / 1000} segundos por jogada`),
-      jogo.grupo ? linha("trofeu", "Vale troféus no grupo") : null);
+      jogo.grupo ? linha("trofeu", "Vale troféus no grupo") : null,
+      jogo.grupo ? linha("grupo", "Quem é do grupo pode assistir") : null);
     const textoConvite = (jogo) => `Duelo 5x5 ao vivo, no modo Maletas. Tema: ${titulo(jogo)}. ${quais(jogo)}. ${vence(jogo.disputa)}. Entra na sala para jogar comigo:`;
     const irParaSala = (sala, ...resto) => { history.replaceState(null, "", linkDe("m", sala)); naSala(sala, ...resto); };
     const RECARREGAR = "Os jogadores das maletas mudaram. Recarregue a página e tente de novo. Se continuar, peça outra sala.";
@@ -120,6 +121,9 @@
         aberta = false;
         if (jogo && jogo.grupo) chamadas.retirar(jogo.grupo);
       };
+      // Enquanto a partida do grupo corre com a tela à vista, o grupo sabe que dá para assistir.
+      const plateia = sinalDaPartida(L.chave(sala));
+      const avisarGrupo = () => plateia.olhar({ grupo: jogo.grupo, estado: L.acabou(jogo) ? "fim" : jogo.jogadores.b ? "jogando" : "esperando" }, !document.hidden);
       function contarTrofeus() {
         if (contagem || !jogo.grupo || !L.acabou(jogo)) return;
         contagem = aoVivo.contarTrofeus(jogo.grupo, L.chave(sala), lado, jogo.jogadores.b.em);
@@ -145,6 +149,7 @@
         viva = false;
         sub.fechar();
         pararDeChamar();
+        plateia.parar();
         if (acesa) acesa.release().catch(() => {});
         document.removeEventListener("visibilitychange", aoVoltar);
         for (const [nomeDo, f] of [["online", aoVoltar], ["offline", semInternet], ["pagehide", aoFechar], ["pageshow", aoReabrir]]) removeEventListener(nomeDo, f);
@@ -240,6 +245,7 @@
         pararDeChamar();
         // Já na última jogada, sem esperar as maletas se abrirem: quem fechar a tela agora não perde os troféus.
         contarTrofeus();
+        avisarGrupo();
         const total = L.passosDe(jogo).length;
         if (revendo) {
           if (montar(total)) { vista = montar(total); terminar(); } else buscarSegredos();
@@ -271,6 +277,7 @@
       function tique() {
         if (!viva || !jogo || fase === "fim") return;
         if (fase !== "mesa") return atualizar();
+        avisarGrupo();
         const t = agora(), total = L.passosDe(jogo).length;
         if (seguirEm && t >= seguirEm) { if (total === L.JOGADAS) return terminar(); mesa.proxima(); }
         if (vistas < total) { relogio.textContent = ""; return atualizar(); }

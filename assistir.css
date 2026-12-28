@@ -3,6 +3,10 @@
 .assistindo-rodada { text-align: center; }
 .assistindo .maquina { margin: 0; padding: 8px; text-align: center; }
 .assistindo .maquina p { padding-top: 6px; color: var(--papel-claro); font: 800 1.35rem/1.1 var(--titulo); }
+.assistindo-mesa { padding: 12px 8px; background: var(--papel); color: var(--tinta); clip-path: var(--corte); text-align: center; }
+.assistindo-mesa h3 { margin: 0; font: 800 1.5rem/1.05 var(--titulo); overflow-wrap: anywhere; }
+.assistindo-mesa > p { margin: 0; padding-top: 4px; }
+.assistindo-mesa .maletas { padding: 12px 0 0; }
 .assistindo-lados { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; padding: 0; list-style: none; --t: 56px; }
 .assistindo-lados li { display: grid; justify-items: center; align-content: start; gap: 4px; min-width: 0; padding: 10px 8px; background: var(--papel-claro); color: var(--tinta); clip-path: var(--corte); text-align: center; overflow-wrap: anywhere; }
 .assistindo-lados .dono { font: 600 1.1rem/1.1 var(--titulo); }

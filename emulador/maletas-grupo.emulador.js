@@ -2,7 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { BANCO, NS, token, pedir, admin } = require("./apoio.js");
-const Banco = require("../banco.js"), Grupos = require("../grupos.js"), V = require("../vivo.js"), C = require("../chamadas.js"), T = require("../trofeus.js");
+const Banco = require("../banco.js"), Grupos = require("../grupos.js"), V = require("../vivo.js"), C = require("../chamadas.js"), T = require("../trofeus.js"), A = require("../assistir.js");
 const M = require("../maletas.js"), L = require("../maletas-vivo.js"), { novoId } = require("../rede.js");
 
 const AGORA = { ".sv": "timestamp" };
@@ -17,7 +17,7 @@ async function pessoa(uid) {
   const jogador = novoId(), caixa = {};
   await admin.por(`usuarios/${uid}`, { nome: uid, jogador, termos: { v: 4, em: 1 } });
   const banco = Banco.criar({ url: BANCO, buscar, token: async () => token(uid) }), quem = () => ({ uid, nome: uid, jogador }), vivo = V.criar({ banco, pessoa: quem, url: BANCO });
-  return { uid, vivo, grupos: Grupos.criar(banco, quem), malas: L.criar({ banco, pessoa: quem, vivo }), chamadas: C.criar({ banco, pessoa: quem }),
+  return { uid, vivo, grupos: Grupos.criar(banco, quem), malas: L.criar({ banco, pessoa: quem, vivo }), chamadas: C.criar({ banco, pessoa: quem }), banco, assistir: A.criar({ banco, pessoa: quem }),
     trofeus: T.criar({ banco, ler: (k, x) => (k in caixa ? caixa[k] : x), guardar: (k, v) => { caixa[k] = v; } }) };
 }
 async function turma() {
@@ -169,4 +169,58 @@ test("o site publicado hoje continua valendo com as regras novas", async () => {
   await jogarAte(sala, { a: ana, b: bia });
   const comum = (await ana.vivo.criarSala({ grupo: gid })).sala;
   assert.equal((await ana.chamadas.publicar(gid, comum)).ok, true, "desafio comum como hoje");
+});
+
+test("assistir maletas: o terceiro do grupo acha a partida, vê o que os jogadores veem e ela sai da lista no fim", async () => {
+  const { ana, bia, caio, gid } = await turma(), { sala } = await ana.malas.criarSala(opcoes(gid)), k = L.chave(sala);
+  assert.equal((await ana.assistir.publicar(gid, k)).ok, false, "sem adversário não há o que assistir");
+  assert.ok((await bia.malas.entrarSala(sala)).ok);
+  assert.equal((await ana.assistir.publicar(gid, k)).ok, true);
+  assert.equal((await bia.assistir.publicar(gid, k)).ok, true);
+  assert.deepEqual(await caio.assistir.leitor(gid)(), [{ sala: k, nomes: ["ana", "bia"], rodada: 1, disputa: "forca", maletas: true }]);
+  assert.deepEqual(await ana.assistir.leitor(gid)(), [], "quem joga não vê a própria");
+  const olhar = A.plateiaDeMaletas({ banco: caio.banco, rede: caio.malas }, sala);
+  assert.equal((await olhar()).feitas, 0);
+  await jogarAte(sala, { a: ana, b: bia });
+  const visto = await olhar(), jogo = (await bia.malas.ler(sala)).valor, seg = {};
+  for (let n = 0; n < 25; n++) if (n % 5) seg[n] = await bia.malas.lerSegredos(sala, n);
+  assert.deepEqual([visto.fim, visto.m], [true, L.montar(sala, jogo, seg, "a")]);
+  assert.deepEqual(await caio.assistir.leitor(gid)(), [], "encerrada sai mesmo com o sinal lá");
+  assert.equal((await ana.assistir.publicar(gid, k)).ok, false, "encerrada não se anuncia mais");
+  assert.ok((await ana.assistir.retirar(gid)).ok && (await bia.assistir.retirar(gid)).ok);
+  assert.equal(await admin.ler("assistir"), null);
+});
+
+test("assistir maletas: quem assiste não lê maleta fechada nem grava na partida", async () => {
+  const { ana, bia, davi, gid } = await turma(), { sala } = await ana.malas.criarSala(opcoes(gid)), base = `malas/${sala}`, sinal = { sala: L.chave(sala), em: AGORA };
+  await bia.malas.entrarSala(sala);
+  await jogarAte(sala, { a: ana, b: bia }, 2);
+  await passa(por("ana", `assistir/${gid}/ana`, sinal), "sinal de quem joga");
+  await passa(ler("caio", `${base}/segredos/a/1`), "maleta já aberta");
+  for (const quem of ["caio", "davi", null]) for (const c of ["segredos/a/3", "segredos/b/6", "segredos", "segredos/a", "donos", "donos/a", "ids", ""]) await recusa(ler(quem, `${base}/${c}`.replace(/\/$/, "")), `${quem} lê ${c}`);
+  const antes = await admin.ler(base);
+  for (const q of ["a", "b"]) {
+    await recusa(por("caio", `${base}/jogo/passos/2`, { n: 2, v: 1, por: q, em: AGORA }), "jogar no lugar de alguém");
+    await recusa(por("caio", `${base}/donos/${q}`, "caio"), "ocupar a vaga");
+  }
+  await recusa(por("caio", `assistir/${gid}/caio`, sinal), "sinal de quem não joga");
+  await recusa(por("caio", `assistir/${gid}/ana`, sinal), "sinal em nome de quem joga");
+  await recusa(por("davi", `assistir/${gid}/davi`, sinal), "sinal de fora");
+  assert.deepEqual(await davi.assistir.leitor(gid)(), []);
+  assert.deepEqual(await admin.ler(base), antes, "a partida continua igual");
+});
+
+test("assistir maletas: o sinal só vale para partida deste grupo, com o código certo", async () => {
+  const { ana, bia, gid } = await turma(), meu = `assistir/${gid}/ana`;
+  const jogando = async (grupo) => { const { sala } = await ana.malas.criarSala(opcoes(grupo)); assert.ok((await bia.malas.entrarSala(sala)).ok); return sala; };
+  await recusa(por("ana", meu, { sala: L.chave(await jogando()), em: AGORA }), "amistoso");
+  const outro = await ana.grupos.criarGrupo("Outra");
+  await bia.grupos.entrar((await admin.ler(`grupos/${outro}`)).convite);
+  await recusa(por("ana", meu, { sala: L.chave(await jogando(outro)), em: AGORA }), "partida de outro grupo");
+  const sala = await jogando(gid);
+  for (const [torto, porque] of [[sala, "sem dizer que é de maletas"], [`${sala}_m_m`, "marca repetida"], [`_m${sala}`, "marca no começo"], [L.chave(novoId()), "sala inventada"], ["_m", "só a marca"]]) await recusa(por("ana", meu, { sala: torto, em: AGORA }), porque);
+  await recusa(por("ana", meu, { sala: L.chave(sala), em: Date.now() + 86400000 }), "hora no futuro");
+  await passa(por("ana", meu, { sala: L.chave(sala), em: AGORA }), "o sinal certo");
+  assert.ok((await ana.grupos.apagar(gid)) !== false);
+  assert.equal(await admin.ler(`assistir/${gid}`), null, "apagar o grupo leva o sinal");
 });

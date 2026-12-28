@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const A = require("./assistir.js");
 const Chamadas = require("./chamadas.js");
+const L = require("./maletas-vivo.js"), M = require("./maletas.js");
 
 const G = "g".repeat(22), S1 = "s".repeat(22), S2 = "t".repeat(22);
 const partida = (extra = {}) => ({ estado: "jogando", grupo: G, disputa: "alto", pacote: "BR", clube: false, criada: 1,
@@ -94,4 +95,67 @@ test("plateia: pede quando os dois responderam, quando a rodada seguinte começo
 test("plateia: sem internet e sala que sumiu", async () => {
   assert.deepEqual(await A.plateia({ lerVivo: async () => ({ ok: false, tentarDepois: true }) }, S1)(), { ok: false, rede: true });
   assert.deepEqual(await A.plateia({ lerVivo: async () => ({ ok: true, valor: null }) }, S1)(), { ok: false, rede: false });
+});
+
+// ---------- Maletas ----------
+const MALA = L.chave(S1), par = (n) => ({ a: `a${n}`.padEnd(22, "x"), b: `b${n}`.padEnd(22, "x") });
+// Uma partida de maletas com as `ate` primeiras jogadas, sempre a primeira escolha que vale.
+function maletas(ate, extra = {}) {
+  const jogo = { criada: 1, tema: "messitodosb", disputa: "alto", primeiro: "a", grupo: G, gente: M.elenco("messitodosb"), jogadores: { a: { nome: "Ana", em: 1 }, b: { nome: "Bia", em: 2 } }, ...extra };
+  const segredos = Object.fromEntries(Array.from({ length: L.JOGADAS }, (_, n) => [n, par(n)])), passos = [];
+  for (let n = 0; n < ate; n++) passos.push({ n, v: L.jogadaQualquer(L.montar(S1, { ...jogo, passos }, segredos, "a"), n, () => 0), por: L.quemJoga(jogo.primeiro, n), em: 3 + n });
+  return ate ? { ...jogo, passos } : jogo;
+}
+const bancoDe = (jogo) => falso({ [`assistir/${G}`]: { ana: { sala: MALA, em: 1000 }, bia: { sala: MALA, em: 1000 } }, [`malas/${S1}/jogo`]: jogo, [`malas/${S1}/jogo/passos`]: jogo && jogo.passos });
+
+test("lista: a partida de maletas aparece com o tipo e a rodada", async () => {
+  for (const [ate, rodada] of [[0, 1], [4, 1], [5, 2], [24, 5]]) {
+    assert.deepEqual(await lista(bancoDe(maletas(ate))).leitor(G)(), [{ sala: MALA, nomes: ["Ana", "Bia"], rodada, disputa: "alto", maletas: true }], `${ate} jogadas`);
+  }
+});
+
+test("lista: maletas encerrada, de outro grupo, sem adversário, de versão nova ou minha fica de fora", async () => {
+  const semB = maletas(0); delete semB.jogadores.b;
+  for (const jogo of [maletas(25), maletas(3, { grupo: "h".repeat(22) }), semB, { ...maletas(3), tema: "naoexiste" }, undefined]) assert.deepEqual(await lista(bancoDe(jogo)).leitor(G)(), []);
+  assert.deepEqual(await lista(bancoDe(maletas(3))).leitor(G, [undefined, MALA])(), [], "a sala em que estou");
+});
+
+test("lista: a lista de jogadores das maletas, que é grande, só é lida uma vez", async () => {
+  const banco = bancoDe(maletas(3)), ver = lista(banco).leitor(G);
+  await ver(); await ver(); await ver();
+  assert.equal(banco.lidos.filter((c) => c === `malas/${S1}/jogo`).length, 1);
+  assert.equal(banco.lidos.filter((c) => c === `malas/${S1}/jogo/passos`).length, 2);
+});
+
+function redeDeMaletas(sumidos = []) {
+  const pediu = [];
+  return { pediu, sumidos, lerSegredos: async (_, n) => { pediu.push(n); return sumidos.includes(n) ? null : par(n); } };
+}
+
+test("plateia das maletas: vê cada jogada depois de feita, sem pedir segredo de maleta fechada", async () => {
+  const banco = bancoDe(maletas(2)), rede = redeDeMaletas(), olhar = A.plateiaDeMaletas({ banco, rede }, S1);
+  let r = await olhar();
+  assert.deepEqual([r.ok, r.feitas, r.fim, rede.pediu], [true, 2, false, [1]]);
+  assert.equal(r.m.rodadas[0].a.length, 1);
+  const inteira = maletas(25);
+  banco.dados[`malas/${S1}/jogo/passos`] = inteira.passos;
+  r = await olhar();
+  assert.deepEqual([r.feitas, r.fim, r.m.rodadas.length], [25, true, 5]);
+  assert.equal(new Set(rede.pediu).size, rede.pediu.length, "cada segredo uma vez só");
+  const segredos = Object.fromEntries(Array.from({ length: 25 }, (_, n) => [n, par(n)]));
+  assert.deepEqual(r.m, L.montar(S1, inteira, segredos, "a"), "a mesma partida que os jogadores veem");
+});
+
+test("plateia das maletas: sem um segredo, para na jogada anterior e completa depois", async () => {
+  const banco = bancoDe(maletas(7)), rede = redeDeMaletas([2]), olhar = A.plateiaDeMaletas({ banco, rede }, S1);
+  assert.equal((await olhar()).feitas, 2);
+  rede.sumidos.length = 0;
+  assert.equal((await olhar()).feitas, 7);
+});
+
+test("plateia das maletas: sem internet, sala que sumiu e lista que não se entende", async () => {
+  const rede = redeDeMaletas(), ver = (jogo) => A.plateiaDeMaletas({ banco: bancoDe(jogo), rede }, S1)();
+  assert.deepEqual(await ver({ erro: "rede" }), { ok: false, rede: true });
+  assert.deepEqual(await ver(undefined), { ok: false, rede: false });
+  assert.deepEqual(await ver({ ...maletas(3), gente: "torta" }), { ok: false, rede: false });
 });

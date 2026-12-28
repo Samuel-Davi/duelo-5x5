@@ -75,6 +75,21 @@
       tela.passo();
     }
 
+    // As cinco maletas da rodada. `donos`: por lado, o nome de quem ficou com a maleta e o que dizer da que foi trocada.
+    // `toque`: o que a maleta faz ao ser tocada; sem ele, ela só está ali. `tudo`: mostra também as que ninguém abriu. `abriu`: a que acabou de abrir.
+    function desenharMaletas(m, donos, { toque = null, tudo = false, abriu = null } = {}) {
+      const r = m.rodadas.at(-1);
+      return Array.from({ length: M.POR_RODADA }, (_, k) => {
+        const quem = r.a.includes(k) ? "a" : r.b.includes(k) ? "b" : null, vale = quem && r[quem].at(-1) === k, aberta = quem || tudo;
+        const j = aberta && M.jogador(m, r.vaga, k);
+        const dentro = aberta ? [h("span", { class: "dentro" }, botao(r.vaga, j.s)), h("b", null, j.n), h("small", null, quem ? donos[quem][vale ? 0 : 1] : "Ninguém pegou")]
+          : [h("span", { class: "alca" }), h("span", { class: "casco" }, Camisa.numero(k + 1))];
+        const classe = `maleta${aberta ? " aberta" : ""}${vale ? ` de-${quem}` : ""}${quem && !vale ? " largada" : ""}${k === abriu ? " abriu" : ""}`;
+        return aberta || !toque ? h("div", { class: classe, role: aberta ? null : "img", "aria-label": aberta ? null : `Maleta ${k + 1}, fechada` }, dentro)
+          : h("button", { class: classe, type: "button", "aria-label": `Abrir a maleta ${k + 1}`, onclick: () => toque(k) }, dentro);
+      });
+    }
+
     // A mesa das maletas, para qualquer adversário. Uma tela só para a rodada inteira: as peças mudam no lugar, e o foco segue a jogada.
     // `mesa` diz contra quem é e o que fazer com cada toque: agir("vaga" | "abrir" | "trocar" | "ficar", número).
     function mesaDeJogo(mesa) {
@@ -101,19 +116,7 @@
         }));
       }
 
-      // `toque`: o que a maleta faz ao ser tocada; sem ele, ela só está ali.
-      function pintarMaletas(toque, tudo) {
-        const r = rodada();
-        fileira.replaceChildren(...Array.from({ length: M.POR_RODADA }, (_, k) => {
-          const quem = r.a.includes(k) ? "a" : r.b.includes(k) ? "b" : null, vale = quem && r[quem].at(-1) === k, aberta = quem || tudo;
-          const dono = !quem ? "Ninguém pegou" : vale ? (quem === "a" ? "Você" : mesa.etiqueta) : quem === "a" ? "Você trocou" : mesa.trocou;
-          const dentro = aberta ? [h("span", { class: "dentro" }, botao(r.vaga, M.jogador(m(), r.vaga, k).s)), h("b", null, nomeDe(k)), h("small", null, dono)]
-            : [h("span", { class: "alca" }), h("span", { class: "casco" }, Camisa.numero(k + 1))];
-          const classe = `maleta${aberta ? " aberta" : ""}${vale ? ` de-${quem}` : ""}${quem && !vale ? " largada" : ""}${k === mostrada ? " abriu" : ""}`;
-          return aberta || !toque ? h("div", { class: classe, role: aberta ? null : "img", "aria-label": aberta ? null : `Maleta ${k + 1}, fechada` }, dentro)
-            : h("button", { class: classe, type: "button", "aria-label": `Abrir a maleta ${k + 1}`, onclick: () => toque(k) }, dentro);
-        }));
-      }
+      const pintarMaletas = (toque, tudo) => fileira.replaceChildren(...desenharMaletas(m(), { a: ["Você", "Você trocou"], b: [mesa.etiqueta, mesa.trocou] }, { toque, tudo, abriu: mostrada }));
 
       const acao = (texto, fazer, classe = "acao grande") => h("button", { class: classe, type: "button", onclick: fazer }, texto);
       function dizer(grande, pequeno = "") {
@@ -220,7 +223,7 @@
       if (m.aberta) telaPartida(); else telaTema();
       return true;
     }
-    return { comecar, retomar, oQueTinha, mesaDeJogo };
+    return { comecar, retomar, oQueTinha, mesaDeJogo, desenharMaletas };
   }
 
   raiz.MaletasTela = { criar };
