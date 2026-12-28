@@ -2,8 +2,9 @@
 (function (raiz) {
   "use strict";
   const R = raiz.Regras, M = raiz.Maletas;
+  const { novoId } = raiz.Rede;
 
-  function criar({ h, botao, icone, Cena, Camisa, VAGA, NIVEIS, EXPLICACAO, som, mostrar, avisar, depois, ler, guardar, quadrado, marca, botaoDeSom, vence, mais, telaInicio, telaDuelos }) {
+  function criar({ h, botao, icone, Cena, Camisa, VAGA, NIVEIS, EXPLICACAO, som, mostrar, avisar, depois, ler, guardar, quadrado, marca, botaoDeSom, vence, mais, telaInicio, telaDuelos, vitrine }) {
     let m = null;
     const salvar = () => guardar("maletas", m);
     // Tempo para a pessoa ver o que o computador fez.
@@ -20,7 +21,8 @@
       const recentes = ler("temas", []), id = M.sortearTema(Math.random, Array.isArray(recentes) ? recentes : [], fama);
       guardar("temas", [M.temas.get(id).base, ...(Array.isArray(recentes) ? recentes : [])].slice(0, 12));
       m = M.criar({ tema: id, nivel, disputa });
-      m.aberta = false;
+      // `vitrine`: o código com que os grupos assistem a esta partida. `reveladas`: rodadas com as cinco maletas já mostradas.
+      Object.assign(m, { aberta: false, vitrine: novoId(), criada: Date.now(), reveladas: 0 });
       salvar();
     }
     function telaTema() {
@@ -36,7 +38,8 @@
             linha("trofeu", `${vence(m.disputa)}. ${EXPLICACAO[m.disputa]}`),
             linha("maleta", "Cinco maletas por rodada, todas da mesma posição"),
             linha("mudar", "Uma troca por rodada, depois que os dois abrirem"),
-            linha("pc", `Computador no nível ${NIVEIS[m.nivel].toLowerCase()}`))),
+            linha("pc", `Computador no nível ${NIVEIS[m.nivel].toLowerCase()}`),
+            vitrine.linha((texto) => linha("grupo", texto)))),
         h("div", { class: "pe" }, jogar)));
       avisar(`Tema: ${tema().titulo}. ${M.FAMAS[tema().fama].texto}. ${vence(m.disputa)}.`);
       jogar.focus({ preventScroll: true });
@@ -45,6 +48,7 @@
     // ---------- Partida ----------
     function sair() {
       if (m.aberta && !confirm("Sair da partida? O que você jogou até aqui será perdido.")) return;
+      vitrine.fechar(m, "saiu");
       m = null;
       guardar("maletas", null);
       telaInicio();
@@ -52,15 +56,23 @@
 
     function terminar() {
       const fim = m, eu = { nome: ler("nome", ""), time: M.time(m, "a"), tempo: 0 }, rival = { nome: "Computador", time: M.time(m, "b"), tempo: 0 };
+      // Quem assiste só recebe o fim quando o resultado aparece aqui.
+      const aoMostrar = vitrine.aoFim(fim);
       m = null;
       guardar("maletas", null);
       guardar("ultimoTime", eu.time);
-      telaDuelos({ modo: "pc", maletas: fim, nivel: fim.nivel, disputa: fim.disputa, ids: [], eu, rival }, true);
+      telaDuelos({ modo: "pc", aoMostrar, maletas: fim, nivel: fim.nivel, disputa: fim.disputa, ids: [], eu, rival }, true);
     }
 
     // Contra o computador as jogadas valem na hora, e ele joga depois de uma pausa.
     function telaPartida() {
-      const jogou = (quem, acao, k) => { salvar(); tela.jogou(quem, acao, k); };
+      // Cada jogada vai para a vitrine depois de aparecer aqui.
+      const transmitir = () => {
+        const p = m, cod = p && p.vitrine;
+        const sinal = p && vitrine.mostrar(p, () => Boolean(m && m.vitrine === cod));
+        if (sinal) sinal.colar(document.querySelector(".tela-maletas"));
+      };
+      const jogou = (quem, acao, k) => { salvar(); tela.jogou(quem, acao, k); transmitir(); };
       const tela = mesaDeJogo({
         rival: "O computador", vezDe: "do computador", etiqueta: "Computador", icone: "pc", trocou: "Ele trocou",
         partida: () => m,
@@ -68,11 +80,12 @@
           if ({ vaga: M.escolherVaga, abrir: M.abrir, trocar: M.trocar, ficar: M.ficar }[acao](m, "a", k)) jogou("a", acao, k);
         },
         vezDele: () => depois(PAUSA, () => { const acao = M.computador(m), r = m.rodadas.at(-1); jogou("b", acao, r.b.at(-1)); }),
-        revelou() {},
-        proxima() { M.proxima(m); salvar(); },
+        revelou() { m.reveladas = m.rodadas.length; salvar(); transmitir(); },
+        proxima() { M.proxima(m); salvar(); transmitir(); },
         sair, terminar,
       });
       tela.passo();
+      transmitir();
     }
 
     // As cinco maletas da rodada. `donos`: por lado, o nome de quem ficou com a maleta e o que dizer da que foi trocada.

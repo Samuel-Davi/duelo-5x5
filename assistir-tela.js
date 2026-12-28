@@ -96,16 +96,9 @@
         const [eu, rival] = nomesDe(jogo.jogadores).map((nome, k) => ({ nome, time: M.time(m, "ab"[k]), tempo: 0 }));
         telaDuelos({ modo: "assistindo", neutro: true, maletas: m, eu, rival, disputa: m.disputa, ids: [], acoes: () => [voltarAoGrupo()] }, false);
       }
-      // As notas só aparecem no fim, como na tela de quem joga.
-      function pintarMaletas({ jogo, m, feitas }) {
-        const [a, b] = nomesDe(jogo.jogadores), quem = (n) => (L.quemJoga(jogo.primeiro, n) === "a" ? a : b);
-        const r = m.rodadas.at(-1), acabou = feitas > 0 && feitas % 5 === 0, posicao = r.vaga === null ? "" : VAGA[R.FORMACAO[r.vaga]];
-        const vez = `${quem(feitas)} ${acabou ? "escolhe a próxima posição" : { vaga: "escolhe a posição", abrir: "abre uma maleta", decidir: "decide se troca" }[L.ACOES[feitas % 5]]}`;
-        const n = feitas - 1, v = n < 0 ? null : L.passosDe(jogo)[n].v, abriu = n % 5 > 0 && v >= 0 ? v : null;
-        const foi = n < 0 ? "" : n % 5 === 0 ? `${quem(n)} escolheu ${posicao.toLowerCase()}.`
-          : abriu !== null ? `${quem(n)} ${n % 5 > 2 ? "trocou e abriu" : "abriu"} a ${v + 1}: ${M.jogador(m, r.vaga, v).n}.`
-            : `${quem(n)} ficou com ${M.jogador(m, r.vaga, r[L.quemJoga(jogo.primeiro, n)].at(-1)).n}.`;
-        const times = { a: M.time(m, "a"), b: M.time(m, "b") };
+      // A mesa das maletas como quem assiste vê, venha a partida da sala ou da vitrine.
+      function desenharMesa([a, b], m, { vez, foi, abriu, acabou }) {
+        const r = m.rodadas.at(-1), times = { a: M.time(m, "a"), b: M.time(m, "b") };
         const antigas = m.rodadas.slice(0, -1).map((x, i) => [x, i]).reverse();
         area.replaceChildren(
           h("h2", { class: "assistindo-quem" }, `${a} x ${b}`),
@@ -116,6 +109,61 @@
             h("ul", { class: "assistindo-lados" }, [[a, times.a[i]], [b, times.b[i]]].map(([nome, j]) => h("li", null, h("span", { class: "dono" }, nome), botao(x.vaga, j.s), h("strong", null, j.n))))))) : null,
         );
         avisar(`${foi} ${vez}.`);
+      }
+
+      // As notas só aparecem no fim, como na tela de quem joga.
+      function pintarMaletas({ jogo, m, feitas }) {
+        const [a, b] = nomesDe(jogo.jogadores), quem = (n) => (L.quemJoga(jogo.primeiro, n) === "a" ? a : b);
+        const r = m.rodadas.at(-1), acabou = feitas > 0 && feitas % 5 === 0, posicao = r.vaga === null ? "" : VAGA[R.FORMACAO[r.vaga]];
+        const vez = `${quem(feitas)} ${acabou ? "escolhe a próxima posição" : { vaga: "escolhe a posição", abrir: "abre uma maleta", decidir: "decide se troca" }[L.ACOES[feitas % 5]]}`;
+        const n = feitas - 1, v = n < 0 ? null : L.passosDe(jogo)[n].v, abriu = n % 5 > 0 && v >= 0 ? v : null;
+        const foi = n < 0 ? "" : n % 5 === 0 ? `${quem(n)} escolheu ${posicao.toLowerCase()}.`
+          : abriu !== null ? `${quem(n)} ${n % 5 > 2 ? "trocou e abriu" : "abriu"} a ${v + 1}: ${M.jogador(m, r.vaga, v).n}.`
+            : `${quem(n)} ficou com ${M.jogador(m, r.vaga, r[L.quemJoga(jogo.primeiro, n)].at(-1)).n}.`;
+        desenharMesa([a, b], m, { vez, foi, abriu, acabou });
+      }
+
+      // ---------- Maletas contra o computador ----------
+      // A vitrine só traz o que já apareceu. Devolve a partida no formato de maletas.js, ou null se veio torta.
+      function mesaDaVitrine(e) {
+        if (!M.temas.has(e.tema) || !e.rodadas.length) return null;
+        const vale = (x) => Boolean(x && R.clubes.get(x[0]) && R.clubes.get(x[0]).jogadores.has(x[1]));
+        const inteiras = e.maletas.every((l) => l.every((x) => !x || vale(x)))
+          && e.rodadas.every((r) => r.vaga === null ? !r.a.length && !r.b.length : [...r.a, ...r.b].every((k) => e.maletas[r.vaga] && e.maletas[r.vaga][k]));
+        return inteiras ? { tema: e.tema, disputa: R.disputaDe(e.disputa), nivel: null, primeiro: e.primeiro === "b" ? "b" : "a", maletas: e.maletas, rodadas: e.rodadas } : null;
+      }
+      const reveladas = (m, r) => r.vaga !== null && m.maletas[r.vaga].every(Boolean);
+      // O que aconteceu desde a última vez que se olhou.
+      function novidade([a, b], antes, m) {
+        const r = m.rodadas.at(-1), velha = antes && antes.rodadas.length === m.rodadas.length ? antes.rodadas.at(-1) : null;
+        if (!antes || r.vaga === null) return { foi: "", abriu: null };
+        if (!velha || velha.vaga === null) {
+          if (!r.a.length && !r.b.length) return { foi: `${M.comeca(m) === "a" ? a : b} escolheu ${VAGA[R.FORMACAO[r.vaga]].toLowerCase()}.`, abriu: null };
+        }
+        for (const [q, quem] of [["a", a], ["b", b]]) {
+          const n = r[q].length;
+          if (n > (velha ? velha[q].length : 0)) return { foi: `${quem} ${n > 1 ? "trocou e abriu" : "abriu"} a ${r[q].at(-1) + 1}: ${M.jogador(m, r.vaga, r[q].at(-1)).n}.`, abriu: r[q].at(-1) };
+          if (r.ok[q] && velha && !velha.ok[q]) return { foi: `${quem} ficou com ${M.jogador(m, r.vaga, r[q].at(-1)).n}.`, abriu: null };
+        }
+        return { foi: reveladas(m, r) ? "Apareceu o que tinha em cada uma." : "", abriu: null };
+      }
+      let antes = null;
+      function pintarMaletasDaVitrine(e) {
+        const m = mesaDaVitrine(e), nomes = nomesDaVitrine(e);
+        if (!m) return area.replaceChildren(h("p", { role: "status" }, "A partida vai começar."));
+        const { quem, acao } = M.vez(m), r = m.rodadas.at(-1);
+        const vez = quem ? `${nomes[quem === "a" ? 0 : 1]} ${{ vaga: "escolhe a posição", abrir: "abre uma maleta", decidir: "decide se troca" }[acao]}` : `Fim da rodada ${m.rodadas.length}`;
+        const { foi, abriu } = novidade(nomes, antes, m);
+        antes = JSON.parse(JSON.stringify(m));
+        desenharMesa(nomes, m, { vez, foi: foi || (r.vaga === null && m.rodadas.length === 1 ? "" : `Posição: ${r.vaga === null ? "a escolher" : VAGA[R.FORMACAO[r.vaga]].toLowerCase()}.`), abriu, acabou: reveladas(m, r) });
+      }
+      function resultadoDeMaletasDaVitrine(e) {
+        const m = mesaDaVitrine(e);
+        // Só há resultado com as cinco rodadas e todas as maletas reveladas.
+        if (!m || m.rodadas.length !== R.RODADAS || !m.rodadas.every((r) => reveladas(m, r) && r.a.length && r.b.length)) return false;
+        const [eu, rival] = nomesDaVitrine(e).map((nome, k) => ({ nome, time: M.time(m, "ab"[k]), tempo: 0 }));
+        telaDuelos({ modo: "assistindo", neutro: true, maletas: m, eu, rival, disputa: m.disputa, ids: [], acoes: () => [voltarAoGrupo()] }, false);
+        return true;
       }
 
       // ---------- Contra robô ou computador ----------
@@ -202,12 +250,13 @@
           if (e.fim) {
             sairDaPlateia();
             if (e.fim === "saiu") return acabar(`${nomesDaVitrine(e)[0]} saiu da partida.`);
+            if (e.tipo === "maletas") return resultadoDeMaletasDaVitrine(e) || acabar("A partida acabou.");
             if (!e.times) return acabar("A partida acabou.");
             return resultadoDaVitrine(e);
           }
           estarNaPlateia();
           const chave = JSON.stringify([e.rodadas, e.maletas]);
-          if (chave !== pintado) { pintarNomesDaVitrine(e); pintado = chave; mudou = Date.now(); }
+          if (chave !== pintado) { (e.tipo === "maletas" ? pintarMaletasDaVitrine : pintarNomesDaVitrine)(e); pintado = chave; mudou = Date.now(); }
           else if (Date.now() - mudou > PARADA && !(await aindaAvisa()) && aqui()) acabar("A partida parou. Quem jogava saiu.");
           return;
         }

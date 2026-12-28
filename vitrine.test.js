@@ -148,3 +148,71 @@ test("vitrine lida do banco: listas sem buracos e sem as partes vazias", () => {
   assert.equal(Vit.arrumar(null), null);
   assert.equal(Vit.arrumar({ tipo: "outro" }), null);
 });
+
+// ---------- Maletas ----------
+const M = require("./maletas.js");
+const nova = (semente = 0.3) => ({ ...M.criar({ tema: [...M.temas.keys()][0], nivel: "normal", disputa: "forca", rng: () => semente }), vitrine: "m".repeat(22), criada: 7, aberta: true, reveladas: 0 });
+// Joga a partida inteira; `ver` é chamada depois de cada jogada e de cada revelação.
+function jogarMaletas(m, ver) {
+  let trocas = 0;
+  for (;;) {
+    const { quem, acao } = M.vez(m), livre = () => [0, 1, 2, 3, 4].find((k) => ![...m.rodadas.at(-1).a, ...m.rodadas.at(-1).b].includes(k));
+    if (acao === "mostrar" || acao === "fim") {
+      ver(m);
+      m.reveladas = m.rodadas.length;
+      ver(m);
+      if (acao === "fim") return;
+      M.proxima(m);
+    } else if (quem === "b") M.computador(m, () => 0.4);
+    else if (acao === "vaga") M.escolherVaga(m, "a", M.vagasQueFaltam(m)[0]);
+    else if (acao === "abrir") M.abrir(m, "a", livre());
+    else if (trocas++ % 2) M.trocar(m, "a", livre());
+    else M.ficar(m, "a");
+    ver(m);
+  }
+}
+
+test("vitrine das maletas: em nenhuma jogada uma maleta fechada sai do aparelho", () => {
+  for (const semente of [0.1, 0.6, 0.9]) {
+    let olhou = 0;
+    jogarMaletas(nova(semente), (m) => {
+      const e = Vit.deMaletas(m, { nome: "Ana" }), texto = JSON.stringify(e);
+      olhou++;
+      m.rodadas.forEach((r, i) => {
+        if (r.vaga === null) return;
+        const podem = i < m.reveladas ? [0, 1, 2, 3, 4] : [...r.a, ...r.b];
+        assert.deepEqual(Object.keys(e.maletas[r.vaga]).map(Number).sort(), [...podem].sort());
+      });
+      m.maletas.forEach((l, vaga) => l.forEach(([, n], k) => {
+        const rodada = m.rodadas.findIndex((r) => r.vaga === vaga), r = m.rodadas[rodada];
+        const aberta = rodada >= 0 && (rodada < m.reveladas || r.a.includes(k) || r.b.includes(k));
+        if (!aberta) assert.ok(!texto.includes(`"${n}"`), `vazou a maleta ${k + 1} da vaga ${vaga}: ${n}`);
+      }));
+    });
+    assert.ok(olhou > 25);
+  }
+});
+
+test("vitrine das maletas: quem assiste monta a mesma mesa, e antes de começar não há nada", () => {
+  const m = nova();
+  assert.equal(Vit.deMaletas({ ...m, aberta: false }, { nome: "Ana" }), null);
+  assert.equal(Vit.deMaletas({ ...m, vitrine: undefined }, { nome: "Ana" }), null);
+  jogarMaletas(m, () => {});
+  const e = Vit.arrumar(JSON.parse(JSON.stringify(Vit.deMaletas(m, { nome: "Ana", fim: "acabou" }))));
+  assert.deepEqual([e.fim, e.rival, e.tema, e.primeiro], ["acabou", { nome: "Computador", robo: true, nivel: "normal" }, m.tema, m.primeiro]);
+  assert.deepEqual(e.rodadas, m.rodadas);
+  assert.deepEqual(e.maletas, m.maletas);
+  // Como o banco devolve no começo: sem listas vazias.
+  const cru = Vit.arrumar({ tipo: "maletas", nome: "Ana", rival: { nome: "Computador", robo: true }, tema: m.tema, primeiro: "a", rodadas: [{ ok: { a: false, b: false } }] });
+  assert.deepEqual(cru.rodadas, [{ vaga: null, a: [], b: [], ok: { a: false, b: false } }]);
+  assert.deepEqual(cru.maletas, [0, 1, 2, 3, 4].map(() => [null, null, null, null, null]));
+  assert.equal(Vit.deMaletas(m, { nome: "Ana", fim: "semTimes" }).fim, "acabou");
+});
+
+test("vitrine das maletas: a partida retomada depois de fechar mantém o código e o que já foi mostrado", () => {
+  const m = nova();
+  M.escolherVaga(m, m.primeiro, 0) || M.computador(m, () => 0);
+  const volta = JSON.parse(JSON.stringify(m));
+  assert.ok(M.valida(volta));
+  assert.deepEqual(Vit.deMaletas(volta, { nome: "Ana" }), Vit.deMaletas(m, { nome: "Ana" }));
+});

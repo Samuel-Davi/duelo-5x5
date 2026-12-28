@@ -179,20 +179,31 @@
 
   // A partida contra robô ou computador vai para a vitrine, para os grupos assistirem (vitrine.js).
   let naVitrine = null;
-  const estadoDaVitrine = (p, fim) => window.Vitrine.deNomes(p, { nome: (conta.atual() || {}).nome || "Jogador", fim });
-  function transmitir() {
-    if (!P || !P.vitrine || P.fase === "modo" || !conta.atual()) return null;
-    if (!naVitrine || naVitrine.cod !== P.vitrine || !naVitrine.sinal.aberto()) {
+  // `p`: a partida do jogo de nomes (P) ou a das maletas, com o código dela em `vitrine`.
+  const estadoDaVitrine = (p, fim) => window.Vitrine[p.maletas ? "deMaletas" : "deNomes"](p, { nome: (conta.atual() || {}).nome || "Jogador", fim });
+  function paraVitrine(p, aindaJoga) {
+    if (!p.vitrine || !conta.atual()) return null;
+    if (!naVitrine || naVitrine.cod !== p.vitrine || !naVitrine.sinal.aberto()) {
       if (naVitrine) naVitrine.sinal.parar();
-      const cod = P.vitrine;
-      naVitrine = { cod, sinal: assistir.sinalDeVitrine(cod, () => Boolean(P && P.vitrine === cod)) };
+      naVitrine = { cod: p.vitrine, sinal: assistir.sinalDeVitrine(p.vitrine, aindaJoga) };
     }
-    naVitrine.sinal.mudou(estadoDaVitrine(P));
+    naVitrine.sinal.mudou(estadoDaVitrine(p));
     return naVitrine.sinal;
+  }
+  function transmitir() {
+    if (!P || P.fase === "modo") return null;
+    const cod = P.vitrine;
+    return paraVitrine(P, () => Boolean(P && P.vitrine === cod));
   }
   // `fim`: "saiu", "acabou" (com os dois times) ou "semTimes".
   function fecharVitrine(p, fim) {
     if (naVitrine && naVitrine.cod === p.vitrine) naVitrine.sinal.acabar(estadoDaVitrine(p, fim));
+  }
+  // No fim: segura a transmissão até o resultado aparecer, e devolve o que chamar então.
+  function aoFimDe(p) {
+    if (!naVitrine || naVitrine.cod !== p.vitrine) return null;
+    naVitrine.sinal.terminar();
+    return (viu) => fecharVitrine(p, viu ? "acabou" : "semTimes");
   }
 
   // `p`: a partida montada por competitivo.js. Já está gravada no banco quando chega aqui.
@@ -534,11 +545,7 @@
   function terminar() {
     const fim = P;
     // Os times só vão para a vitrine quando o resultado aparece: quem assiste não vê o do robô antes de quem joga.
-    let aoMostrar = null;
-    if (naVitrine && naVitrine.cod === fim.vitrine) {
-      naVitrine.sinal.terminar();
-      aoMostrar = (viu) => fecharVitrine(fim, viu ? "acabou" : "semTimes");
-    }
+    const aoMostrar = aoFimDe(fim);
     P = null;
     guardar(ondeGuardar(fim), null);
     if (fim.contestados.length) guardar("conferir", [...ler("conferir", []), ...fim.contestados].slice(-60));
@@ -1384,7 +1391,8 @@
 
   const arenas = window.ArenasTela.criar({ h, icone, cabeca, pagina, mostrar, avisar, quandoSair: (f) => aoSair.push(f), limparEndereco, telaInicio, conta, botaoEntrar, aoTrocarConta, competitivo, telaCompetir: () => compTela.telaCompetir(), barraDeTrofeus: aoVivo.barraDeTrofeus });
 
-  const maletas = window.MaletasTela.criar({ h, botao, icone, Cena, Camisa, VAGA, NIVEIS, EXPLICACAO, som, mostrar, avisar, depois, ler, guardar, quadrado, marca, botaoDeSom, vence, mais, telaInicio, telaDuelos });
+  const maletas = window.MaletasTela.criar({ h, botao, icone, Cena, Camisa, VAGA, NIVEIS, EXPLICACAO, som, mostrar, avisar, depois, ler, guardar, quadrado, marca, botaoDeSom, vence, mais, telaInicio, telaDuelos,
+    vitrine: { linha: (f) => assistir.linhaDeAssistir(f), mostrar: paraVitrine, fechar: fecharVitrine, aoFim: aoFimDe } });
   const maletasVivo = window.MaletasVivoTela.criar({ h, icone, som, entrada, escolha, aoVivo, mostrar, avisar, quandoSair: (f) => aoSair.push(f), aCada, ler, guardar, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl: window.DUELO_BANCO, botaoEntrar, aoTrocarConta, garantirTermos, vence, EXPLICACAO, anotar, mesaDeJogo: maletas.mesaDeJogo, sinalDaPartida: assistir.sinal, linhaDeAssistir: assistir.linhaDeAssistir });
 
   const emDia = () => { rede.reenviar(); sincronizar(); turma.reenviar(); aoVivo.reenviar(); competitivo.reenviar().then(retomarComp, () => {}); };

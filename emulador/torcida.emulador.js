@@ -125,6 +125,26 @@ test("vitrine: o que o jogo monta de verdade passa em todos os passos", async ()
   }
 });
 
+test("vitrine: as maletas de verdade passam em todas as jogadas, de qualquer tema", async () => {
+  await turmas();
+  const Vit = require("../vitrine.js"), temas = [...M.temas.keys()];
+  const passo = (m, fim) => passa(mostrar("ana", m.vitrine, { ...Vit.deMaletas(m, { nome: "ana", fim }), em: AGORA }), m.tema);
+  const m = { ...M.criar({ tema: temas[0], nivel: "dificil", disputa: "baixo" }), vitrine: novoId(), criada: Date.now(), aberta: true, reveladas: 0 };
+  await passo(m);
+  for (let fim = false; !fim;) {
+    const { quem, acao } = M.vez(m), livre = () => [0, 1, 2, 3, 4].find((k) => ![...m.rodadas.at(-1).a, ...m.rodadas.at(-1).b].includes(k));
+    if (acao === "mostrar" || acao === "fim") { m.reveladas = m.rodadas.length; fim = acao === "fim"; if (!fim) M.proxima(m); }
+    else if (quem === "b") M.computador(m);
+    else if (acao === "vaga") M.escolherVaga(m, "a", M.vagasQueFaltam(m)[0]);
+    else if (acao === "abrir") M.abrir(m, "a", livre());
+    else M.trocar(m, "a", livre());
+    await passo(m);
+  }
+  await passo(m, "acabou");
+  // Todos os nomes de todos os temas cabem nas regras.
+  for (const tema of temas) await passo({ ...M.criar({ tema, nivel: "facil", disputa: "alto" }), vitrine: novoId(), criada: 1, aberta: true, reveladas: 1, rodadas: [{ vaga: 0, a: [1], b: [2], ok: { a: true, b: true } }] });
+});
+
 // ---------- Aviso ----------
 test("aviso: entre duas pessoas vai a todos os grupos quando as duas aceitaram os termos novos", async () => {
   const t = await turmas(), s = await sala(t);

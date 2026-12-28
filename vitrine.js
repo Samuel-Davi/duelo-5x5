@@ -45,6 +45,25 @@
     return estado;
   }
 
+  // Uma partida de maletas contra o computador. `m.reveladas`: em quantas rodadas as cinco maletas já apareceram na tela.
+  // Fora delas, só as que alguém abriu.
+  function deMaletas(m, { nome, fim = null }) {
+    if (!m || !m.vitrine || !m.aberta) return null;
+    const maletas = {};
+    const rodadas = m.rodadas.map((r, i) => {
+      if (r.vaga !== null) {
+        const abertas = i < (m.reveladas || 0) ? m.maletas[r.vaga].map((_, k) => k) : [...r.a, ...r.b];
+        maletas[r.vaga] = Object.fromEntries(abertas.map((k) => [k, m.maletas[r.vaga][k]]));
+      }
+      return { ...(r.vaga === null ? {} : { vaga: r.vaga }), a: r.a, b: r.b, ok: r.ok };
+    });
+    return {
+      tipo: "maletas", criada: m.criada, nome, rival: { nome: "Computador", robo: true, nivel: m.nivel },
+      disputa: R.disputaDe(m.disputa), tema: m.tema, primeiro: m.primeiro, rodadas, maletas,
+      ...(fim ? { fim: fim === "saiu" ? "saiu" : "acabou" } : {}),
+    };
+  }
+
   // O banco devolve listas sem as partes vazias, e às vezes como objeto: aqui voltam a ser listas inteiras.
   const lista = (v) => {
     const fim = Math.max(-1, ...Object.keys(v || {}).map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n < R.RODADAS));
@@ -53,6 +72,13 @@
   function arrumar(e) {
     if (!e || (e.tipo !== "nomes" && e.tipo !== "maletas") || !e.rival) return null;
     const limpo = { ...e, rodadas: lista(e.rodadas) };
+    // As maletas voltam ao formato de maletas.js: cinco por vaga, vazias as fechadas.
+    if (e.tipo === "maletas") {
+      const cinco = (v) => Array.from({ length: R.RODADAS }, (_, i) => (v || {})[i]);
+      limpo.rodadas = limpo.rodadas.map((r) => ({ vaga: Number.isInteger(r && r.vaga) ? r.vaga : null, a: Object.values((r && r.a) || {}), b: Object.values((r && r.b) || {}),
+        ok: { a: Boolean(r && r.ok && r.ok.a), b: Boolean(r && r.ok && r.ok.b) } }));
+      limpo.maletas = cinco(e.maletas).map((l) => cinco(l).map((x) => (x ? [x[0], x[1]] : null)));
+    }
     if (e.times) limpo.times = Object.fromEntries(["a", "b"].map((q) => [q, { t: (e.times[q] || {}).t || 0, j: lista((e.times[q] || {}).j).filter(Boolean) }]));
     return limpo;
   }
@@ -87,7 +113,7 @@
     };
   }
 
-  const api = { chave, daChave, anotar, deNomes, arrumar, criar };
+  const api = { chave, daChave, anotar, deNomes, deMaletas, arrumar, criar };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.Vitrine = api;
 })(typeof window !== "undefined" ? window : globalThis);
