@@ -454,14 +454,15 @@
     }
 
     // Abre 1 único EventSource em /salas/{salaId}/vivo.json (sem token na URL, compatível com plateia).
-    function acompanhar(salaId, aoMudar, aoErro) {
+    // `caminho`: o que acompanhar. As maletas ao vivo usam o mesmo cliente em outro lugar do banco.
+    function acompanhar(salaId, aoMudar, aoErro, caminho = `salas/${salaId}/vivo`) {
       if (!base || !EventSourceImpl || !R.ID.test(salaId)) return { fechar() {}, pausar() {}, reconectar() {} };
       let es = null, vivo = null, ativo = true, espera = 500, timer = null;
       const limpar = () => { if (timer) { clearTimeout(timer); timer = null; } if (es) { es.close(); es = null; } };
       const abrir = () => {
         if (!ativo) return;
         limpar();
-        const fonte = new EventSourceImpl(`${base}/salas/${salaId}/vivo.json${sufixo}`);
+        const fonte = new EventSourceImpl(`${base}/${caminho}.json${sufixo}`);
         es = fonte;
         const tratar = (tipo) => (ev) => {
           if (!ativo || fonte !== es) return;
@@ -495,14 +496,14 @@
     return {
       criarSala, entrarSala, identificarLado, sincronizarRelogio, iniciarRodada,
       lerVivo, lerSegredos, lerMeuExtra, lerMeuLance, lerRevelacao, lerResultado, lerPar, revancheAberta, pedirRevanche,
-      responder, passar, encerrar, acompanhar,
+      responder, passar, encerrar, acompanhar, gravarComRelogio,
       agoraServidor, desvio: () => desvio, sincronizado: () => sincronizado,
     };
   }
 
   const api = {
     GIRO, TEMPO, EXTRA, MARGEM, INTERVALO, RODADAS, LIMITE_BASE, LIMITE_EXTRA,
-    outroLado, tipoDaSala, sorteiosAte, sorteioDaRodada, temExtra, limiteDe, fimDaRodada, rodadaEncerrada,
+    sementeDe, proximoNumero, outroLado, tipoDaSala, sorteiosAte, sorteioDaRodada, temExtra, limiteDe, fimDaRodada, rodadaEncerrada,
     podeIniciarRodada, tempoPessoal, rivalSumiu, salaLembrada, conferirLance, conferirRodada, montarTimes, julgar,
     aplicarEvento, criar,
   };

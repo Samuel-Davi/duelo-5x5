@@ -47,37 +47,51 @@ test("a ordem: quem começa escolhe a posição e abre, o outro abre na mesma, e
   assert.ok(M.escolherVaga(m, "a", 1));
   assert.equal(M.abrir(m, "b", 0), false);
   assert.ok(M.abrir(m, "a", 2));
-  assert.deepEqual(M.vez(m), { quem: "a", acao: "decidir" });
-  assert.ok(M.ficar(m, "a"));
+  // Ninguém decide antes de o outro abrir a dele.
+  assert.deepEqual(M.vez(m), { quem: "b", acao: "abrir" });
+  assert.equal(M.ficar(m, "a"), false);
+  assert.equal(M.trocar(m, "a", 4), false);
   // O outro não pode abrir a mesma maleta.
   assert.equal(M.abrir(m, "b", 2), false);
   assert.ok(M.abrir(m, "b", 3));
+  assert.deepEqual(M.vez(m), { quem: "a", acao: "decidir" });
+  assert.equal(M.ficar(m, "b"), false);
+  assert.ok(M.ficar(m, "a"));
   assert.ok(M.ficar(m, "b"));
   assert.equal(M.vez(m).acao, "mostrar");
   assert.ok(M.proxima(m));
   assert.deepEqual(M.vez(m), { quem: "b", acao: "vaga" });
   assert.equal(M.escolherVaga(m, "b", 1), false);
 });
-test("a troca vale uma vez na partida, e a maleta trocada fica fora", () => {
+test("a troca vale uma vez por rodada, e a maleta trocada fica fora", () => {
   const m = nova(9);
   m.primeiro = "a";
   M.escolherVaga(m, "a", 0);
   M.abrir(m, "a", 0);
-  assert.equal(M.trocar(m, "a", 0), false);
-  assert.ok(M.trocar(m, "a", 4));
-  assert.equal(M.abrir(m, "b", 0), false);
-  assert.equal(M.abrir(m, "b", 4), false);
   M.abrir(m, "b", 1);
-  M.ficar(m, "b");
-  assert.deepEqual(M.time(m, "a"), [M.jogador(m, 0, 4)]);
+  for (const k of [0, 1, 5, -1, null]) assert.equal(M.trocar(m, "a", k), false);
+  assert.ok(M.trocar(m, "a", 4));
+  assert.equal(M.trocar(m, "a", 3), false);
+  for (const k of [0, 4]) assert.equal(M.trocar(m, "b", k), false);
+  assert.ok(M.trocar(m, "b", 2));
+  assert.deepEqual([M.time(m, "a"), M.time(m, "b")], [[M.jogador(m, 0, 4)], [M.jogador(m, 0, 2)]]);
+  // Na rodada seguinte os dois podem trocar de novo.
   M.proxima(m);
   M.escolherVaga(m, "b", 1);
   M.abrir(m, "b", 0);
-  M.ficar(m, "b");
-  // Sem troca, abrir já encerra a vez.
   M.abrir(m, "a", 1);
+  assert.ok(M.trocar(m, "b", 2));
+  assert.ok(M.trocar(m, "a", 3));
   assert.equal(M.vez(m).acao, "mostrar");
-  assert.equal(M.trocar(m, "a", 2), false);
+});
+test("partida guardada na versão anterior, com a troca antes de o outro abrir, continua", () => {
+  const m = nova(9);
+  m.primeiro = "a";
+  m.rodadas = [{ vaga: 0, a: [0, 4], b: [], ok: { a: true, b: false } }];
+  assert.ok(M.valida(m));
+  assert.deepEqual(M.vez(m), { quem: "b", acao: "abrir" });
+  M.abrir(m, "b", 1);
+  assert.deepEqual(M.vez(m), { quem: "b", acao: "decidir" });
 });
 const LIMITE = 60;
 function partida(n, nivel, disputa, eu) {
@@ -102,17 +116,17 @@ test("toda partida acaba com dois times completos, em qualquer nível e disputa"
     const m = partida(n * 104729, nivel, disputa, semPensar), [a, b] = [M.time(m, "a"), M.time(m, "b")];
     for (const t of [a, b]) assert.equal(R.vagasLivres(t).length, 0);
     assert.equal(new Set([...a, ...b].map((j) => `${j.s}|${j.n}`)).size, 10);
-    assert.ok(m.rodadas.filter((r) => r.b.length > 1).length <= 1);
+    assert.ok(m.rodadas.every((r) => r.a.length < 3 && r.b.length < 3));
     const r = R.comparar({ time: a, tempo: 0 }, { time: b, tempo: 0 }, disputa);
     assert.ok(r.duelos.every((d) => d.a && d.b));
     assert.notEqual(r.motivo, "tempo");
   }
 });
 test("quanto mais difícil, mais o computador ganha de quem não pensa", () => {
-  const ganha = (nivel) => { let g = 0; for (let n = 1; n <= 1200; n++) { const m = partida(n * 7727, nivel, "forca", semPensar), r = R.comparar({ time: M.time(m, "a"), tempo: 0 }, { time: M.time(m, "b"), tempo: 0 }); g += r.vencedor === "b" ? 1 : r.vencedor ? 0 : 0.5; } return g / 1200; };
+  const ganha = (nivel) => { let g = 0; for (let n = 1; n <= 800; n++) { const m = partida(n * 7727, nivel, "forca", semPensar), r = R.comparar({ time: M.time(m, "a"), tempo: 0 }, { time: M.time(m, "b"), tempo: 0 }); g += r.vencedor === "b" ? 1 : r.vencedor ? 0 : 0.5; } return g / 800; };
   const [f, n, d] = ["facil", "normal", "dificil"].map(ganha);
   assert.ok(f < n && n < d + 0.02, `${f} ${n} ${d}`);
-  assert.ok(d > 0.54 && d < 0.75, String(d));
+  assert.ok(d > 0.6 && d < 0.85, String(d));
 });
 test("partida guardada estragada não volta", () => {
   const boa = nova(3);

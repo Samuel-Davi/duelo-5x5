@@ -3,7 +3,7 @@
   "use strict";
   const R = raiz.Regras, V = raiz.Vivo, T = raiz.Trofeus, Chamadas = raiz.Chamadas;
 
-  function criar({ h, camisaDaCasa, vestir, botao, cabeca, pagina, entrada, Cena, icone, som, calmo, ICONES_DE, mostrar, avisar, quandoSair, depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS, PACOTES, DISPUTAS, EXPLICACAO, rotuloDe, deOnde, veste, semVelho, VAGA, CAMISA, mais, vence, vagasDe, anotar, trofeus, meusGrupos, telaTrofeus }) {
+  function criar({ h, camisaDaCasa, vestir, botao, cabeca, pagina, entrada, Cena, icone, som, calmo, ICONES_DE, mostrar, avisar, quandoSair, depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS, PACOTES, DISPUTAS, EXPLICACAO, rotuloDe, deOnde, veste, semVelho, VAGA, CAMISA, mais, vence, vagasDe, anotar, trofeus, meusGrupos, telaTrofeus, abrirMaletas }) {
     const vivo = V.criar({ banco, pessoa: conta.atual, url: bancoUrl });
     const chamadas = Chamadas.criar({ banco, pessoa: conta.atual, agora: vivo.agoraServidor });
     const btn = (classe, texto, onclick) => h("button", { class: classe, type: "button", onclick }, texto);
@@ -132,6 +132,7 @@
       }
       const dados = rv.valor;
       if (!dados || !dados.jogadores || !dados.jogadores.a) {
+        if (await abrirMaletas(salaId) || !aqui) return;
         if ((ler("vivoSala", null) || {}).sala === salaId) guardar("vivoSala", null);
         return telaErro("Sala não encontrada", "Esta sala não existe ou o link veio incompleto.");
       }

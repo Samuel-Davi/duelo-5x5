@@ -8,7 +8,7 @@
   const calmo = matchMedia("(prefers-reduced-motion: reduce)");
   const VAGA = { GOL: "Goleiro", DEF: "Defensor", MEI: "Meia", ATA: "Atacante" };
   const CAMISA = [1, 3, 8, 10, 9];
-  // O que cada sorteio traz. Só as maletas não valem ao vivo.
+  // O que cada sorteio traz. As maletas ao vivo têm telas próprias (maletas-vivo-tela.js).
   const DE_CLUBE = { epoca: "Clube e época", clube: "Só o clube" };
   const AO_VIVO = { ...DE_CLUBE, letra: "Letra inicial" };
   const TIPOS = { ...AO_VIVO, maletas: "Maletas" };
@@ -16,9 +16,9 @@
     epoca: "Lembre quem jogou no clube naqueles anos.",
     clube: "Vale jogador de qualquer época do clube.",
     letra: "Vem uma letra e uma posição. Vale jogador de qualquer clube.",
-    maletas: "Cada um abre uma maleta por posição e fica com quem estiver dentro. Só contra o computador.",
+    maletas: "Cada um abre uma maleta por posição e fica com quem estiver dentro. Vale contra o computador ou ao vivo.",
   };
-  const CONTRA_DE = { epoca: ["vivo", "amigo", "pc"], clube: ["vivo", "amigo", "pc"], letra: ["vivo", "amigo", "pc"], maletas: ["pc"] };
+  const CONTRA_DE = { epoca: ["vivo", "amigo", "pc"], clube: ["vivo", "amigo", "pc"], letra: ["vivo", "amigo", "pc"], maletas: ["vivo", "pc"] };
   const PACOTES = { BR: "Brasileirão", EU: "Gigantes da Europa" };
   const NIVEIS = { facil: "Fácil", normal: "Normal", dificil: "Difícil" };
   // O que decide os duelos (Regras.DISPUTAS).
@@ -587,7 +587,7 @@
   // `meio`: o retrospecto e os cinco duelos, logo abaixo dos botões principais.
   function acoesFinais(jogo, meio) {
     const itens = [];
-    if (jogo.maletas) {
+    if (jogo.maletas && jogo.modo === "pc") {
       itens.push(h("button", { class: "acao", type: "button", onclick: () => maletas.comecar({ nivel: jogo.nivel, disputa: jogo.disputa }) }, "Jogar de novo"));
     } else if (jogo.modo === "pc") {
       itens.push(h("button", { class: "acao", type: "button", onclick: () => iniciar({ modo: "pc", nivel: jogo.nivel, ...igual(jogo) }) }, "Jogar de novo"),
@@ -649,7 +649,7 @@
   }
 
   // ---------- Desafio por link ----------
-  // #g= convite de grupo; #n= desafio no banco novo; #d= desafio no banco antigo ou sem banco; #r= resultado.
+  // #g= convite de grupo; #v= sala ao vivo; #m= maletas ao vivo; #n= desafio no banco novo; #d= desafio no banco antigo ou sem banco; #r= resultado.
   const linkDe = (tipo, codigo, duelo) => `${location.href.split("#")[0]}#${tipo}=${codigo}${duelo ? "." + duelo : ""}`;
   const limparEndereco = () => { if (location.hash) history.replaceState(null, "", location.href.split("#")[0]); };
   const soNestePC = () => location.protocol === "file:" || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
@@ -897,7 +897,7 @@
       h("li", null, "Vale quem jogou pelo clube em qualquer momento daquela época. Só vale jogador da lista. Errar custa 5 segundos; se não lembrar, dá para passar e deixar a vaga vazia."),
       h("li", null, "Em “Só o clube” não há época: vale qualquer jogador da história do clube, com a nota da melhor fase dele ali."),
       h("li", null, "Em “Letra inicial” vem uma letra e uma posição, como R e defensor. Vale jogador de qualquer clube, pelo nome que aparece na nossa lista, com a nota da melhor fase dele."),
-      h("li", null, "Em “Maletas” não há relógio. São cinco maletas por rodada, todas com jogadores da mesma posição e do mesmo tema. Um escolhe a posição e abre uma, depois o outro abre outra, e na rodada seguinte a ordem se inverte. Cada um pode trocar de maleta uma vez na partida."),
+      h("li", null, "Em “Maletas” são cinco maletas por rodada, todas com jogadores da mesma posição e do mesmo tema. Um escolhe a posição e abre uma, depois o outro abre outra, e na rodada seguinte a ordem se inverte. Depois que os dois abrirem, cada um pode trocar de maleta uma vez por rodada, primeiro quem começou. Ao vivo há tempo para cada jogada: se ele acabar, o jogo escolhe por você."),
       h("li", null, "Craque tem nota alta. Nome que pouca gente lembra ganha 4 ou 8 pontos de bônus."),
       h("li", null, "Vence quem ganhar mais duelos por posição. Vaga vazia perde. Empate se decide na força somada e depois no tempo."),
       h("li", null, "No mais alto, no mais baixo e no mais velho, a nota não conta e não há bônus. Vale a altura, ou a idade no último ano da época."),
@@ -1013,13 +1013,20 @@
     const pintarQuadra = () => { const nova = naQuadraDoInicio(pref); naQuadra.replaceWith(nova); naQuadra = nova; };
     const trocarContra = (v) => {
       pref.contra = v;
-      if (!CONTRA_DE[pref.tipo].includes(v)) { pref.tipo = "epoca"; pintarQuadra(); }
+      retorno.textContent = "";
+      if (!CONTRA_DE[pref.tipo].includes(v)) {
+        retorno.textContent = `${TIPOS[pref.tipo]} não vale em “${CONTRA[v]}”. Mudamos para ${TIPOS.epoca}.`;
+        pref.tipo = "epoca";
+        pintarQuadra();
+      }
       guardar("pref", pref);
       pintarRegra();
     };
     const mudouModo = () => {
       if (!CONTRA_DE[pref.tipo].includes(pref.contra)) {
-        pref.contra = CONTRA_DE[pref.tipo].at(-1);
+        const antes = CONTRA[pref.contra];
+        pref.contra = CONTRA_DE[pref.tipo].find((c) => CONTRA[c]);
+        retorno.textContent = `${TIPOS[pref.tipo]} não vale em “${antes}”. Mudamos para ${CONTRA[pref.contra]}.`;
         guardar("pref", pref);
         document.querySelector(`.comando input[value="${pref.contra}"]`).checked = true;
       }
@@ -1028,7 +1035,7 @@
     };
     pintarRegra();
     const escolhas = () => ({ pacote: pref.pacote, disputa: disputaDaPartida(pref), tipo: pref.tipo });
-    const jogar = () => (pref.contra === "vivo" ? aoVivo.telaCriar({ pacote: pref.pacote, disputa: pref.disputa, tipo: pref.tipo })
+    const jogar = () => (pref.contra === "vivo" && pref.tipo === "maletas" ? maletasVivo.telaCriar({ disputa: disputaDaPartida(pref) }) : pref.contra === "vivo" ? aoVivo.telaCriar({ pacote: pref.pacote, disputa: pref.disputa, tipo: pref.tipo })
       : pref.contra === "pc" ? iniciar({ modo: "pc", nivel: pref.nivel, ...escolhas() }) : iniciar({ modo: "criar", ...escolhas() }));
     const noGrupo = h("div", { class: "atalho-grupo" });
     const saberGrupo = (g) => noGrupo.replaceChildren(...(g && online ? [h("button", { class: "atalho", type: "button", onclick: () => aoVivo.telaCriar({ grupo: g.gid }) }, icone("trofeu"), h("span", null, "Desafiar o grupo"))] : []));
@@ -1040,7 +1047,7 @@
         naQuadra,
         h("div", { class: "atalhos-do-inicio" }, turma.atalhoDoDia(retorno), noGrupo)),
       h("div", { class: "comando" },
-        h("div", { class: "chamados" }, online ? aoVivo.voltarParaSala() : null, revanche, desafios, novidades),
+        h("div", { class: "chamados" }, online ? [aoVivo.voltarParaSala(), maletasVivo.voltarParaSala()] : null, revanche, desafios, novidades),
         escolha("Contra quem", "contra", CONTRA, pref.contra, trocarContra, ICONES_DE.contra),
         h("button", { class: "regra", type: "button", onclick: () => abrirRegras(pref, mudouModo) }, h("span", null, regra, detalhe), h("span", { class: "mudar" }, "Mudar", icone("mudar"))),
         h("button", { class: "acao grande", type: "button", onclick: jogar }, "Jogar"))));
@@ -1237,6 +1244,8 @@
     if (convite) return turma.telaConviteDeGrupo(convite[1]);
     const sala = /^#v=([a-z0-9]{22})$/.exec(location.hash);
     if (sala) return aoVivo.abrirSala(sala[1]);
+    const deMaletas = /^#m=([a-z0-9]{22})$/.exec(location.hash);
+    if (deMaletas) return maletasVivo.abrirSala(deMaletas[1]);
     const m = /^#([dnr])=([^.]+)(?:\.([a-z0-9]{22}))?$/.exec(location.hash);
     if (!m) {
       if (salva) { P = salva; return telaRodada(); }
@@ -1270,9 +1279,10 @@
   const trofeus = window.Trofeus.criar({ banco, ler, guardar });
   const turma = window.GruposTela.criar({ h, numero, cabeca, pagina, vazio, telaDeEntrada, Cena, medalha, barraDeTrofeus: (...x) => aoVivo.barraDeTrofeus(...x), mostrar, avisar, quandoSair: (f) => aoSair.push(f), ler, guardar, escolha, iniciar, retomar, telaInicio, limparEndereco, compartilhar, linkDe, quemDava, contestados,
     quadraDe: (time) => Quadra.desenhar(h, naQuadra(R.escalar(time)), { compacta: true, forca: true, botao }), conta, banco, botaoEntrar, aoTrocarConta, garantirTermos, menu, icone, trofeus, jogarAoVivo: (gid) => aoVivo.telaCriar({ grupo: gid }), avisarDesafios: (...x) => aoVivo.avisarDesafios(...x) });
-  const aoVivo = window.VivoTela.criar({ h, camisaDaCasa, vestir, botao, cabeca, pagina, entrada, Cena, icone, som, calmo, ICONES_DE, mostrar, avisar, quandoSair: (f) => aoSair.push(f), depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl: window.DUELO_BANCO, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS: AO_VIVO, PACOTES, DISPUTAS, EXPLICACAO, rotuloDe, deOnde, veste, semVelho, VAGA, CAMISA, mais, vence, vagasDe, anotar, trofeus, meusGrupos: turma.meus, telaTrofeus: turma.telaTrofeus });
+  const aoVivo = window.VivoTela.criar({ h, camisaDaCasa, vestir, botao, cabeca, pagina, entrada, Cena, icone, som, calmo, ICONES_DE, mostrar, avisar, quandoSair: (f) => aoSair.push(f), depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl: window.DUELO_BANCO, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS: AO_VIVO, PACOTES, DISPUTAS, EXPLICACAO, rotuloDe, deOnde, veste, semVelho, VAGA, CAMISA, mais, vence, vagasDe, anotar, trofeus, meusGrupos: turma.meus, telaTrofeus: turma.telaTrofeus, abrirMaletas: (sala) => maletasVivo.abrirSeFor(sala) });
 
   const maletas = window.MaletasTela.criar({ h, botao, icone, Cena, Camisa, VAGA, NIVEIS, EXPLICACAO, som, mostrar, avisar, depois, ler, guardar, quadrado, marca, botaoDeSom, vence, mais, telaInicio, telaDuelos });
+  const maletasVivo = window.MaletasVivoTela.criar({ h, icone, som, entrada, mostrar, avisar, quandoSair: (f) => aoSair.push(f), aCada, ler, guardar, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl: window.DUELO_BANCO, botaoEntrar, aoTrocarConta, garantirTermos, vence, EXPLICACAO, anotar, mesaDeJogo: maletas.mesaDeJogo });
 
   const emDia = () => { rede.reenviar(); sincronizar(); turma.reenviar(); aoVivo.reenviar(); };
   conta.aoMudar(emDia);

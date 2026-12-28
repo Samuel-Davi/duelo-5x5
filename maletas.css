@@ -16,6 +16,11 @@
 .chamada-maleta:focus { outline: 0; }
 .sub-maleta { min-height: 2.5em; padding: 2px 14px 0; color: var(--tinta); font: 600 1.15rem/1.2 var(--titulo); text-align: center; }
 
+/* Ao vivo: de quem é a vez e quanto falta. */
+.tempo-maleta { align-self: center; min-height: 32px; margin-top: 4px; padding: 5px 14px 6px; background: var(--noite); color: var(--papel-claro); clip-path: var(--corte); font: 700 1.15rem/1.1 var(--titulo); font-variant-numeric: tabular-nums; text-align: center; }
+.tempo-maleta:empty { visibility: hidden; }
+.tempo-maleta.acabando { background: var(--falta); color: #fff; }
+
 /* Três em cima e duas embaixo. */
 .maletas { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-content: center; gap: 10px 8px; flex: 1; padding: 10px 12px; }
 .maletas[hidden] { display: none; }
@@ -60,6 +65,17 @@ button.maleta:focus-visible { outline: 3px solid var(--tinta); outline-offset: 3
   .tela-maletas .times .escalacao li { padding: 2px; }
   .pe-maletas { min-height: 86px; padding-block: 6px 12px; }
   .pe-maletas .grande { min-height: 58px; font-size: 1.5rem; }
+}
+@media (max-height: 620px) {
+  .tela-maletas .topo-jogo { padding-block: 0; }
+  .tema { padding-top: 4px; }
+  .chamada-maleta { padding-top: 6px; font-size: 1.6rem; }
+  .sub-maleta { min-height: 0; font-size: 1.05rem; }
+  .tempo-maleta { min-height: 28px; padding-block: 3px 4px; }
+  .maleta { height: 84px; }
+  .maleta.aberta { --t: 28px; }
+  .casco .numero { height: 36px; }
+  .maleta.aberta small { margin-top: 2px; padding-block: 2px 3px; }
 }
 @media (max-width: 350px) {
   .maleta.aberta b { font-size: 1.05rem; }

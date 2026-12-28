@@ -17,7 +17,7 @@
     alto: { melhor: 1, campo: "altura", rotulo: "altura", medio: 180, fraco: 170, escrever: metros, media: (cm) => `${decimal(cm)} cm` },
     baixo: { melhor: -1, campo: "altura", rotulo: "altura", medio: 180, fraco: 190, escrever: metros, media: (cm) => `${decimal(cm)} cm` },
     velho: { melhor: 1, campo: "idade", rotulo: "idade", medio: 27, fraco: 18, escrever: (n) => `${n} anos`, media: (n) => `${decimal(n)} anos` },
-    // O mais velho das maletas: sem época não há idade, então vale quem nasceu antes. Não existe em link nem em partida ao vivo.
+    // O mais velho das maletas: sem época não há idade, então vale quem nasceu antes. Só existe nas maletas, contra o computador ou ao vivo.
     antigo: { melhor: -1, campo: "nasc", rotulo: "ano de nascimento", medio: 1985, fraco: 2005, escrever: String, media: decimal },
   };
   const disputaDe = (d) => (typeof d === "string" && Object.hasOwn(DISPUTAS, d) ? d : "forca");

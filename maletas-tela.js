@@ -9,8 +9,6 @@
     // Tempo para a pessoa ver o que o computador fez.
     const PAUSA = 1100;
     const tema = () => M.temas.get(m.tema);
-    const minuscula = (v) => VAGA[v].toLowerCase();
-    const nomeDe = (k) => M.jogador(m, m.rodadas.at(-1).vaga, k).n;
 
     // ---------- Antes da partida ----------
     function comecar({ nivel, disputa }) {
@@ -37,7 +35,7 @@
           h("ul", { class: "modo-detalhes" },
             linha("trofeu", `${vence(m.disputa)}. ${EXPLICACAO[m.disputa]}`),
             linha("maleta", "Cinco maletas por rodada, todas da mesma posição"),
-            linha("mudar", "Você pode trocar de maleta uma vez na partida"),
+            linha("mudar", "Uma troca por rodada, depois que os dois abrirem"),
             linha("pc", `Computador no nível ${NIVEIS[m.nivel].toLowerCase()}`))),
         h("div", { class: "pe" }, jogar)));
       avisar(`Tema: ${tema().titulo}. ${vence(m.disputa)}.`);
@@ -60,21 +58,43 @@
       telaDuelos({ modo: "pc", maletas: fim, nivel: fim.nivel, disputa: fim.disputa, ids: [], eu, rival }, true);
     }
 
-    // Uma tela só para a rodada inteira: as peças mudam no lugar, e o foco segue a jogada.
+    // Contra o computador as jogadas valem na hora, e ele joga depois de uma pausa.
     function telaPartida() {
+      const jogou = (quem, acao, k) => { salvar(); tela.jogou(quem, acao, k); };
+      const tela = mesaDeJogo({
+        rival: "O computador", vezDe: "do computador", etiqueta: "Computador", icone: "pc", trocou: "Ele trocou",
+        partida: () => m,
+        agir(acao, k) {
+          if ({ vaga: M.escolherVaga, abrir: M.abrir, trocar: M.trocar, ficar: M.ficar }[acao](m, "a", k)) jogou("a", acao, k);
+        },
+        vezDele: () => depois(PAUSA, () => { const acao = M.computador(m), r = m.rodadas.at(-1); jogou("b", acao, r.b.at(-1)); }),
+        revelou() {},
+        proxima() { M.proxima(m); salvar(); },
+        sair, terminar,
+      });
+      tela.passo();
+    }
+
+    // A mesa das maletas, para qualquer adversário. Uma tela só para a rodada inteira: as peças mudam no lugar, e o foco segue a jogada.
+    // `mesa` diz contra quem é e o que fazer com cada toque: agir("vaga" | "abrir" | "trocar" | "ficar", número).
+    function mesaDeJogo(mesa) {
       const titulo = h("h1"), meu = h("ol", { class: "escalacao" }), dele = h("ol", { class: "escalacao" });
       const chamada = h("h2", { class: "chamada-maleta", tabindex: "-1" }), sub = h("p", { class: "sub-maleta" });
-      const mesa = h("div", { class: "maletas" }), pe = h("div", { class: "pe pe-maletas" });
-      let mostrada = null, trocando = false;
-      mostrar(h("div", { class: "tela jogada tela-maletas" }, Cena.ginasio(),
-        h("header", { class: "topo-jogo" }, titulo, quadrado("fechar", "Sair", sair)),
-        h("div", { class: "times" }, h("b", null, "Você"), meu, h("b", null, icone("pc"), h("span", { class: "so-leitor" }, "Computador")), dele),
-        h("p", { class: "tema" }, h("span", null, tema().titulo)),
-        chamada, sub, mesa, pe));
+      const fileira = h("div", { class: "maletas" }), pe = h("div", { class: "pe pe-maletas" });
+      let mostrada = null, trocando = false, espera = null;
+      const m = () => mesa.partida(), rodada = () => m().rodadas.at(-1);
+      const nomeDe = (k) => M.jogador(m(), rodada().vaga, k).n, posicao = () => VAGA[R.FORMACAO[rodada().vaga]].toLowerCase();
+      // Um recado só espera a sua vez se nenhum outro passo chegar antes.
+      const daquiA = (ms, f) => { const minha = (espera = {}); depois(ms, () => { if (espera === minha) f(); }); };
+      mostrar(...[mesa.aviso, h("div", { class: "tela jogada tela-maletas" }, Cena.ginasio(),
+        h("header", { class: "topo-jogo" }, titulo, quadrado("fechar", "Sair", mesa.sair)),
+        h("div", { class: "times" }, h("b", null, "Você"), meu, h("b", null, icone(mesa.icone), h("span", { class: "so-leitor" }, mesa.etiqueta)), dele),
+        h("p", { class: "tema" }, h("span", null, M.temas.get(m().tema).titulo)),
+        chamada, sub, mesa.tempo, fileira, pe)].filter(Boolean));
 
       function pintarTime(lista, quem) {
-        const time = M.time(m, quem), r = m.rodadas.at(-1), novo = r.vaga !== null && r[quem].length ? time.at(-1) : null;
-        const itens = m.rodadas.filter((x) => x.vaga !== null && x[quem].length);
+        const time = M.time(m(), quem), r = rodada(), novo = r.vaga !== null && r[quem].length ? time.at(-1) : null;
+        const itens = m().rodadas.filter((x) => x.vaga !== null && x[quem].length);
         lista.replaceChildren(...R.FORMACAO.map((v, i) => {
           const k = itens.findIndex((x) => x.vaga === i), j = k >= 0 ? time[k] : null;
           return h("li", { class: j ? (j === novo ? "novo" : null) : i === r.vaga ? "vaga novo" : "vaga" }, h("span", { class: "assento" }, botao(i, j && j.s)), h("span", null, j ? j.n : VAGA[v]));
@@ -83,11 +103,11 @@
 
       // `toque`: o que a maleta faz ao ser tocada; sem ele, ela só está ali.
       function pintarMaletas(toque, tudo) {
-        const r = m.rodadas.at(-1);
-        mesa.replaceChildren(...Array.from({ length: M.POR_RODADA }, (_, k) => {
+        const r = rodada();
+        fileira.replaceChildren(...Array.from({ length: M.POR_RODADA }, (_, k) => {
           const quem = r.a.includes(k) ? "a" : r.b.includes(k) ? "b" : null, vale = quem && r[quem].at(-1) === k, aberta = quem || tudo;
-          const dono = !quem ? "Ninguém pegou" : vale ? (quem === "a" ? "Você" : "Computador") : quem === "a" ? "Você trocou" : "Ele trocou";
-          const dentro = aberta ? [h("span", { class: "dentro" }, botao(r.vaga, M.jogador(m, r.vaga, k).s)), h("b", null, nomeDe(k)), h("small", null, dono)]
+          const dono = !quem ? "Ninguém pegou" : vale ? (quem === "a" ? "Você" : mesa.etiqueta) : quem === "a" ? "Você trocou" : mesa.trocou;
+          const dentro = aberta ? [h("span", { class: "dentro" }, botao(r.vaga, M.jogador(m(), r.vaga, k).s)), h("b", null, nomeDe(k)), h("small", null, dono)]
             : [h("span", { class: "alca" }), h("span", { class: "casco" }, Camisa.numero(k + 1))];
           const classe = `maleta${aberta ? " aberta" : ""}${vale ? ` de-${quem}` : ""}${quem && !vale ? " largada" : ""}${k === mostrada ? " abriu" : ""}`;
           return aberta || !toque ? h("div", { class: classe, role: aberta ? null : "img", "aria-label": aberta ? null : `Maleta ${k + 1}, fechada` }, dentro)
@@ -104,77 +124,85 @@
       // O foco vai para o que a pessoa pode fazer agora; sem nada a fazer, para o recado.
       const focar = (e) => (e || chamada).focus({ preventScroll: true });
 
-      function abriu(quem, k) {
-        mostrada = k;
-        som.ponto();
-        return `${quem === "a" ? "Você abriu" : "O computador abriu"} a ${k + 1}: ${nomeDe(k)}`;
+      // Conta a jogada que acabou de acontecer e segue. `atrasou`: o tempo acabou, e a escolha foi do jogo.
+      function jogou(quem, fez, k, atrasou) {
+        const eu = quem === "a";
+        mostrada = fez === "abrir" || fez === "trocar" ? k : null;
+        if (mostrada !== null) som.ponto();
+        const texto = fez === "vaga" ? (eu && !atrasou ? "" : `${eu ? "Posição sorteada:" : `${mesa.rival} escolheu`} ${posicao()}`)
+          : fez === "ficar" ? (eu ? (atrasou ? `Você ficou com ${nomeDe(rodada().a.at(-1))}` : "") : `${mesa.rival} ficou com ${nomeDe(rodada().b.at(-1))}`)
+            : `${eu ? "Você" : mesa.rival} ${fez === "trocar" && !eu ? "trocou e abriu" : "abriu"} a ${k + 1}: ${nomeDe(k)}`;
+        passo(texto && atrasou ? `O tempo acabou. ${texto}` : texto);
       }
 
       function passo(recado = "") {
-        salvar();
-        const { quem, acao: falta } = M.vez(m), r = m.rodadas.at(-1), n = m.rodadas.length, v = r.vaga === null ? null : R.FORMACAO[r.vaga];
-        titulo.textContent = `Rodada ${n} de ${R.RODADAS}: ${mais(m.disputa)}`;
+        espera = null;
+        trocando = false;
+        const { quem, acao: falta } = M.vez(m()), r = rodada(), n = m().rodadas.length;
+        titulo.textContent = `Rodada ${n} de ${R.RODADAS}: ${mais(m().disputa)}`;
         pintarTime(meu, "a");
         pintarTime(dele, "b");
         pe.replaceChildren();
-        mesa.hidden = v === null;
-        if (quem === "b") return vezDele(falta, recado);
+        fileira.classList.remove("todas");
+        fileira.hidden = r.vaga === null;
 
+        if (quem === "b") {
+          if (r.vaga !== null) pintarMaletas();
+          const agora = () => dizer({ vaga: `${mesa.rival} escolhe a posição`, abrir: `Vez ${mesa.vezDe}`, decidir: `${mesa.rival} decide se troca` }[falta], falta === "decidir" ? `${mesa.rival} tem ${nomeDe(r.b.at(-1))}, e você tem ${nomeDe(r.a.at(-1))}.` : "");
+          focar();
+          if (!recado) { agora(); return mesa.vezDele(falta); }
+          dizer(recado);
+          return daquiA(PAUSA * 1.3, () => { agora(); mesa.vezDele(falta); });
+        }
         if (falta === "vaga") {
           dizer("Escolha a posição", n === 1 ? "Você começa. Os dois abrem maletas da mesma posição." : "Nesta rodada você começa.");
-          const faltam = M.vagasQueFaltam(m), tipos = [...new Set(faltam.map((i) => R.FORMACAO[i]))];
-          pe.replaceChildren(h("div", { class: "posicoes-livres" }, tipos.map((t) => acao(VAGA[t], () => { M.escolherVaga(m, "a", faltam.find((i) => R.FORMACAO[i] === t)); passo(); }, "acao"))));
+          const faltam = M.vagasQueFaltam(m()), tipos = [...new Set(faltam.map((i) => R.FORMACAO[i]))];
+          pe.replaceChildren(h("div", { class: "posicoes-livres" }, tipos.map((t) => acao(VAGA[t], () => mesa.agir("vaga", faltam.find((i) => R.FORMACAO[i] === t)), "acao"))));
           return focar(pe.querySelector("button"));
         }
         if (falta === "abrir") {
-          dizer("Abra uma maleta", recado || `Em cada uma há um ${minuscula(v)}.`);
-          pintarMaletas((k) => { M.abrir(m, "a", k); passo(abriu("a", k)); });
-          return focar(mesa.querySelector("button"));
+          dizer("Abra uma maleta", recado || `Em cada uma há um ${posicao()}.`);
+          pintarMaletas((k) => mesa.agir("abrir", k));
+          return focar(fileira.querySelector("button"));
         }
-        if (falta === "decidir") {
-          if (trocando) {
-            dizer("Abra outra maleta", `${nomeDe(r.a[0])} fica para trás.`);
-            pintarMaletas((k) => { trocando = false; M.trocar(m, "a", k); passo(abriu("a", k)); });
-            pe.replaceChildren(acao(`Ficar com ${nomeDe(r.a[0])}`, () => { trocando = false; M.ficar(m, "a"); mostrada = null; passo(); }, "acao escura"));
-            return focar(mesa.querySelector("button"));
-          }
-          dizer(nomeDe(r.a[0]), "Quer ficar com ele? Só dá para trocar uma vez na partida.");
-          pintarMaletas();
-          const ficar = acao("Ficar com ele", () => { M.ficar(m, "a"); mostrada = null; passo(); });
-          pe.replaceChildren(h("div", { class: "decidir" }, ficar, acao("Trocar", () => { trocando = true; mostrada = null; passo(); }, "acao escura grande")));
-          return focar(ficar);
-        }
+        if (falta === "decidir") return decidir(recado);
         // Todas as maletas abertas. Quem acabou de abrir ainda vê a jogada antes das outras.
         const revelar = () => {
           mostrada = null;
-          dizer("O que tinha em cada uma", `${{ forca: "A nota", antigo: "O ano de nascimento" }[m.disputa] || "A altura"} de cada um aparece nos duelos.`);
+          dizer("O que tinha em cada uma", `${{ forca: "A nota", antigo: "O ano de nascimento" }[m().disputa] || "A altura"} de cada um aparece nos duelos.`);
           pintarMaletas(null, true);
-          mesa.classList.add("todas");
-          const seguir = falta === "fim" ? acao("Ver os duelos", terminar) : acao("Próxima rodada", () => { M.proxima(m); mesa.classList.remove("todas"); passo(); });
+          fileira.classList.add("todas");
+          const seguir = falta === "fim" ? acao("Ver os duelos", mesa.terminar) : acao("Próxima rodada", proxima);
           pe.replaceChildren(seguir);
           focar(seguir);
+          mesa.revelou(falta);
         };
         if (!recado) return revelar();
         dizer(recado);
         pintarMaletas();
         focar();
-        depois(PAUSA * 1.3, revelar);
+        daquiA(PAUSA * 1.3, revelar);
+      }
+      function proxima() { mesa.proxima(); passo(); }
+
+      function decidir(recado) {
+        const r = rodada(), minha = nomeDe(r.a[0]);
+        if (trocando) {
+          dizer("Abra outra maleta", `${minha} fica para trás.`);
+          pintarMaletas((k) => mesa.agir("trocar", k));
+          pe.replaceChildren(acao(`Ficar com ${minha}`, () => mesa.agir("ficar", -1), "acao escura"));
+          return focar(fileira.querySelector("button"));
+        }
+        dizer(`Ficar com ${minha}?`, recado ? `${recado}. Você pode trocar uma vez nesta rodada.` : `${mesa.rival} tem ${nomeDe(r.b.at(-1))}. Você pode trocar uma vez nesta rodada.`);
+        pintarMaletas();
+        const ficar = acao("Ficar com ele", () => mesa.agir("ficar", -1));
+        pe.replaceChildren(h("div", { class: "decidir" }, ficar, acao("Trocar", () => { trocando = true; mostrada = null; decidir(); }, "acao escura grande")));
+        focar(ficar);
       }
 
-      function vezDele(falta, recado) {
-        const v = m.rodadas.at(-1).vaga;
-        if (v !== null) pintarMaletas();
-        dizer(recado || { vaga: "O computador escolhe a posição", abrir: "Vez do computador", decidir: "O computador está pensando" }[falta]);
-        focar();
-        depois(recado ? PAUSA * 1.3 : PAUSA, () => {
-          const fez = M.computador(m), r = m.rodadas.at(-1);
-          if (fez === "vaga") passo(`O computador escolheu ${minuscula(R.FORMACAO[r.vaga])}`);
-          else if (fez === "abrir") passo(abriu("b", r.b.at(-1)));
-          else if (fez === "trocar") passo(abriu("b", r.b.at(-1)).replace("abriu", "trocou e abriu"));
-          else { mostrada = null; passo(`O computador ficou com ${nomeDe(r.b.at(-1))}`); }
-        });
-      }
-      passo();
+      // Enquanto a jogada vai para o banco, nada mais pode ser tocado.
+      function travar(sim) { for (const b of [...fileira.querySelectorAll("button"), ...pe.querySelectorAll("button")]) b.disabled = sim; }
+      return { passo, jogou, proxima, travar, dizer };
     }
 
     // No resultado: as 25 maletas, agora com o que valia cada uma.
@@ -191,7 +219,7 @@
       if (m.aberta) telaPartida(); else telaTema();
       return true;
     }
-    return { comecar, retomar, oQueTinha };
+    return { comecar, retomar, oQueTinha, mesaDeJogo };
   }
 
   raiz.MaletasTela = { criar };

@@ -37,7 +37,6 @@
 
   const atual = (m) => m.rodadas.at(-1);
   const comeca = (m, i = m.rodadas.length - 1) => (i % 2 ? outro(m.primeiro) : m.primeiro);
-  const podeTrocar = (m, q) => !m.rodadas.some((r) => r[q].length > 1);
   const abertas = (r) => [...r.a, ...r.b];
   const vagasQueFaltam = (m) => R.FORMACAO.map((_, i) => i).filter((i) => !m.rodadas.some((r) => r.vaga === i));
 
@@ -45,10 +44,9 @@
   function vez(m) {
     const r = atual(m), c = comeca(m);
     if (r.vaga === null) return { quem: c, acao: "vaga" };
-    for (const quem of [c, outro(c)]) {
-      if (!r[quem].length) return { quem, acao: "abrir" };
-      if (!r.ok[quem]) return { quem, acao: "decidir" };
-    }
+    // A troca vem depois que os dois abriram: cada um decide vendo a maleta do outro.
+    for (const quem of [c, outro(c)]) if (!r[quem].length) return { quem, acao: "abrir" };
+    for (const quem of [c, outro(c)]) if (!r.ok[quem]) return { quem, acao: "decidir" };
     return { quem: null, acao: m.rodadas.length < R.RODADAS ? "mostrar" : "fim" };
   }
 
@@ -61,16 +59,15 @@
   }
   const livre = (m, k) => Number.isInteger(k) && k >= 0 && k < POR_RODADA && !abertas(atual(m)).includes(k);
   function abrir(m, q, k) {
-    const v = vez(m), podia = podeTrocar(m, q);
+    const v = vez(m);
     if (v.acao !== "abrir" || v.quem !== q || !livre(m, k)) return false;
     atual(m)[q].push(k);
-    // Quem já usou a troca não tem o que decidir.
-    if (!podia) atual(m).ok[q] = true;
     return true;
   }
+  // Uma troca por rodada: trocar já encerra a decisão.
   function trocar(m, q, k) {
     const v = vez(m);
-    if (v.acao !== "decidir" || v.quem !== q || !podeTrocar(m, q) || !livre(m, k)) return false;
+    if (v.acao !== "decidir" || v.quem !== q || !livre(m, k)) return false;
     atual(m)[q].push(k);
     atual(m).ok[q] = true;
     return true;
@@ -92,17 +89,18 @@
 
   // ---------- Computador ----------
   // Ele só usa o que uma pessoa saberia: quem já foi aberto e quem costuma aparecer no tema. Nunca olha uma maleta fechada.
-  const EXIGE = { facil: null, normal: [0.45, 0.4, 0.3, 0.2, 0.05], dificil: [0.3, 0.25, 0.2, 0.12, 0] };
+  // Quanto a chance de vencer precisa subir para ele trocar.
+  const EXIGE = { facil: null, normal: 0.25, dificil: 0 };
   function valeTrocar(m, q) {
     const exige = EXIGE[m.nivel], r = atual(m), melhor = R.DISPUTAS[m.disputa].melhor;
-    if (!exige) return false;
+    if (!exige && exige !== 0) return false;
     const valor = (item) => R.ficha(item, m.disputa).valor * melhor, v = R.FORMACAO[r.vaga];
-    const mundo = temas.get(m.tema).gente.filter((x) => x.j.vagas.includes(v)).map((x) => valor({ v, s: x.s, n: x.n }));
-    // Chance de vencer: contra a maleta já aberta do rival ou, se ele ainda não abriu, contra alguém do tema.
-    const rivais = r[outro(q)].length ? [valor(jogador(m, r.vaga, r[outro(q)].at(-1)))] : mundo;
-    const chance = (x) => rivais.reduce((t, y) => t + (x > y ? 1 : x === y ? 0.5 : 0), 0) / rivais.length;
-    const agora = chance(valor(jogador(m, r.vaga, r[q].at(-1)))), trocando = mundo.reduce((t, x) => t + chance(x), 0) / mundo.length;
-    return trocando - agora > exige[m.rodadas.length - 1];
+    const meu = jogador(m, r.vaga, r[q].at(-1)), dele = jogador(m, r.vaga, r[outro(q)].at(-1));
+    const mundo = temas.get(m.tema).gente.filter((x) => x.j.vagas.includes(v) && ![meu.n, dele.n].includes(x.n)).map((x) => valor({ v, s: x.s, n: x.n }));
+    // No difícil ele lembra que o rival, se ainda não decidiu, troca quando está perdendo.
+    const aindaTroca = m.nivel === "dificil" && !r.ok[outro(q)], y = valor(dele);
+    const chance = (x) => (x < y ? 0 : x === y ? 0.5 : aindaTroca ? mundo.filter((z) => z < x).length / mundo.length : 1);
+    return mundo.reduce((t, x) => t + chance(x), 0) / mundo.length - chance(valor(meu)) > exige;
   }
   // Faz a próxima jogada do computador. Devolve o nome dela, ou null se não é a vez dele.
   function computador(m, rng = Math.random) {
@@ -128,7 +126,7 @@
     } catch { return false; }
   }
 
-  const api = { POR_RODADA, temas, sortearTema, criar, vez, comeca, podeTrocar, vagasQueFaltam, escolherVaga, abrir, trocar, ficar, proxima, jogador, time, computador, valida };
+  const api = { POR_RODADA, temas, sortearTema, criar, rodada, encher, vez, comeca, vagasQueFaltam, escolherVaga, abrir, trocar, ficar, proxima, jogador, time, computador, valida };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.Maletas = api;
 })(typeof window !== "undefined" ? window : globalThis);
