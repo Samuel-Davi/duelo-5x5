@@ -30,3 +30,8 @@
 .comp-quem:focus-visible { outline: 2px solid var(--cartao); outline-offset: -2px; }
 .eu .comp-quem:focus-visible { outline-color: var(--tinta); }
 .ranking.comp-partidas li { grid-template-columns: minmax(0, 1fr) auto; }
+
+.comp-procura { display: grid; justify-items: center; gap: 12px; padding: 24px 12px; text-align: center; }
+.comp-procura h2 { font: 800 2rem/1.05 var(--titulo); }
+.comp-contagem { min-height: 1em; font: 800 6rem/1 var(--titulo); color: var(--cartao); font-variant-numeric: tabular-nums; }
+.comp-contagem:empty { display: none; }

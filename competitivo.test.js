@@ -153,11 +153,11 @@ const MEIO_DIA = Date.UTC(2026, 11, 28, 15);
 function mundo() {
   const relogio = { agora: MEIO_DIA };
   const banco = bancoFalso(() => relogio.agora);
-  const aparelho = (desvio = 0, uid = "ana") => {
+  const aparelho = (desvio = 0, uid = "ana", extra = {}) => {
     const local = new Map();
     const ler = (k, padrao) => (local.has(k) ? JSON.parse(local.get(k)) : padrao);
     const guardar = (k, v) => { if (v === null) local.delete(k); else local.set(k, JSON.stringify(v)); };
-    const comp = K.criar({ banco, pessoa: () => (uid ? { uid, nome: "Ana" } : null), ler, guardar, marca: T.marcaDaBase, agora: () => relogio.agora + desvio });
+    const comp = K.criar({ banco, pessoa: () => (uid ? { uid, nome: "Ana" } : null), ler, guardar, marca: T.marcaDaBase, agora: () => relogio.agora + desvio, ...extra });
     return { ...comp, local, ler, guardar };
   };
   return { relogio, banco, aparelho };
@@ -486,4 +486,106 @@ test("partida largada no meio aparece sem placar, para não mostrar uma derrota 
     return;
   }
   assert.fail("não saiu vitória");
+});
+
+// ---------- Pessoa contra pessoa ----------
+// Dois aparelhos no mesmo banco, com o tempo andando junto e salas de mentira.
+function praca() {
+  const m = mundo(), salas = {};
+  let n = 0;
+  const dormir = (ms) => new Promise((pronto) => setImmediate(() => { m.relogio.agora += ms / 2; pronto(); }));
+  const quem = (uid, extra = {}) => ({
+    criarSala: async () => { const sala = `s${++n}`; salas[sala] = { a: uid }; return { ok: true, sala }; },
+    entrarSala: async (sala) => { if (salas[sala].b) return { ok: false }; salas[sala].b = uid; return { ok: true }; },
+    temRival: async (sala) => Boolean(salas[sala].b),
+    dormir,
+    ...extra,
+  });
+  return { ...m, salas, quem, dormir };
+}
+
+test("sozinho na busca: 10 segundos e vai para o robô, sem deixar nada na fila nem descontar", async () => {
+  const p = praca(), a = p.aparelho(), t0 = p.relogio.agora;
+  assert.deepEqual(await a.procurar(p.quem("ana")), { tipo: "robo" });
+  assert.ok(p.relogio.agora - t0 >= 5000 && p.relogio.agora - t0 <= 12000, String(p.relogio.agora - t0));
+  assert.equal(p.banco.pegar("fila/ana"), null);
+  assert.equal(eu(p.banco), null);
+});
+
+test("quem chega depois cria a sala e quem esperava entra nela", async () => {
+  const p = praca(), a = p.aparelho(), b = p.aparelho(0, "bia");
+  const daAna = a.procurar(p.quem("ana"));
+  await p.dormir(2000);
+  const daBia = b.procurar(p.quem("bia"));
+  const [x, y] = await Promise.all([daAna, daBia]);
+  assert.deepEqual([x, y], [{ tipo: "pessoa", sala: "s1", lado: "b" }, { tipo: "pessoa", sala: "s1", lado: "a" }]);
+  assert.deepEqual(p.salas, { s1: { a: "bia", b: "ana" } });
+  assert.deepEqual([p.banco.pegar("fila/ana"), p.banco.pegar("fila/bia")], [null, null]);
+});
+
+test("entrada velha na fila é ignorada, e no empate de horário cria o de uid maior", async () => {
+  const p = praca();
+  p.banco.gravarEm("fila/velha", { em: p.relogio.agora - 13000, t: 0 });
+  assert.deepEqual(await p.aparelho().procurar(p.quem("ana")), { tipo: "robo" });
+  assert.deepEqual(p.salas, {});
+  p.banco.gravarEm("fila/aaa", { em: p.relogio.agora, t: 0 });
+  p.banco.gravarEm("fila/zzz", { em: p.relogio.agora, t: 0 });
+  const r = await p.aparelho(0, "mmm").procurar(p.quem("mmm", { temRival: async () => true }));
+  assert.deepEqual(r, { tipo: "pessoa", sala: "s1", lado: "a" });
+  assert.equal(p.banco.pegar("fila/aaa/sala"), "s1");
+});
+
+test("o outro não entra na sala: quem criou vai para o robô", async () => {
+  const p = praca(), a = p.aparelho();
+  p.banco.gravarEm("fila/bia", { em: p.relogio.agora - 1000, t: 0 });
+  assert.deepEqual(await a.procurar(p.quem("ana")), { tipo: "robo" });
+  assert.equal(p.banco.pegar("fila/bia/sala"), "s1");
+  assert.equal(p.banco.pegar("fila/ana"), null);
+});
+
+test("cancelar a busca não custa nada", async () => {
+  const p = praca(), a = p.aparelho();
+  let olhadas = 0;
+  assert.deepEqual(await a.procurar(p.quem("ana", { cancelado: () => ++olhadas > 2 })), { tipo: "cancelado" });
+  assert.equal(p.banco.pegar("fila/ana"), null);
+  assert.equal(eu(p.banco), null);
+});
+
+test("sem internet a busca avisa, e com a fila recusada vai direto para o robô", async () => {
+  const p = praca(), a = p.aparelho();
+  p.banco.falha.push("sem rede");
+  assert.deepEqual(await a.procurar(p.quem("ana")), { tipo: "erro", motivo: "rede" });
+  p.banco.falha.push("recusa");
+  assert.deepEqual(await a.procurar(p.quem("ana")), { tipo: "robo" });
+});
+
+test("na sala, registrar desconta uma vez só, e o fim acha a partida pela sala", async () => {
+  const { banco, aparelho, relogio } = mundo(), a = aparelho();
+  const r = await a.registrarSala("sala1", "b");
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual(banco.pegar("comp/ana/jogo"), { n: 1, em: relogio.agora, antes: 0, adv: "pessoa", sala: "sala1", lado: "b" });
+  assert.deepEqual(a.ler("comp"), { uid: "ana", n: 1, fase: "comecando", sala: "sala1", em: relogio.agora });
+  assert.equal((await a.registrarSala("sala1", "b")).ok, true);
+  assert.equal(eu(banco).n, 1);
+  const volta = await a.retomar();
+  assert.deepEqual([volta.tipo, volta.partida.sala, volta.partida.lado], ["continuar", "sala1", "b"]);
+  const fim = await a.terminar({ sala: "sala1", r: "v" });
+  assert.deepEqual(fim, { ok: true, r: "v", antes: 0, total: 30 });
+  assert.deepEqual(banco.pegar("comp/ana/p/1"), { n: 1, em: relogio.agora, antes: 0, r: "v", versao: K.VERSAO, marca: T.marcaDaBase(), sala: "sala1", lado: "b" });
+  // Reabrir o resultado da mesma sala não conta de novo.
+  assert.equal((await a.terminar({ sala: "sala1", r: "v" })).total, 30);
+  assert.equal(eu(banco).t, 30);
+});
+
+test("a partida entre pessoas é conferida pela sala", async () => {
+  const salas = { sala1: { ok: true, vencedor: "b" }, sala2: { ok: true, vencedor: null }, sumiu: { ok: false, motivo: "recusado" }, fora: { ok: false, motivo: "rede" } };
+  const { banco, aparelho } = mundo(), a = aparelho(0, "bia", { julgarSala: async (s) => salas[s] });
+  const partida = (n, sala, r) => ({ n, em: 1, antes: 0, r, versao: K.VERSAO, marca: T.marcaDaBase(), sala, lado: "b" });
+  banco.gravarEm("comp/ana/eu", { t: 30, n: 1, v: 1, d: 0, e: 0, dia: 1, hoje: 1 });
+  const status = async (p, d) => { banco.gravarEm("comp/ana/eu/d", d); banco.gravarEm("comp/ana/p", { 1: p }); return (await a.conferirPessoa("ana")); };
+  assert.equal((await status(partida(1, "sala1", "v"), 0)).status, "confere");
+  assert.equal((await status(partida(1, "sala2", "v"), 1)).status, "nao");
+  assert.equal((await status(partida(1, "sala2", "e"), 2)).status, "confere");
+  assert.equal((await status(partida(1, "sumiu", "v"), 3)).status, "sem");
+  assert.deepEqual(await status(partida(1, "fora", "v"), 4), { ok: false, motivo: "rede" });
 });

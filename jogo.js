@@ -185,6 +185,11 @@
     telaRodada();
   }
   function continuarComp({ salvo, partida }) {
+    // Contra pessoa: a partida está na sala ao vivo.
+    if (salvo.fase === "comecando" && partida.sala) {
+      history.replaceState(null, "", linkDe("v", partida.sala));
+      return aoVivo.abrirSala(partida.sala);
+    }
     if (salvo.fase === "comecando") return iniciarComp(partida);
     if (!partidaValida(salvo)) { guardar("comp", null); return telaInicio(); }
     P = salvo;
@@ -1316,15 +1321,15 @@
     });
   };
   const trofeus = window.Trofeus.criar({ banco, ler, guardar });
-  const competitivo = window.Competitivo.criar({ banco, pessoa: () => conta.atual(), ler, guardar, marca: window.Trofeus.marcaDaBase });
+  const competitivo = window.Competitivo.criar({ banco, pessoa: () => conta.atual(), ler, guardar, marca: window.Trofeus.marcaDaBase, julgarSala: (sala) => aoVivo.lerResultado(sala) });
   // "Jogar contra o computador" da aba Competir, para quem não tem conta: as últimas escolhas de quem joga.
   const jogarComputador = () => { const p = preferencias(); iniciar({ modo: "pc", nivel: p.nivel, pacote: p.pacote, disputa: disputaDaPartida(p), tipo: p.tipo, fama: p.fama }); };
   const compTela = window.CompetitivoTela.criar({ h, icone, cabeca, pagina, mostrar, menu, conta, botaoEntrar, aoTrocarConta, quandoSair: (f) => aoSair.push(f), limparEndereco, ler, comp: competitivo, garantirTermos, iniciarComp, continuarComp, jogarComputador,
-    desenho: window.ArenasTela.desenho, barraDeTrofeus: (...x) => aoVivo.barraDeTrofeus(...x) });
+    desenho: window.ArenasTela.desenho, barraDeTrofeus: (...x) => aoVivo.barraDeTrofeus(...x), busca: () => aoVivo.busca, abrirSalaComp: (sala, lado) => aoVivo.irParaSala(sala, lado) });
   const assistir = window.AssistirTela.criar({ h, cabeca, pagina, botao, vestir, veste, mostrar, avisar, quandoSair: (f) => aoSair.push(f), aCada, ler, telaDuelos, conta, banco, bancoUrl: window.DUELO_BANCO, rotuloDe, vence, VAGA, desenharMaletas: (...x) => maletas.desenharMaletas(...x) });
   const turma = window.GruposTela.criar({ h, numero, cabeca, pagina, vazio, telaDeEntrada, Cena, medalha, barraDeTrofeus: (...x) => aoVivo.barraDeTrofeus(...x), mostrar, avisar, quandoSair: (f) => aoSair.push(f), ler, guardar, escolha, iniciar, retomar, telaInicio, limparEndereco, compartilhar, linkDe, quemDava, contestados,
     quadraDe: (time) => Quadra.desenhar(h, naQuadra(R.escalar(time)), { compacta: true, forca: true, botao }), conta, banco, botaoEntrar, aoTrocarConta, garantirTermos, menu, icone, trofeus, jogarAoVivo: (gid) => aoVivo.telaCriar({ grupo: gid }), avisarDesafios: (...x) => aoVivo.avisarDesafios(...x), avisarPartidas: assistir.partidas });
-  const aoVivo = window.VivoTela.criar({ h, camisaDaCasa, vestir, botao, cabeca, pagina, entrada, Cena, icone, som, calmo, ICONES_DE, mostrar, avisar, quandoSair: (f) => aoSair.push(f), depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl: window.DUELO_BANCO, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS, PACOTES, DISPUTAS, EXPLICACAO, rotuloDe, deOnde, veste, semVelho, VAGA, CAMISA, mais, vence, vagasDe, anotar, trofeus, meusGrupos: turma.meus, telaTrofeus: turma.telaTrofeus, abrirMaletas: (sala) => maletasVivo.abrirSeFor(sala), maletas: () => maletasVivo, sinalDaPartida: assistir.sinal });
+  const aoVivo = window.VivoTela.criar({ h, camisaDaCasa, vestir, botao, cabeca, pagina, entrada, Cena, icone, som, calmo, ICONES_DE, mostrar, avisar, quandoSair: (f) => aoSair.push(f), depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl: window.DUELO_BANCO, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS, PACOTES, DISPUTAS, EXPLICACAO, rotuloDe, deOnde, veste, semVelho, VAGA, CAMISA, mais, vence, vagasDe, anotar, trofeus, meusGrupos: turma.meus, telaTrofeus: turma.telaTrofeus, abrirMaletas: (sala) => maletasVivo.abrirSeFor(sala), maletas: () => maletasVivo, sinalDaPartida: assistir.sinal, competitivo, compTela: () => compTela });
 
   const arenas = window.ArenasTela.criar({ h, icone, cabeca, pagina, mostrar, avisar, quandoSair: (f) => aoSair.push(f), limparEndereco, telaInicio, conta, botaoEntrar, aoTrocarConta, competitivo, telaCompetir: () => compTela.telaCompetir(), barraDeTrofeus: aoVivo.barraDeTrofeus });
 

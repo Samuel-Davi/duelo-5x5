@@ -294,4 +294,131 @@ test("outra conta lê o ranking pelo jogo e confere as partidas de quem está ne
   assert.deepEqual((await b.ranking()).lista, []);
 });
 
+// ---------- Pessoa contra pessoa ----------
+const V = require("../vivo.js");
+// O jogo inteiro de uma pessoa: a sala ao vivo e o competitivo, contra as regras de verdade.
+function pessoaDoJogo(uid) {
+  const banco = Banco.criar({ url: BANCO, buscar: (u, o) => fetch(`${u}${u.includes("?") ? "&" : "?"}ns=${NS}`, o), token: async () => token(uid) });
+  const vivo = V.criar({ banco, pessoa: () => ({ uid, nome: "Ana", jogador: null }) });
+  const local = new Map();
+  const comp = K.criar({ banco, pessoa: () => ({ uid, nome: "Ana" }), ler: (k, p) => (local.has(k) ? JSON.parse(local.get(k)) : p),
+    guardar: (k, v) => { if (v === null) local.delete(k); else local.set(k, JSON.stringify(v)); }, marca: T.marcaDaBase, julgarSala: (s) => vivo.lerResultado(s) });
+  const busca = {
+    criarSala: () => vivo.criarSala({ pacote: "BR", nome: "Ana", comp: true }),
+    entrarSala: (sala) => vivo.entrarSala(sala, "Ana"),
+    temRival: async (sala) => { const v = await vivo.lerVivo(sala); return Boolean(v.ok && v.valor && v.valor.jogadores.b); },
+  };
+  return { uid, vivo, comp, busca };
+}
+const naFila = (em = Date.now(), extra = {}) => ({ em, t: 0, ...extra });
+async function salaComp(uid) {
+  const r = await pessoaDoJogo(uid).vivo.criarSala({ pacote: "BR", nome: "Ana", comp: true });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  return r.sala;
+}
+
+test("fila: cada um grava a própria entrada com a hora do servidor, e a lista só sai por consulta curta", async () => {
+  await admin.por("fila", null);
+  const ana = await conta(), bia = await conta();
+  await recusa(por(ana, `fila/${ana}`, naFila(1)), "hora inventada");
+  await recusa(por(ana, `fila/${bia}`, naFila(AGORA)), "fila de outra pessoa");
+  await recusa(por("semcadastro", "fila/semcadastro", naFila(AGORA)), "sem conta no jogo");
+  await passa(por(ana, `fila/${ana}`, naFila(AGORA)), "a própria");
+  await recusa(ler(bia, "fila"), "lista inteira");
+  await recusa(ler(bia, "fila", { orderBy: '"em"', limitToLast: "21" }), "lista grande");
+  await recusa(ler(bia, `fila/${ana}`), "entrada de outra pessoa direto");
+  await recusa(ler(null, "fila", { orderBy: '"em"', limitToLast: "20" }), "visitante");
+  assert.ok((await passa(ler(bia, "fila", { orderBy: '"em"', limitToLast: "20" }), "consulta"))[ana]);
+  await recusa(apagar(bia, `fila/${ana}`), "apagar a de outra pessoa");
+  await passa(apagar(ana, `fila/${ana}`), "apagar a própria");
+  await admin.por(`bloqueados/${ana}`, true);
+  await recusa(por(ana, `fila/${ana}`, naFila(AGORA)), "bloqueado");
+});
+
+test("fila: só quem criou uma sala competitiva chama alguém, uma vez, e só entrada nova", async () => {
+  await admin.por("fila", null);
+  const ana = await conta(), bia = await conta(), caio = await conta();
+  const daBia = await salaComp(bia), comum = (await pessoaDoJogo(bia).vivo.criarSala({ nome: "Bia" })).sala, doCaio = await salaComp(caio);
+  await admin.por(`fila/${ana}`, naFila());
+  await recusa(por(bia, `fila/${ana}/sala`, comum), "sala comum");
+  await recusa(por(bia, `fila/${ana}/sala`, doCaio), "sala de outra pessoa");
+  await recusa(por(bia, `fila/${ana}/sala`, novoId()), "sala que não existe");
+  await recusa(juntos(bia, { [`fila/${ana}/sala`]: daBia, [`fila/${ana}/t`]: 999 }), "mexer nos troféus do outro");
+  await recusa(por(bia, `fila/${ana}/em`, Date.now() - 1), "mexer na hora do outro");
+  await passa(por(bia, `fila/${ana}/sala`, daBia), "chamada");
+  await recusa(por(caio, `fila/${ana}/sala`, doCaio), "segunda chamada");
+  await recusa(apagar(caio, `fila/${ana}/sala`), "desfazer a chamada");
+  await admin.por(`fila/${ana}`, naFila(Date.now() - 16000));
+  await recusa(por(bia, `fila/${ana}/sala`, daBia), "entrada velha");
+  await admin.por(`fila/${ana}`, null);
+  await recusa(por(bia, `fila/${ana}/sala`, daBia), "quem já saiu da fila");
+});
+
+test("sala competitiva: só entra quem a fila chamou, e só nos primeiros 8 segundos", async () => {
+  await admin.por("fila", null);
+  const ana = await conta(), bia = await conta(), caio = await conta();
+  const sala = await salaComp(bia);
+  await recusa(por(bia, `salas/${sala}/vivo/comp`, false), "desmarcar a sala");
+  assert.equal((await pessoaDoJogo(caio).vivo.entrarSala(sala, "Caio")).ok, false, "de fora");
+  await admin.por(`fila/${ana}`, naFila(Date.now(), { sala }));
+  assert.equal((await pessoaDoJogo(caio).vivo.entrarSala(sala, "Caio")).ok, false, "chamaram outra pessoa");
+  await admin.por(`salas/${sala}/vivo/criada`, Date.now() - 9000);
+  assert.equal((await pessoaDoJogo(ana).vivo.entrarSala(sala, "Ana")).ok, false, "tarde demais");
+  await admin.por(`salas/${sala}/vivo/criada`, Date.now() - 1000);
+  assert.equal((await pessoaDoJogo(ana).vivo.entrarSala(sala, "Ana")).ok, true, "a chamada");
+});
+
+test("registro contra pessoa: só com os dois na sala competitiva, no próprio lado, antes da rodada 2, e termina só com a sala no fim", async () => {
+  await admin.por("fila", null);
+  const ana = await conta(), bia = await conta(), caio = await conta();
+  const sala = await salaComp(bia);
+  const adv = { adv: "pessoa", sala };
+  await recusa(juntos(bia, await inicio(bia, { jogo: { ...adv, lado: "a" } })), "sozinha na sala");
+  await admin.por(`fila/${ana}`, naFila(Date.now(), { sala }));
+  assert.equal((await pessoaDoJogo(ana).vivo.entrarSala(sala, "Ana")).ok, true);
+  await recusa(juntos(bia, await inicio(bia, { jogo: { ...adv, lado: "b" } })), "lado do outro");
+  await recusa(juntos(caio, await inicio(caio, { jogo: { ...adv, lado: "a" } })), "de fora da sala");
+  await admin.por(`salas/${sala}/vivo/rodadas/1/inicio`, Date.now());
+  await recusa(juntos(bia, await inicio(bia, { jogo: { ...adv, lado: "a" } })), "depois da rodada 2");
+  await admin.por(`salas/${sala}/vivo/rodadas/1`, null);
+  await passa(juntos(bia, await inicio(bia, { jogo: { ...adv, lado: "a" } })), "os dois na sala");
+  const registro = { nivel: null, c: null, sala, lado: "a" };
+  await recusa(terminar(bia, "v", { p: registro }), "sala sem fim");
+  await admin.por(`salas/${sala}/vivo/estado`, "fim");
+  await recusa(terminar(bia, "v", { p: { ...registro, lado: "b" } }), "registro com o lado do outro");
+  await passa(terminar(bia, "v", { p: registro }), "fim");
+});
+
+test("dois jogos se acham pela fila, jogam uma sala inteira, os totais mudam certo e um confere o outro", async () => {
+  await admin.por("fila", null);
+  const ana = pessoaDoJogo(await conta()), bia = pessoaDoJogo(await conta());
+  const daAna = ana.comp.procurar(ana.busca);
+  await new Promise((pronto) => setTimeout(pronto, 1500));
+  const daBia = bia.comp.procurar(bia.busca);
+  const [x, y] = await Promise.all([daAna, daBia]);
+  assert.deepEqual([x.tipo, x.lado, y.tipo, y.lado], ["pessoa", "b", "pessoa", "a"], JSON.stringify([x, y]));
+  assert.equal(x.sala, y.sala);
+  const sala = x.sala;
+  assert.equal(await admin.ler("fila"), null);
+  assert.equal((await bia.comp.registrarSala(sala, "a")).ok, true);
+  assert.equal((await ana.comp.registrarSala(sala, "b")).ok, true);
+  assert.equal((await bia.vivo.iniciarRodada(sala, 0)).ok, true);
+  // Ana não responde nada e Bia passa todas: a sala termina por ter sumido.
+  for (let r = 0; r < 3; r++) {
+    await admin.por(`salas/${sala}/vivo/rodadas/${r}/inicio`, Date.now() - 40000);
+    if (r < 2) assert.equal((await bia.vivo.iniciarRodada(sala, r + 1)).ok, true, `rodada ${r + 2}`);
+  }
+  // Volta as rodadas no tempo para Bia ter respondido e Ana não.
+  for (let r = 0; r < 3; r++) await admin.por(`salas/${sala}/vivo/rodadas/${r}/pronto/a`, Date.now() - 20000);
+  assert.equal((await bia.vivo.encerrar(sala, { lado: "a", r: 2 })).ok, true);
+  const res = await bia.vivo.lerResultado(sala);
+  assert.equal(res.ok, true, JSON.stringify(res));
+  assert.equal(res.vencedor, "a");
+  assert.deepEqual(await bia.comp.terminar({ sala, r: "v" }), { ok: true, r: "v", antes: 0, total: 30 });
+  assert.deepEqual(await ana.comp.terminar({ sala, r: "d" }), { ok: true, r: "d", antes: 0, total: 0 });
+  assert.deepEqual(await bia.comp.entrarNoRanking(), { ok: true });
+  const c = await ana.comp.conferirPessoa(bia.uid);
+  assert.equal(c.status, "confere", JSON.stringify(c));
+});
+
 test.after(() => admin.limpar());

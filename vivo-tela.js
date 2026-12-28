@@ -3,7 +3,7 @@
   "use strict";
   const R = raiz.Regras, V = raiz.Vivo, T = raiz.Trofeus, Chamadas = raiz.Chamadas;
 
-  function criar({ h, camisaDaCasa, vestir, botao, cabeca, pagina, entrada, Cena, icone, som, calmo, ICONES_DE, mostrar, avisar, quandoSair, depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS, PACOTES, DISPUTAS, EXPLICACAO, rotuloDe, deOnde, veste, semVelho, VAGA, CAMISA, mais, vence, vagasDe, anotar, trofeus, meusGrupos, telaTrofeus, abrirMaletas, maletas, sinalDaPartida }) {
+  function criar({ h, camisaDaCasa, vestir, botao, cabeca, pagina, entrada, Cena, icone, som, calmo, ICONES_DE, mostrar, avisar, quandoSair, depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS, PACOTES, DISPUTAS, EXPLICACAO, rotuloDe, deOnde, veste, semVelho, VAGA, CAMISA, mais, vence, vagasDe, anotar, trofeus, meusGrupos, telaTrofeus, abrirMaletas, maletas, sinalDaPartida, competitivo, compTela }) {
     const vivo = V.criar({ banco, pessoa: conta.atual, url: bancoUrl });
     const chamadas = Chamadas.criar({ banco, pessoa: conta.atual, agora: vivo.agoraServidor });
     const btn = (classe, texto, onclick) => h("button", { class: classe, type: "button", onclick }, texto);
@@ -40,6 +40,18 @@
       mostrar(tela(...entrada({ placa: "Ao vivo", titulo, voltar: irParaInicio, rotulo: "Início" }, [h("p", { role: "alert" }, mensagem)],
         [repetir ? btn("acao grande", "Tentar de novo", repetir) : null, btn(`acao ${repetir ? "escura" : "grande"}`, "Voltar ao início", irParaInicio)])));
     }
+
+    // ---------- Competitivo ----------
+    const irParaCompetir = () => { limparEndereco(); compTela().telaCompetir(); };
+    // O que a busca de adversário pede à sala. O modo é sorteado, e a sala não vale troféus de grupo.
+    const busca = {
+      criarSala: () => {
+        const m = raiz.Competitivo.modoDe(`sala:${Math.random()}`);
+        return vivo.criarSala({ pacote: m.tipo === "letra" ? "TODOS" : m.pacote, disputa: m.disputa, clube: m.tipo === "clube", nome: conta.atual().nome, comp: true });
+      },
+      entrarSala: (sala) => vivo.entrarSala(sala, conta.atual().nome),
+      temRival: async (sala) => { const v = await vivo.lerVivo(sala); return Boolean(v.ok && v.valor && v.valor.jogadores && v.valor.jogadores.b); },
+    };
 
     // ---------- Criar sala ----------
     function telaCriar(inicial) {
@@ -151,6 +163,10 @@
       const donoNome = dados.jogadores.a.nome;
       const temB = Boolean(dados.jogadores.b);
 
+      // Sala do competitivo: só os dois que a busca juntou.
+      const soDosDois = () => telaErro("Partida do competitivo", "Só os dois jogadores entram nesta sala.");
+      if (dados.comp && !eu) return soDosDois();
+
       // Antes do login: mostra quem convidou e o modo, e volta para a mesma sala após entrar.
       if (!eu) {
         const retorno = h("p", { role: "status" });
@@ -168,6 +184,7 @@
       if (!aqui) return;
       if (!idRes.ok) return telaErro("Sem conexão", "Sem conexão agora. Confira a internet e tente de novo.", () => abrirSala(salaId));
       if (idRes.lado) return entrarNaSala(salaId, idRes.lado, dados);
+      if (dados.comp) return soDosDois();
 
       // Usuário logado, mas não é jogador da sala.
       if (temB || dados.estado !== "esperando") {
@@ -231,8 +248,21 @@
       mostrar(bannerRede, raizTela);
 
       const avisoRede = (txt) => { bannerRede.textContent = txt || ""; };
+      // Sala do competitivo: a partida é gravada com os dois dentro (a derrota já descontada) e começa sozinha.
+      // Quem criou dá o apito; o outro espera um pouco mais, e apita no lugar dele se precisar.
+      let registro = "", comecarEm = 0;
+      async function registrar() {
+        if (!estado || !estado.comp || registro || estado.estado === "fim" || !(estado.jogadores || {}).b) return;
+        registro = "indo";
+        const r = await competitivo.registrarSala(salaId, lado);
+        // Sem internet tenta de novo; recusado, desiste.
+        registro = r.ok ? "feito" : r.motivo === "rede" ? "" : "nao";
+      }
+
       const sairDaSala = () => {
-        if (estado && estado.estado === "jogando" && !confirm("Sair da sala ao vivo? O relógio continua correndo. Dá para voltar pela tela inicial.")) return;
+        const valendo = Boolean(estado && estado.comp && estado.estado !== "fim" && estado.jogadores.b);
+        if (valendo && !confirm("Sair da partida? O relógio continua correndo, e sem você ela conta como derrota (−25).")) return;
+        if (!valendo && estado && estado.estado === "jogando" && !confirm("Sair da sala ao vivo? O relógio continua correndo. Dá para voltar pela tela inicial.")) return;
         sub.fechar();
         limparEndereco();
         telaInicio();
@@ -318,6 +348,13 @@
       manterAcesa();
       if (aberta) aCada(Chamadas.SINAL, chamarGrupo);
       aCada(1000, avisarGrupo);
+      aCada(1000, () => {
+        registrar();
+        if (comecarEm && estado && estado.estado === "esperando" && Date.now() >= comecarEm) {
+          comecarEm = Date.now() + 2000;
+          vivo.iniciarRodada(salaId, 0);
+        }
+      });
 
       const opcoes = () => ({ pacote: estado.pacote, clube: Boolean(estado.clube) });
       const rodadaAtualIndice = () => {
@@ -412,6 +449,10 @@
 
       function pintarEspera() {
         onTick = null;
+        if (estado.comp) {
+          return pintarTela("sala", ...entrada({ placa: "Competir", titulo: "Esperando o adversário", lados: [estado.jogadores.a.nome, null], voltar: irParaCompetir, rotulo: "Sair" },
+            [h("p", { role: "status" }, "Se ele não entrar, volte e procure outro. Você ainda não perdeu nada.")], [btn("acao grande", "Voltar", irParaCompetir)]));
+        }
         const link = () => linkDe("v", salaId);
         const situacao = h("p", { class: "vivo-status", role: "status" }, aberta ? "Chamando o grupo..." : revancheDe ? `Esperando ${revancheDe} aceitar...` : "Esperando seu adversário entrar pelo link...");
         const outros = h("div"), direto = Boolean(revancheDe) || aberta;
@@ -439,6 +480,14 @@
         const retorno = h("p", { role: "status" });
         // Só quem criou a sala começa: ele pode estar fora da tela, mandando o convite.
         const dono = lado === "a", nomeA = estado.jogadores.a.nome, nomeB = estado.jogadores.b.nome;
+        if (estado.comp) {
+          comecarEm = Date.now() + (dono ? 3000 : 6000);
+          registrar();
+          pintarTela("sala", ...entrada({ placa: "Competir", titulo: vence(d), lados: [nomeA, nomeB], voltar: sairDaSala, rotulo: "Sair" },
+            [h("p", { class: "so-leitor" }, `${nomeA} x ${nomeB}`), h("p", null, EXPLICACAO[d]), detalhes(estado), h("p", { class: "comp-regra" }, "Vale troféus: +30 se vencer, −25 se perder.")],
+            [h("p", { class: "vivo-status", role: "status" }, "Começa em instantes.")]));
+          return avisar(`${vence(d)}. ${EXPLICACAO[d]} ${nomeA} contra ${nomeB}. Começa em instantes.`);
+        }
         const comecar = btn("acao grande", "Começar", async () => {
           som.apito();
           comecar.disabled = true;
@@ -766,7 +815,10 @@
         const venceuSumico = abandono ? (abandono === lado ? "a" : "b") : null;
         guardarPena(salaId, -1, 0);
         if ((ler("vivoSala", null) || {}).sala === salaId) guardar("vivoSala", null);
-        if (!revendo) {
+        // Sala competitiva: o resultado vai para os troféus de arena, e não há revanche.
+        const comp = Boolean(res.vivo.comp);
+        const envio = comp ? compTela().enviarSala(salaId, res.vencedor === lado ? "v" : res.vencedor ? "d" : "e").then((x) => (x === "fora" && !revendo ? "naovale" : x)) : null;
+        if (!revendo && !comp) {
           guardar("vivoFim", { sala: salaId, uid: conta.atual().uid, em: Date.now(), lado, nome: ele.nome });
         }
         anotar({ duelo: salaId, resposta: salaId, papel: lado, eu, rival: ele, disputa: opcoes.disputa, vencedor: venceuSumico });
@@ -782,12 +834,13 @@
           contestados,
           abandono: venceuSumico,
           // Montadas só quando o placar aparece, para não estragar a surpresa.
-          acoes: () => [contagem && caixaTrofeus(opcoes.grupo, contagem), areaRevanche(salaId, lado, ele.nome, opcoes)],
+          acoes: () => (comp ? compTela().acoesDaSala(envio) : [contagem && caixaTrofeus(opcoes.grupo, contagem), areaRevanche(salaId, lado, ele.nome, opcoes)]),
         }, !revendo);
       }
 
       function atualizar() {
         if (!estado) return;
+        registrar();
         if (estado.estado === "fim") {
           if (telaAtual !== "fim") { telaAtual = "fim"; mostrarResultadoFinal(); }
           return;
@@ -989,7 +1042,7 @@
       return sala ? btn("acao", "Voltar para a sala ao vivo", () => { history.replaceState(null, "", linkDe("v", sala)); abrirSala(sala); }) : null;
     }
 
-    return { barraDeTrofeus, contarTrofeus, caixaTrofeus, telaCriar, abrirSala, voltarParaSala, avisarRevanche, avisarDesafios, reenviar };
+    return { busca, irParaSala, lerResultado: vivo.lerResultado, barraDeTrofeus, contarTrofeus, caixaTrofeus, telaCriar, abrirSala, voltarParaSala, avisarRevanche, avisarDesafios, reenviar };
   }
 
   raiz.VivoTela = { criar };

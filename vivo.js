@@ -238,7 +238,8 @@
     }
 
     // `grupo`: vale troféus nesse grupo. `revanche`: { sala, lado } da partida que acabou; o rival encontra esta sala por ela.
-    async function criarSala({ pacote = "BR", disputa = "forca", clube = false, nome, grupo = null, revanche = null } = {}) {
+    // `comp`: sala do modo competitivo, onde só entra quem a fila chamou. Não vale troféus de grupo.
+    async function criarSala({ pacote = "BR", disputa = "forca", clube = false, nome, grupo = null, revanche = null, comp = false } = {}) {
       const p = eu();
       if (!p) return { ok: false, motivo: "login" };
       const d = R.disputaDe(disputa);
@@ -250,7 +251,7 @@
         [`salas/${sala}/donos/a`]: p.uid,
         [`salas/${sala}/vivo`]: {
           criada: AGORA, pacote, disputa: d, clube: Boolean(clube), modoSala: "duelo", estado: "esperando",
-          jogadores: { a: { nome: limpo, em: AGORA } }, ...(grupo ? { grupo } : {}),
+          jogadores: { a: { nome: limpo, em: AGORA } }, ...(grupo ? { grupo } : {}), ...(comp ? { comp: true } : {}),
         },
         ...codigoNaSala(sala, "a", p),
         ...(revanche ? { [`pares/${revanche.sala}/revanche`]: { sala, por: revanche.lado, em: AGORA } } : {}),

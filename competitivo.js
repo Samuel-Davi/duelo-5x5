@@ -10,6 +10,9 @@
   // Gravada em cada partida. Aumente ao mudar qualquer número daqui: partidas antigas deixam de ser conferidas.
   const VERSAO = 1;
   const VITORIA = 30, DERROTA = 25, POR_DIA = 10, PRAZO = 600000, NO_RANKING = 50;
+  // A busca de adversário: quanto se espera, até quando uma entrada vale e quanto quem criou a sala aguarda o outro
+  // entrar. As regras do banco fecham a sala aos 8 segundos.
+  const ESPERA = 10000, FRESCO = 12000, ENTRAR = 10000;
 
   // Nomes inventados. Nenhum é de uma pessoa de verdade.
   const ROBOS = ["Zé Prancheta", "Dona Tática", "Pipoca", "Professor Retranca", "Tia do Apito", "Seu Escanteio", "Marreta", "Caneleira",
@@ -100,12 +103,14 @@
   }
 
   // ---------- Conferência e ranking ----------
-  // Outro aparelho refaz a partida: "confere", "nao" (não confere) ou "sem" (a base ou as regras mudaram desde então).
+  // Outro aparelho refaz a partida: "confere", "nao" (não confere), "sem" (a base ou as regras mudaram desde então)
+  // ou "sala" (contra pessoa: falta ler a sala).
   function conferirRegistro(uid, p, marca) {
     if (!p) return "sem";
     // Ninguém ganha nada registrando a própria derrota.
     if (p.r === "d") return "confere";
     if (p.versao !== VERSAO || p.marca !== marca) return "sem";
+    if (p.sala) return "sala";
     const d = R.decodificar(p.c);
     if (!d || !d.b) return "nao";
     const q = montar(uid, p.n, p.em, p.antes);
@@ -131,7 +136,8 @@
 
   // Guardado no aparelho: "comp" é a partida em andamento; "compPendente", o fim que ainda não chegou ao banco;
   // "compRelogio", quanto o relógio daqui está atrás do relógio do banco.
-  function criar({ banco, pessoa, ler, guardar, marca, agora = Date.now }) {
+  // `julgarSala(sala)`: o resultado de uma sala terminada, { ok, vencedor } — vivo.lerResultado.
+  function criar({ banco, pessoa, ler, guardar, marca, agora = Date.now, julgarSala = async () => ({ ok: false }) }) {
     const servidor = () => agora() + (Number(ler("compRelogio", 0)) || 0);
     const falha = (r) => ({ ok: false, motivo: r.tentarDepois ? "rede" : "recusado" });
     // O último total visto: o início e as Arenas abrem com ele, sem esperar o banco.
@@ -157,6 +163,8 @@
       const jogo = { n, antes: s.t, adv, ...(adv === "pessoa" ? { sala, lado } : {}) };
       const feito = (em) => {
         lembrar(uid, aplicar(s.t, "d"));
+        // Contra pessoa não há rodada a guardar: fica a sala, para voltar a ela.
+        if (adv === "pessoa") guardar("comp", { uid, n, fase: "comecando", sala, em });
         const partida = adv === "robo" ? montar(uid, n, em, s.t) : { uid, n, em, antes: s.t, sala, lado };
         return { ok: true, partida };
       };
@@ -195,7 +203,7 @@
       return { ok: false, motivo: cheio ? "limite" : "recusado" };
     }
 
-    // `registro`: o que registroDe devolveu. Contra pessoa: { n, r, sala, lado }.
+    // `registro`: o que registroDe devolveu. Contra pessoa: { sala, r }.
     async function terminar(registro) {
       const u = pessoa();
       if (!u) return { ok: false, motivo: "conta" };
@@ -212,7 +220,7 @@
       const s = await estado();
       if (!s.ok) return s;
       const { uid, eu, jogo } = s;
-      if (!eu || !jogo || jogo.n !== p.n) return fim({ ok: false, motivo: "outra" });
+      if (!eu || !jogo || (p.sala ? jogo.sala !== p.sala : jogo.n !== p.n)) return fim({ ok: false, motivo: "outra" });
       const feito = (total, r = jogo.r) => { lembrar(uid, total); return fim({ ok: true, r, antes: jogo.antes, total }); };
       if (jogo.r) return feito(s.t);
       const r = p.r, total = r === "v" ? jogo.antes + VITORIA : r === "e" ? jogo.antes : eu.t;
@@ -229,7 +237,7 @@
       // Recusado: ou outro aparelho terminou antes, ou o prazo passou.
       const ja = await banco.ler(`comp/${uid}/jogo`);
       if (!ja.ok) return falha(ja);
-      if (ja.valor && ja.valor.n === p.n && ja.valor.r) return feito(ja.valor.r === "v" ? jogo.antes + VITORIA : ja.valor.r === "e" ? jogo.antes : eu.t, ja.valor.r);
+      if (ja.valor && ja.valor.n === jogo.n && ja.valor.r) return feito(ja.valor.r === "v" ? jogo.antes + VITORIA : ja.valor.r === "e" ? jogo.antes : eu.t, ja.valor.r);
       return fim({ ok: false, motivo: "prazo" });
     }
 
@@ -281,7 +289,17 @@
       const p = await banco.ler(`comp/${uid}/p`);
       if (!p.ok) return falha(p);
       // Vagas numeradas: o banco pode devolver uma lista com buracos.
-      const partidas = Object.values(p.valor || {}).filter(Boolean).map((x) => ({ n: x.n, r: x.r, status: conferirRegistro(uid, x, marca()) })).sort((a, b) => b.n - a.n);
+      const partidas = [];
+      for (const x of Object.values(p.valor || {}).filter(Boolean).sort((a, b) => b.n - a.n)) {
+        let status = conferirRegistro(uid, x, marca());
+        // Contra pessoa o resultado está na sala, e não no registro.
+        if (x.sala && status === "sala") {
+          const sala = await julgarSala(x.sala);
+          if (!sala.ok && sala.motivo === "rede") return { ok: false, motivo: "rede" };
+          status = !sala.ok ? "sem" : (sala.vencedor === x.lado ? "v" : sala.vencedor ? "d" : "e") === x.r ? "confere" : "nao";
+        }
+        partidas.push({ n: x.n, r: x.r, status });
+      }
       const feito = { chave, status: resumirConferencia(partidas.map((x) => x.status)), partidas };
       // Cabem as pessoas de um ranking: quem não foi visto há mais tempo sai.
       guardar("compConf", Object.fromEntries([...Object.entries(ler("compConf", {})).filter(([k]) => k !== uid), [uid, feito]].slice(-NO_RANKING)));
@@ -301,10 +319,71 @@
       return { ok: true, partidas };
     }
 
-    return { estado, comecar, terminar, reenviar, retomar, servidor, minhasPartidas, entrarNoRanking, sairDoRanking, ranking, conferirPessoa };
+    // ---------- Contra pessoa ----------
+    // Procura alguém na fila. `criarSala` e `entrarSala` devolvem { ok, sala }; `temRival(sala)` diz se o outro entrou.
+    // { tipo: "pessoa", sala, lado } | { tipo: "robo" } | { tipo: "cancelado" } | { tipo: "erro", motivo }
+    async function procurar({ criarSala, entrarSala, temRival, cancelado = () => false, achou = () => {}, dormir = (ms) => new Promise((pronto) => setTimeout(pronto, ms)) }) {
+      const s = await estado();
+      if (!s.ok) return { tipo: "erro", motivo: s.motivo };
+      const { uid } = s, minha = `fila/${uid}`;
+      const sair = () => banco.gravar({ [minha]: null });
+      const t0 = agora();
+      const gravado = await banco.gravarValor({ [minha]: { em: { ".sv": "timestamp" }, t: s.t } });
+      // Recusado (bloqueado, ou regras ainda sem a fila): joga contra o robô.
+      if (!gravado.ok) return gravado.tentarDepois ? { tipo: "erro", motivo: "rede" } : { tipo: "robo" };
+      const em = (gravado.valor[minha] || gravado.valor.fila[uid]).em;
+      guardar("compRelogio", em - Math.round((t0 + agora()) / 2));
+
+      const entrar = async (sala) => {
+        achou();
+        const e = await entrarSala(sala);
+        await sair();
+        return e.ok ? { tipo: "pessoa", sala, lado: "b" } : { tipo: "robo" };
+      };
+      const minhaSala = async () => { const r = await banco.ler(minha); return r.ok && r.valor ? r.valor.sala : null; };
+      const tentados = new Set(), fim = agora() + ESPERA;
+      while (agora() < fim) {
+        if (cancelado()) { await sair(); return { tipo: "cancelado" }; }
+        const sala = await minhaSala();
+        if (sala) return entrar(sala);
+        const fila = await banco.ler("fila", { orderBy: "em", limitToLast: 20 });
+        // Quem chegou depois é que cria a sala: assim os dois nunca criam uma para o outro.
+        const outro = fila.ok && Object.entries(fila.valor || {})
+          .filter(([k, x]) => k !== uid && x && !x.sala && !tentados.has(k) && servidor() - x.em < FRESCO && (x.em < em || (x.em === em && k < uid)))
+          .sort(([a, x], [b, y]) => x.em - y.em || (a < b ? -1 : 1))[0];
+        if (outro) {
+          tentados.add(outro[0]);
+          const nova = await criarSala();
+          if (nova.ok && (await banco.gravar({ [`fila/${outro[0]}/sala`]: nova.sala })).ok) {
+            achou();
+            await sair();
+            for (const ate = agora() + ENTRAR; agora() < ate; await dormir(1000)) {
+              if (await temRival(nova.sala)) return { tipo: "pessoa", sala: nova.sala, lado: "a" };
+            }
+            return { tipo: "robo" };
+          }
+        }
+        await dormir(1000);
+      }
+      // Alguém pode ter chamado no último instante.
+      const sala = await minhaSala();
+      if (sala) return entrar(sala);
+      await sair();
+      return { tipo: "robo" };
+    }
+
+    // Com os dois na sala: grava a partida e desconta a derrota. Chamar de novo na mesma sala não desconta outra vez.
+    async function registrarSala(sala, lado) {
+      const s = await estado();
+      if (!s.ok) return s;
+      if (s.jogo && s.jogo.sala === sala) return { ok: true, jaExistia: true };
+      return comecar({ adv: "pessoa", sala, lado });
+    }
+
+    return { estado, comecar, terminar, reenviar, retomar, servidor, procurar, registrarSala, minhasPartidas, entrarNoRanking, sairDoRanking, ranking, conferirPessoa };
   }
 
-  const api = { VERSAO, VITORIA, DERROTA, POR_DIA, PRAZO, NO_RANKING, ROBOS, semente, aplicar, teto, nivelDaPartida, modoDe, robo, partidaDe, montar, julgarCodigo, registroDe, conferirRegistro, resumirConferencia, classificar, criar };
+  const api = { VERSAO, VITORIA, DERROTA, POR_DIA, PRAZO, NO_RANKING, ESPERA, ENTRAR, ROBOS, semente, aplicar, teto, nivelDaPartida, modoDe, robo, partidaDe, montar, julgarCodigo, registroDe, conferirRegistro, resumirConferencia, classificar, criar };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.Competitivo = api;
 })(typeof window !== "undefined" ? window : globalThis);

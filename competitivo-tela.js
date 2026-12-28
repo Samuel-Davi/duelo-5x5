@@ -11,7 +11,7 @@
   };
   const PERDIDA = "Sua última partida ficou pela metade e contou como derrota.";
 
-  function criar({ h, icone, cabeca, pagina, mostrar, menu, conta, botaoEntrar, aoTrocarConta, quandoSair, limparEndereco, ler, comp, garantirTermos, iniciarComp, continuarComp, jogarComputador, desenho, barraDeTrofeus }) {
+  function criar({ h, icone, cabeca, pagina, mostrar, menu, conta, botaoEntrar, aoTrocarConta, quandoSair, limparEndereco, ler, comp, garantirTermos, iniciarComp, continuarComp, jogarComputador, desenho, barraDeTrofeus, busca, abrirSalaComp }) {
     // ---------- Começar ----------
     let ocupado = false;
     // `aviso` recebe o recado quando a partida não começa.
@@ -26,10 +26,36 @@
         const s = await comp.estado();
         if (!s.ok) return aviso(RECADOS[s.motivo]);
         if (s.aberta && !confirm("Há uma partida aberta em outro aparelho. Começar aqui encerra a de lá como derrota.")) return;
-        const r = await comp.comecar();
-        if (!r.ok) return aviso(RECADOS[r.motivo]);
-        iniciarComp(r.partida);
+        if (s.hoje >= K.POR_DIA) return aviso(RECADOS.limite);
+        await procurar();
       } finally { ocupado = false; }
+    }
+    // Dez segundos atrás de uma pessoa; sem ninguém, o robô. Cancelar aqui não custa nada.
+    async function procurar() {
+      let aqui = true, cancelar = false, resta = K.ESPERA / 1000;
+      const numero = h("p", { class: "comp-contagem", "aria-hidden": "true" }, String(resta));
+      const situacao = h("p", { role: "status" }, "Se ninguém aparecer, entra um robô.");
+      const parar = h("button", { class: "acao segunda", type: "button", onclick: () => { cancelar = true; parar.disabled = true; situacao.textContent = "Cancelando..."; } }, "Cancelar");
+      mostrar(pagina(cabeca("Competir"), h("section", { class: "comp-procura" }, h("h2", null, "Procurando adversário..."), numero, situacao), parar));
+      limparEndereco();
+      const relogio = setInterval(() => { resta = Math.max(0, resta - 1); numero.textContent = String(resta); }, 1000);
+      quandoSair(() => { aqui = false; cancelar = true; clearInterval(relogio); });
+      const b = await comp.procurar({ ...busca(), cancelado: () => cancelar, achou: () => {
+        clearInterval(relogio);
+        numero.textContent = "";
+        parar.hidden = true;
+        situacao.textContent = "Adversário encontrado. Entrando na sala...";
+      } });
+      clearInterval(relogio);
+      // Quem saiu desta tela não é puxado de volta.
+      if (!aqui) return;
+      if (b.tipo === "cancelado") return telaCompetir();
+      if (b.tipo === "erro") return telaCompetir(RECADOS[b.motivo] || RECADOS.rede);
+      if (b.tipo === "pessoa") return abrirSalaComp(b.sala, b.lado);
+      const r = await comp.comecar();
+      if (!aqui) return;
+      if (!r.ok) return telaCompetir(RECADOS[r.motivo]);
+      iniciarComp(r.partida);
     }
     // Sem valer: a mesma partida, sem gravar nada.
     function treinar(trofeus = 0) {
@@ -42,6 +68,17 @@
     const enviar = (partida, eu) => comp.terminar(K.registroDe(partida, eu));
     // Sair no meio é derrota, qualquer que seja o time.
     const desistir = (partida, eu) => comp.terminar({ ...K.registroDe(partida, eu), r: "d" });
+    // Contra pessoa o resultado sai da sala. Se a partida do banco é de outra sala, não há o que mandar: "fora".
+    async function enviarSala(sala, r) {
+      const s = await comp.estado();
+      if (s.ok && (!s.jogo || s.jogo.sala !== sala)) return "fora";
+      return comp.terminar({ sala, r });
+    }
+    // O pé do resultado de uma sala competitiva, no lugar da revanche.
+    function acoesDaSala(envio) {
+      const aviso = h("p", { class: "recado", role: "alert" });
+      return [faixaDoFim(envio), h("button", { class: "acao", type: "button", onclick: () => jogar((texto) => (aviso.textContent = texto)) }, "Jogar outra"), aviso];
+    }
 
     const sinal = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
     function trocaDeArena(antes, total) {
@@ -57,6 +94,8 @@
       }
       caixa.append(h("p", null, "Enviando o resultado..."));
       const pintar = (r) => {
+        if (r === "fora") return (caixa.hidden = true);
+        if (r === "naovale") return caixa.replaceChildren(h("p", null, "Esta partida não entrou nos troféus."));
         if (!r) return caixa.replaceChildren(h("p", null, "Resultado enviado."));
         if (r.ok) {
           const troca = trocaDeArena(r.antes, r.total);
@@ -84,7 +123,7 @@
     }
     const REGRA = `Vitória dá +${K.VITORIA} e derrota tira ${K.DERROTA}. A derrota sai quando a partida começa e volta se você vencer ou empatar.`;
 
-    async function telaCompetir() {
+    async function telaCompetir(mensagem) {
       limparEndereco();
       const eu = conta.atual();
       let aqui = true;
@@ -106,7 +145,7 @@
       let total = guardado && guardado.uid === eu.uid ? guardado.t : null, hoje = 0;
       let quadro = quadroDaArena(total);
       const salvo = () => { const c = ler("comp", null); return c && c.uid === eu.uid; };
-      const recado = h("p", { class: "recado", role: "alert" }), contagem = h("p", { class: "comp-hoje" });
+      const recado = h("p", { class: "recado", role: "alert" }, typeof mensagem === "string" ? mensagem : null), contagem = h("p", { class: "comp-hoje" });
       const botao = h("button", { class: "acao grande", type: "button", onclick: () => {
         recado.textContent = "";
         if (hoje >= K.POR_DIA && !salvo()) return treinar(total || 0);
@@ -223,7 +262,7 @@
         h("b", { class: "total" }, sinal(p.mudou), h("span", { class: "so-leitor" }, " troféus"))))));
     }
 
-    return { telaCompetir, jogar, treinar, enviar, desistir, faixaDoFim, RECADOS, PERDIDA };
+    return { telaCompetir, jogar, treinar, enviar, desistir, enviarSala, acoesDaSala, faixaDoFim, RECADOS, PERDIDA };
   }
 
   raiz.CompetitivoTela = { criar };
