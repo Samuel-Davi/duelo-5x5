@@ -1330,7 +1330,7 @@
       h("p", null, "Seu histórico fica salvo aqui e aparece em qualquer aparelho em que você entrar."),
       h("label", { class: "rotulo" }, "Seu nome no jogo", nome),
       h("button", { class: "acao", type: "button", onclick: salvarNome }, "Salvar nome"), retorno,
-      h("label", { class: "caixa-aceite" }, deixar, h("span", null, "Meus grupos podem assistir às minhas partidas")), retornoDeixar,
+      h("section", { class: "bloco" }, h("label", { class: "caixa-aceite" }, deixar, h("span", null, "Meus grupos podem assistir às minhas partidas")), retornoDeixar),
       h("button", { class: "acao segunda", type: "button", onclick: () => conta.sair() }, "Sair da conta"),
       h("p", null, "Ao sair, os duelos que já estão neste aparelho continuam nele."),
       h("details", { class: "lembrar" }, h("summary", null, "Apagar minha conta"), h("div", { class: "pilha" },
