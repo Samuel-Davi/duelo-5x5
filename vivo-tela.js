@@ -3,7 +3,7 @@
   "use strict";
   const R = raiz.Regras, V = raiz.Vivo, T = raiz.Trofeus, Chamadas = raiz.Chamadas;
 
-  function criar({ h, camisaDaCasa, vestir, botao, cabeca, pagina, entrada, Cena, icone, som, calmo, ICONES_DE, mostrar, avisar, quandoSair, depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS, PACOTES, DISPUTAS, EXPLICACAO, rotuloDe, deOnde, veste, semVelho, VAGA, CAMISA, mais, vence, vagasDe, anotar, trofeus, meusGrupos, telaTrofeus, abrirMaletas, maletas, sinalDaPartida, competitivo, compTela }) {
+  function criar({ h, camisaDaCasa, vestir, botao, cabeca, pagina, entrada, Cena, icone, som, calmo, ICONES_DE, mostrar, avisar, quandoSair, depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS, PACOTES, DISPUTAS, EXPLICACAO, rotuloDe, deOnde, veste, semVelho, VAGA, CAMISA, mais, vence, vagasDe, anotar, trofeus, meusGrupos, telaTrofeus, abrirMaletas, maletas, sinalDaPartida, linhaDeAssistir, competitivo, compTela }) {
     const vivo = V.criar({ banco, pessoa: conta.atual, url: bancoUrl });
     const chamadas = Chamadas.criar({ banco, pessoa: conta.atual, agora: vivo.agoraServidor });
     const btn = (classe, texto, onclick) => h("button", { class: classe, type: "button", onclick }, texto);
@@ -27,7 +27,7 @@
       linha("bola", deQuem(sala)),
       linha("relogio", "20 segundos por sorteio"),
       sala.grupo ? linha("trofeu", "Vale troféus no grupo") : null,
-      sala.grupo ? linha("grupo", "Quem é do grupo pode assistir") : null);
+      linhaDeAssistir((texto) => linha("grupo", texto), sala.grupo));
     const irParaSala = (sala, ...resto) => { history.replaceState(null, "", linkDe("v", sala)); entrarNaSala(sala, ...resto); };
 
     const lerPena = (sala, r) => {
@@ -304,8 +304,8 @@
         aberta = false;
         if (estado && estado.grupo) chamadas.retirar(estado.grupo);
       };
-      // Enquanto a partida do grupo corre com a tela à vista, o grupo sabe que dá para assistir.
-      const plateia = sinalDaPartida(salaId), avisarGrupo = () => plateia.olhar(estado, !document.hidden);
+      // Enquanto a partida corre com a tela à vista, os grupos de quem joga sabem que dá para assistir.
+      const plateia = sinalDaPartida(salaId, lado), avisarGrupo = () => plateia.olhar(estado, !document.hidden);
       // A tela não pode apagar enquanto a pessoa espera ou joga. Nem todo navegador deixa.
       let acesa = null;
       const manterAcesa = async () => {

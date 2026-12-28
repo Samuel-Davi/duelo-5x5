@@ -13,7 +13,7 @@
   const C = raiz.Chamadas || (no ? require("./chamadas.js") : null);
   const { AGORA } = raiz.Banco || (no ? require("./banco.js") : {});
   const { novoId } = raiz.Rede || (no ? require("./rede.js") : {});
-  const OLHO = 5000;
+  const OLHO = 5000, NA_LISTA = 12, TERMOS = 7;
 
   const comecadas = (vivo) => {
     const rodadas = vivo.rodadas || [];
@@ -47,14 +47,22 @@
     const publicar = (gid, sala) => gravar(gid, { sala, em: AGORA });
     const retirar = (gid) => gravar(gid, null);
 
-    // Partidas do grupo que dá para assistir agora, ou null sem internet. `fora`: a sala, ou as salas, em que esta pessoa joga.
+    // Partidas de quem é do grupo que dá para assistir agora, ou null sem internet. `fora`: a sala, ou as salas, em que esta pessoa joga.
+    // `de`: quem do grupo avisou que joga ali, com o lado. No máximo 12, na ordem em que apareceram.
     function leitor(gid, fora = null) {
-      const fresco = C.criarVigia(), malas = new Map();
+      const fresco = C.criarVigia(), malas = new Map(), chegada = new Map();
+      let vistas = 0;
       async function verMaletas(sala) {
         if (!malas.has(sala)) malas.set(sala, leitorDeMaletas(banco, L.daChave(sala)));
         const r = await malas.get(sala)(), jogo = r.ok && r.valor;
-        if (!jogo || jogo.grupo !== gid || L.acabou(jogo)) return null;
-        return { sala, nomes: nomesDe(jogo.jogadores), rodada: Math.floor(L.passosDe(jogo).length / 5) + 1, disputa: R.disputaDe(jogo.disputa), maletas: true, criada: jogo.criada };
+        if (!jogo || !jogo.jogadores || !jogo.jogadores.b || L.acabou(jogo)) return null;
+        return { nomes: nomesDe(jogo.jogadores), rodada: Math.floor(L.passosDe(jogo).length / 5) + 1, disputa: R.disputaDe(jogo.disputa), maletas: true, criada: jogo.criada };
+      }
+      async function verSala(sala) {
+        if (L.daChave(sala)) return verMaletas(sala);
+        const v = await banco.ler(`salas/${sala}/vivo`), vivo = v.ok && v.valor;
+        if (!vivo || vivo.estado !== "jogando" || !vivo.jogadores) return null;
+        return { nomes: nomesDe(vivo.jogadores), rodada: comecadas(vivo), disputa: R.disputaDe(vivo.disputa), criada: vivo.criada, ...(vivo.comp ? { comp: true } : {}) };
       }
       return async () => {
         const r = await banco.ler(`assistir/${gid}`);
@@ -62,17 +70,19 @@
         const todos = Object.entries(r.valor || {}).filter(([u, s]) => s && R.ID.test(L.daChave(s.sala) || s.sala) && Number.isFinite(s.em) && fresco(`${u} ${s.sala}`, s.em, agora()));
         const minhas = new Set([].concat(fora, todos.filter(([u]) => u === uid()).map(([, s]) => s.sala)));
         const salas = [...new Set(todos.map(([, s]) => s.sala))].filter((s) => !minhas.has(s));
+        for (const sala of salas) if (!chegada.has(sala)) chegada.set(sala, vistas++);
+        salas.sort((a, b) => chegada.get(a) - chegada.get(b));
         const lidas = await Promise.all(salas.map(async (sala) => {
-          if (L.daChave(sala)) return verMaletas(sala);
-          const v = await banco.ler(`salas/${sala}/vivo`), vivo = v.ok && v.valor;
-          if (!vivo || vivo.grupo !== gid || vivo.estado !== "jogando" || !vivo.jogadores) return null;
-          return { sala, nomes: nomesDe(vivo.jogadores), rodada: comecadas(vivo), disputa: R.disputaDe(vivo.disputa), criada: vivo.criada };
+          const p = await verSala(sala);
+          return p && { sala, ...p, de: todos.filter(([, s]) => s.sala === sala).map(([u, s]) => ({ uid: u, ...(s.lado ? { lado: s.lado } : {}) })) };
         }));
-        return lidas.filter(Boolean).sort((a, b) => a.criada - b.criada || (a.sala < b.sala ? -1 : 1)).map(({ criada, ...p }) => p);
+        return lidas.filter(Boolean).slice(0, NA_LISTA).sort((a, b) => a.criada - b.criada || (a.sala < b.sala ? -1 : 1))
+          .map(({ sala, nomes, rodada, disputa, de, criada, ...resto }) => ({ sala, nomes, rodada, disputa, de, ...resto }));
       };
     }
     // Entrada de quem assiste na plateia. `marcar` a cada Chamadas.SINAL enquanto olha; sem isso ela deixa de contar.
-    function presenca(gid, sala) {
+    // `j`: o jogador que esta pessoa acompanha. É o aviso dele no grupo que abre a partida para ela.
+    function presenca(gid, sala, j = null) {
       const u = uid(), minha = `plateia_chaves/${gid}/${u}`, chave = novoId(), sinalDe = (s, c) => `plateia/${gid}/${s}/${c}`;
       let dentro = false, saiu = false;
       return {
@@ -82,18 +92,19 @@
           if (dentro && (await banco.gravar(sinal)).ok) return;
           const antes = await banco.ler(minha);
           if (!antes.ok) return;
-          // O sinal que ficou de outra vez sai no mesmo pedido: o banco não aceita dois.
-          const velho = antes.valor && antes.valor.chave !== chave ? { [sinalDe(antes.valor.sala, antes.valor.chave)]: null } : {};
-          dentro = (await banco.gravar({ ...velho, [minha]: { sala, chave }, ...sinal })).ok;
+          // O sinal que ficou de outra vez sai no mesmo pedido: o banco não aceita dois. A torcida para o jogador anterior também.
+          const v = antes.valor, velho = v && v.chave !== chave ? { [sinalDe(v.sala, v.chave)]: null } : {};
+          if (v && v.j && v.j !== j) velho[`torcida/${v.j}/${u}`] = null;
+          dentro = (await banco.gravar({ ...velho, [minha]: { sala, chave, ...(j ? { j } : {}) }, ...sinal })).ok;
         }),
         sair() {
           saiu = true;
-          return emFila(async () => { if (dentro) { dentro = false; await banco.gravar({ [sinalDe(sala, chave)]: null, [minha]: null }); } });
+          return emFila(async () => { if (dentro) { dentro = false; await banco.gravar({ [sinalDe(sala, chave)]: null, [minha]: null, ...(j ? { [`torcida/${j}/${u}`]: null } : {}) }); } });
         },
       };
     }
 
-    // Quantas pessoas assistem, ou null sem resposta. Só quem joga pode perguntar.
+    // Quantas pessoas assistem por aquele grupo, ou null sem resposta. Só quem joga pode perguntar.
     function quantos(gid, sala) {
       const fresco = C.criarVigia();
       return async () => {
@@ -101,48 +112,107 @@
         return r.ok ? Object.entries(r.valor || {}).filter(([c, em]) => Number.isFinite(em) && fresco(c, em, agora())).length : null;
       };
     }
-    // No fim, quem jogou apaga o que sobrou de quem fechou o aparelho.
-    const limpar = (gid, sala) => emFila(() => banco.gravar({ [`plateia/${gid}/${sala}`]: null }));
-
-    return { publicar, retirar, leitor, presenca, quantos, limpar };
+    return { publicar, retirar, leitor, presenca, quantos };
   }
 
-  // O jogador avisa o grupo enquanto a partida corre. Pode chamar a toda hora: ele mesmo espaça as gravações.
-  function sinalizar(lista, sala, relogio = () => Date.now()) {
-    let gid = null, ultimo = -Infinity;
-    const parar = () => { if (gid) lista.retirar(gid); gid = null; ultimo = -Infinity; };
+  // O jogador avisa os grupos dele enquanto a partida corre. Pode chamar `olhar` a toda hora: ele mesmo espaça as gravações.
+  // `pessoa()` -> { uid, termos, fechada }. Sem os termos novos, avisa só o grupo da sala, como antes.
+  function transmitir({ banco, pessoa, sala, lado = null, relogio = () => Date.now() }) {
+    let grupos = null, feitos = [], soSala = false, desistiu = false, ultimo = -Infinity, fila = Promise.resolve();
+    const emFila = (f) => (fila = fila.then(f).catch(() => {}));
+    const avisosDe = (uid, lista, valor) => Object.fromEntries(lista.map((g) => [`assistir/${g}/${uid}`, valor]));
+
+    async function lerGrupos(uid) {
+      const r = await banco.ler(`meus_grupos/${uid}`);
+      if (r.ok) grupos = Object.keys(r.valor || {}).filter((g) => r.valor[g] === "dentro" && g !== "geral");
+      return r.ok;
+    }
+    async function soltar() {
+      const p = pessoa();
+      if (p && feitos.length) await banco.gravar(avisosDe(p.uid, feitos, null));
+      feitos = [];
+    }
+    async function avisar(daSala) {
+      const p = pessoa();
+      if (!p || desistiu) return;
+      if (p.fechada) return soltar();
+      const novos = p.termos >= TERMOS;
+      // Partida de vitrine só existe para quem aceitou os termos novos.
+      if (!novos && (!daSala || sala.endsWith("_s"))) return;
+      if (!grupos && !(await lerGrupos(p.uid))) return;
+      const dados = { sala, em: AGORA, ...(novos && lado ? { lado } : {}) };
+      const alvo = () => (novos && !soSala ? grupos : grupos.filter((g) => g === daSala));
+      const tentar = async (lista) => {
+        const r = await banco.gravar(avisosDe(p.uid, lista, dados));
+        if (r.ok) feitos = lista;
+        return r;
+      };
+      if (!alvo().length) return;
+      let r = await tentar(alvo());
+      if (r.ok || r.tentarDepois) return;
+      // O pedido entra todo ou nada: relê os grupos (um pode ter sumido) e tenta de novo.
+      if (!(await lerGrupos(p.uid))) return;
+      if (alvo().length) r = await tentar(alvo());
+      if (r.ok || r.tentarDepois) return;
+      // Ainda recusado (o adversário pode não aparecer fora do grupo da sala): só o grupo da sala.
+      if (!soSala && grupos.includes(daSala)) {
+        r = await tentar([daSala]);
+        if (r.ok) soSala = true;
+        if (r.ok || r.tentarDepois) return;
+      }
+      desistiu = true;
+      await soltar();
+    }
+    // Um pedido só: o aviso é o que dá direito de apagar a plateia.
+    async function encerrar() {
+      const p = pessoa();
+      desistiu = true;
+      if (!p || !feitos.length) return;
+      const tudo = { ...avisosDe(p.uid, feitos, null), ...Object.fromEntries(feitos.map((g) => [`plateia/${g}/${sala}`, null])), [`torcida/${p.uid}`]: null };
+      const r = await banco.gravar(tudo);
+      if (!r.ok && !r.tentarDepois) await soltar();
+      feitos = [];
+    }
+
+    let ocupado = false, fim = false;
     return {
-      parar,
-      olhar(vivo, visivel = true) {
-        if (!vivo || !vivo.grupo) return;
-        if (vivo.estado !== "jogando") return parar();
-        if (!visivel || relogio() - ultimo < C.SINAL) return;
-        gid = vivo.grupo;
+      olhar(estado, visivel = true, daSala = null) {
+        if (estado === "fim") {
+          if (!fim) { fim = true; emFila(encerrar); }
+          return;
+        }
+        if (estado !== "jogando" || desistiu || ocupado || !visivel || relogio() - ultimo < C.SINAL) return;
         ultimo = relogio();
-        lista.publicar(gid, sala);
+        ocupado = true;
+        emFila(() => avisar(daSala).finally(() => { ocupado = false; }));
       },
+      parar() { ultimo = -Infinity; emFila(soltar); },
+      grupos: () => feitos,
+      pronto: () => fila,
     };
   }
 
-  // O jogador conta quem assiste enquanto a partida corre. Como `sinalizar`, pode chamar a toda hora.
-  function contar(lista, sala, mostrar, relogio = () => Date.now()) {
-    let gid = null, perguntar = null, ultimo = -Infinity;
-    const parar = () => { gid = null; ultimo = -Infinity; mostrar(0); };
+  // O jogador conta quem assiste: um grupo por vez, somando o último de cada um. `grupos()`: onde ele avisou.
+  function contar(lista, sala, grupos, mostrar, relogio = () => Date.now()) {
+    const ultimos = new Map(), perguntas = new Map();
+    let vez = 0, ultimo = -Infinity, ligado = false;
+    const parar = () => { ligado = false; ultimo = -Infinity; ultimos.clear(); mostrar(0); };
     return {
       parar,
-      olhar(vivo, visivel = true) {
-        if (!vivo || !vivo.grupo) return;
-        if (vivo.estado !== "jogando") {
-          if (!gid) return;
-          if (vivo.estado === "fim") lista.limpar(gid, sala);
-          return parar();
-        }
-        if (!visivel || relogio() - ultimo < OLHO) return;
-        gid = vivo.grupo;
+      olhar(estado, visivel = true) {
+        if (estado !== "jogando") { if (ligado) parar(); return; }
+        const onde = grupos();
+        if (!visivel || !onde.length || relogio() - ultimo < OLHO) return;
+        ligado = true;
         ultimo = relogio();
-        perguntar ||= lista.quantos(gid, sala);
+        const gid = onde[vez++ % onde.length];
+        if (!perguntas.has(gid)) perguntas.set(gid, lista.quantos(gid, sala));
         // A resposta que chega depois do fim não traz o olho de volta.
-        perguntar().then((n) => { if (gid && n !== null) mostrar(n); });
+        perguntas.get(gid)().then((n) => {
+          if (!ligado || n === null) return;
+          ultimos.set(gid, n);
+          mostrar(grupos().reduce((soma, g) => soma + (ultimos.get(g) || 0), 0));
+        });
       },
     };
   }
@@ -187,7 +257,7 @@
     };
   }
 
-  const api = { criar, sinalizar, contar, plateia, plateiaDeMaletas, OLHO };
+  const api = { criar, transmitir, contar, plateia, plateiaDeMaletas, OLHO };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.Assistir = api;
 })(typeof window !== "undefined" ? window : globalThis);

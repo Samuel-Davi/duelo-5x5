@@ -266,7 +266,7 @@ test("torcida: quem sai do grupo não torce mais", async () => {
   const t = await seguindo();
   await passa(torcer("caio", "ana", torcida(t.turma, t.s, "caio")), "antes");
   await t.caio.grupos.sair(t.turma);
-  await envelhecer("ana", "caio").catch(() => {});
+  assert.equal(await admin.ler("torcida"), null, "a torcida que ele mandou saiu junto");
   await recusa(torcer("caio", "ana", torcida(t.turma, t.s, "caio")), "depois de sair");
 });
 

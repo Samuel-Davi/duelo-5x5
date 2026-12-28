@@ -177,7 +177,7 @@ test("assistir maletas: o terceiro do grupo acha a partida, vê o que os jogador
   assert.ok((await bia.malas.entrarSala(sala)).ok);
   assert.equal((await ana.assistir.publicar(gid, k)).ok, true);
   assert.equal((await bia.assistir.publicar(gid, k)).ok, true);
-  assert.deepEqual(await caio.assistir.leitor(gid)(), [{ sala: k, nomes: ["ana", "bia"], rodada: 1, disputa: "forca", maletas: true }]);
+  assert.deepEqual(await caio.assistir.leitor(gid)(), [{ sala: k, nomes: ["ana", "bia"], rodada: 1, disputa: "forca", de: [{ uid: "ana" }, { uid: "bia" }], maletas: true }]);
   assert.deepEqual(await ana.assistir.leitor(gid)(), [], "quem joga não vê a própria");
   const olhar = A.plateiaDeMaletas({ banco: caio.banco, rede: caio.malas }, sala);
   assert.equal((await olhar()).feitas, 0);

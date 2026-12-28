@@ -79,7 +79,9 @@
       const uid = eu().uid;
       // Se ficou um sinal de plateia, ele vai no mesmo pedido.
       const r = await banco.ler(`plateia_chaves/${gid}/${uid}`), p = r.ok && r.valor;
-      certo(await banco.gravar({ ...saida(uid, gid), ...(p ? { [`plateia/${gid}/${p.sala}/${p.chave}`]: null } : {}) }), "donoSai");
+      // A torcida que estava com o jogador acompanhado também sai.
+      const resto = p ? { [`plateia/${gid}/${p.sala}/${p.chave}`]: null, ...(p.j ? { [`torcida/${p.j}/${uid}`]: null } : {}) } : {};
+      certo(await banco.gravar({ ...saida(uid, gid), ...resto }), "donoSai");
     }
 
     const novoConvite = (g) => { const convite = novoId(); return { [`grupos/${g.gid}/convite`]: convite, [`convites/${convite}`]: g.gid, [`convites/${g.convite}`]: null }; };

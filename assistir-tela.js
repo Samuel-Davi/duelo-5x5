@@ -27,6 +27,20 @@
       vez();
     }
 
+    // Diz, antes de começar, quem pode assistir. Com os termos novos a linha nasce escondida e aparece se houver um grupo de amigos.
+    // `linha` monta o item da lista da tela que chamou; `grupo`: o da sala, se ela for de um.
+    function linhaDeAssistir(linha, grupo = null) {
+      const p = conta.atual();
+      if (!p || p.fechada) return null;
+      if (!(p.termos >= 7)) return grupo ? linha("Quem é do grupo pode assistir") : null;
+      const li = linha("Seus grupos podem assistir");
+      li.hidden = true;
+      banco.ler(`meus_grupos/${p.uid}`).then((r) => {
+        li.hidden = !(r.ok && Object.entries(r.valor || {}).some(([g, v]) => v === "dentro" && g !== "geral"));
+      }).catch(() => {});
+      return li;
+    }
+
     // Mostra em `caixa` as partidas do grupo em andamento, e some quando não há nenhuma. Chamar depois de mostrar a tela.
     function partidas(caixa, gid, voltar) {
       if (!conta.atual()) return;
@@ -39,14 +53,16 @@
         pintado = chave;
         if (!achadas.length) return caixa.replaceChildren();
         caixa.replaceChildren(h("section", { class: "seus-duelos desafios" }, h("h2", null, "Jogando agora"), h("ul", null, achadas.map((p) => {
-          const quem = p.nomes.join(" x ");
-          return h("li", { class: "novo" }, h("span", null, quem, h("small", null, `${p.maletas ? "Maletas. " : ""}Rodada ${p.rodada} de ${V.RODADAS}. ${vence(p.disputa)}.`)),
-            h("button", { type: "button", "aria-label": `Assistir ${quem}`, onclick: () => assistir(p.sala, voltar) }, "Assistir"));
+          const quem = p.nomes.join(" x "), tipo = `${p.comp ? "Competir. " : ""}${p.maletas ? "Maletas. " : ""}`;
+          return h("li", { class: "novo" }, h("span", null, quem, h("small", null, `${tipo}Rodada ${p.rodada} de ${V.RODADAS}. ${vence(p.disputa)}.`)),
+            h("button", { type: "button", "aria-label": `Assistir ${quem}`, onclick: () => assistir(gid, p, voltar) }, "Assistir"));
         }))));
       });
     }
 
-    function assistir(sala, voltar) {
+    // `gid`: o grupo por onde se assiste. `partida`: a linha da lista, com quem do grupo avisou que joga ali.
+    function assistir(gid, partida, voltar) {
+      const { sala } = partida, segue = (partida.de.find((d) => d.lado) || partida.de[0]).uid;
       const mala = L.daChave(sala), olhar = mala ? A.plateiaDeMaletas({ banco, rede }, mala) : A.plateia(cliente, sala);
       const area = h("div", { class: "pilha assistindo" }, h("p", { role: "status" }, "Abrindo a partida..."));
       let pintado = "", mudou = Date.now(), parou = false, rodadaFalada = 0, presente = null, marcado = 0;
@@ -54,8 +70,8 @@
 
       // Conta na plateia só com a partida correndo; sem renovar (tela escondida, aparelho fechado), sai sozinha.
       const sairDaPlateia = () => { if (presente) presente.sair(); presente = null; };
-      const estarNaPlateia = (gid) => {
-        if (!presente) { presente = lista.presenca(gid, sala); marcado = 0; }
+      const estarNaPlateia = () => {
+        if (!presente) { presente = lista.presenca(gid, sala, segue); marcado = 0; }
         if (Date.now() - marcado >= C.SINAL) { marcado = Date.now(); presente.marcar(); }
       };
       quandoSair(sairDaPlateia);
@@ -142,7 +158,7 @@
           return aviso("Não deu para abrir esta partida.", voltarAoGrupo());
         }
         const correndo = mala ? !visto.fim && Boolean(visto.jogo.jogadores.b) : visto.vivo.estado === "jogando";
-        if (correndo) estarNaPlateia((mala ? visto.jogo : visto.vivo).grupo); else sairDaPlateia();
+        if (correndo) estarNaPlateia(); else sairDaPlateia();
         if (visto.fim) return resultadoDeMaletas(visto);
         if (!mala && visto.vivo.estado === "fim") return mostrarResultado(aqui);
         const chave = mala ? `${visto.feitas}` : JSON.stringify([visto.vivo.rodadas, visto.ids, Object.keys(visto.lances)]);
@@ -156,13 +172,13 @@
       });
     }
 
-    // Para as telas de quem joga: avisa o grupo de que esta partida está correndo e mostra o olho com quantos assistem.
-    function sinal(sala) {
+    // Para as telas de quem joga: avisa os grupos de que esta partida está correndo e mostra o olho com quantos assistem.
+    function sinal(sala, lado) {
       const numero = h("span", { "aria-hidden": "true" }), texto = h("span", { class: "so-leitor" });
       const olho = h("span", { class: "plateia-olho" }, raiz.Cena.icone("olho"), numero, texto);
       let havia = 0;
       olho.hidden = true;
-      const aviso = A.sinalizar(lista, sala), olhos = A.contar(lista, sala, (n) => {
+      const aviso = A.transmitir({ banco, pessoa: conta.atual, sala, lado }), olhos = A.contar(lista, sala, aviso.grupos, (n) => {
         const frase = n === 1 ? "1 pessoa assistindo" : `${n} pessoas assistindo`;
         olho.hidden = !n;
         numero.textContent = n || "";
@@ -171,14 +187,18 @@
         havia = n;
       });
       return {
-        olhar(vivo, visivel) { aviso.olhar(vivo, visivel); olhos.olhar(vivo, visivel); },
+        olhar(vivo, visivel) {
+          if (!vivo) return;
+          aviso.olhar(vivo.estado, visivel, vivo.grupo);
+          olhos.olhar(vivo.estado, visivel);
+        },
         parar() { aviso.parar(); olhos.parar(); },
         // Cada fase da partida tem o seu cabeçalho: o olho vai para o que está à vista, antes do último botão.
         colar(caixa) { const topo = caixa.querySelector(".topo-jogo"); if (topo) topo.insertBefore(olho, topo.lastElementChild); },
       };
     }
 
-    return { partidas, assistir, sinal };
+    return { partidas, assistir, sinal, linhaDeAssistir };
   }
 
   raiz.AssistirTela = { criar };

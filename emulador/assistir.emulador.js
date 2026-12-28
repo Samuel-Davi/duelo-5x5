@@ -52,7 +52,7 @@ async function adiantar(sala, r) {
 
 test("assistir: o terceiro do grupo acha a partida, vê rodada a rodada e chega ao mesmo resultado", async () => {
   const { ana, bia, caio, gid, sala } = await partida();
-  assert.deepEqual(await caio.lista.leitor(gid)(), [{ sala, nomes: ["ana", "bia"], rodada: 1, disputa: "forca" }]);
+  assert.deepEqual(await caio.lista.leitor(gid)(), [{ sala, nomes: ["ana", "bia"], rodada: 1, disputa: "forca", de: [{ uid: "ana" }] }]);
   assert.deepEqual(await ana.lista.leitor(gid)(), [], "quem joga não vê a própria partida");
   assert.equal((await bia.lista.publicar(gid, sala)).ok, true);
   assert.equal((await caio.lista.leitor(gid)()).length, 1, "o sinal dos dois vira uma linha só");
@@ -262,7 +262,7 @@ test("olho: só enquanto a partida do grupo corre", async () => {
   await admin.por(`salas/${esperando}/vivo/estado`, "fim");
   const [chave] = Object.keys(await admin.ler(`plateia/${gid}/${esperando}`));
   await recusa(por("caio", `plateia/${gid}/${esperando}/${chave}`, AGORA), "renovar partida encerrada");
-  await ana.lista.limpar(gid, esperando);
+  await passa(tirar("ana", `plateia/${gid}/${esperando}`), "quem jogou limpa");
   assert.equal(await admin.ler("plateia"), null, "quem jogou limpa o que sobrou");
 });
 
@@ -281,7 +281,7 @@ test("olho: nas maletas também, do segundo jogador até a última jogada", asyn
   await admin.por("plateia_chaves", null);
   await admin.por(`malas/${s}/jogo/passos`, Array.from({ length: 25 }, () => ({ v: 0, por: "a", em: 1 })));
   await recusa(tentar(), "depois da última jogada");
-  await ana.lista.limpar(gid, sala);
+  await passa(tirar("ana", `plateia/${gid}/${sala}`), "quem jogou limpa");
   assert.equal(await admin.ler("plateia"), null);
 });
 

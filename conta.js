@@ -46,7 +46,7 @@
       guardar("conta", nova);
       avisar();
     }
-    const fichaDe = (uid, u) => valida({ uid, nome: R.limparNome(u.nome) || "Jogador", jogador: u.jogador, termos: (u.termos || {}).v || 0 });
+    const fichaDe = (uid, u) => valida({ uid, nome: R.limparNome(u.nome) || "Jogador", jogador: u.jogador, termos: (u.termos || {}).v || 0, ...(u.fechada === true ? { fechada: true } : {}) });
 
     // Carrega o SDK uma vez. Se falhar, a próxima chamada tenta de novo.
     function abrirSdk() {
@@ -186,6 +186,18 @@
       return true;
     }
 
+    // Deixar ou não os grupos assistirem. `fechada` no banco é o que as regras conferem.
+    async function fechar(sim) {
+      if (!eu) return false;
+      const { uid } = eu;
+      if (!(await banco.gravar({ [`usuarios/${uid}/fechada`]: sim ? true : null })).ok) return false;
+      if (eu && eu.uid === uid) {
+        const { fechada, ...resto } = eu;
+        mudar(sim ? { ...resto, fechada: true } : resto);
+      }
+      return true;
+    }
+
     // Ao abrir a página com a conta guardada: confere se ela ainda existe e se o nome mudou.
     async function conferir() {
       if (!eu) return;
@@ -208,7 +220,7 @@
     if (eu) Promise.resolve().then(conferir).catch(() => {});
 
     const umaVez = (f) => { let emCurso = null; return () => (emCurso ||= f().finally(() => { emCurso = null; })); };
-    return { ligada, atual: () => eu, entrar: umaVez(entrarJa), sair, apagar: umaVez(apagar), renomear, aceitarTermos, token, aoMudar: (f) => { ouvintes.add(f); return () => ouvintes.delete(f); } };
+    return { ligada, atual: () => eu, entrar: umaVez(entrarJa), sair, apagar: umaVez(apagar), renomear, aceitarTermos, fechar, token, aoMudar: (f) => { ouvintes.add(f); return () => ouvintes.delete(f); } };
   }
 
   // Põe os dois arquivos do SDK na página, em ordem, só quando alguém for entrar.

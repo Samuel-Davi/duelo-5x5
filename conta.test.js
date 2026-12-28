@@ -186,6 +186,28 @@ test("dois toques no botão abrem uma janela só", async () => {
   assert.deepEqual(x, y);
   assert.equal(m.chamadas.filter((c) => c === "janela").length, 1);
 });
+test("deixar de ser assistido: grava no banco, fica na ficha e volta em outro aparelho", async () => {
+  const m = mundo(), a = m.aparelho();
+  assert.equal(await a.conta.fechar(true), false, "sem conta não grava");
+  await a.conta.entrar();
+  assert.equal(a.conta.atual().fechada, undefined);
+  assert.equal(await a.conta.fechar(true), true);
+  assert.deepEqual(a.banco.pediu.at(-1), { "usuarios/ana/fechada": true });
+  assert.deepEqual([a.conta.atual().fechada, a.local.conta.fechada], [true, true]);
+  assert.equal(await a.conta.fechar(false), true);
+  assert.deepEqual(a.banco.pediu.at(-1), { "usuarios/ana/fechada": null });
+  assert.equal("fechada" in a.conta.atual(), false);
+  m.estado.bancoFora = true;
+  assert.equal(await a.conta.fechar(true), false);
+  assert.equal("fechada" in a.conta.atual(), false, "sem gravar, a ficha não muda");
+  m.estado.bancoFora = false;
+  m.nuvem.usuarios.ana.fechada = true;
+  const b = m.aparelho({ local: { conta: a.local.conta } });
+  b.sessao("ana");
+  await volta();
+  assert.equal(b.conta.atual().fechada, true);
+});
+
 test("quem já entrou volta logado, e a conta é conferida no banco", async () => {
   const m = mundo(), jogador = novoId(), local = { conta: { uid: "ana", nome: "Velho", jogador, termos: 1 } };
   m.nuvem.usuarios.ana = { nome: "Novo", jogador, termos: { v: 1, em: 5 } };

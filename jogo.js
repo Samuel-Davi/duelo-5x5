@@ -1267,12 +1267,23 @@
       catch (e) { retornoApagar.textContent = e.message; }
       apagar.disabled = false;
     } }, "Apagar minha conta para sempre");
+    // Marcado de fábrica: só quem desmarca deixa de ser assistido.
+    const deixar = h("input", { type: "checkbox" }), retornoDeixar = h("p", { role: "status" });
+    deixar.checked = !eu.fechada;
+    deixar.addEventListener("change", async () => {
+      deixar.disabled = true;
+      const fechar = !deixar.checked, ok = await conta.fechar(fechar).catch(() => false);
+      if (!ok) deixar.checked = fechar;
+      retornoDeixar.textContent = !ok ? "Não deu para salvar agora. Confira a internet e tente de novo." : fechar ? "Salvo. Ninguém mais vê suas partidas ao vivo." : "Salvo. Seus grupos podem assistir às suas partidas.";
+      deixar.disabled = false;
+    });
     const guardado = ler("compEu", null), meus = guardado && guardado.uid === eu.uid ? guardado.t : 0;
     mostrar(pagina(cabeca("Minha conta", telaInicio),
       h("div", { class: "cracha" }, h("span", { class: "peca", "aria-hidden": "true" }, Camisa.mini(CASA, 10)), h("div", null, h("b", null, eu.nome), h("p", null, meus ? `Arena ${window.Trofeus.arenaDe(meus).nome}, com ${vezes(meus, "troféu", "troféus")}` : "Sem troféus ainda"))),
       h("p", null, "Seu histórico fica salvo aqui e aparece em qualquer aparelho em que você entrar."),
       h("label", { class: "rotulo" }, "Seu nome no jogo", nome),
       h("button", { class: "acao", type: "button", onclick: salvarNome }, "Salvar nome"), retorno,
+      h("label", { class: "caixa-aceite" }, deixar, h("span", null, "Meus grupos podem assistir às minhas partidas")), retornoDeixar,
       h("button", { class: "acao segunda", type: "button", onclick: () => conta.sair() }, "Sair da conta"),
       h("p", null, "Ao sair, os duelos que já estão neste aparelho continuam nele."),
       h("details", { class: "lembrar" }, h("summary", null, "Apagar minha conta"), h("div", { class: "pilha" },
@@ -1334,12 +1345,12 @@
   const assistir = window.AssistirTela.criar({ h, cabeca, pagina, botao, vestir, veste, mostrar, avisar, quandoSair: (f) => aoSair.push(f), aCada, ler, telaDuelos, conta, banco, bancoUrl: window.DUELO_BANCO, rotuloDe, vence, VAGA, desenharMaletas: (...x) => maletas.desenharMaletas(...x) });
   const turma = window.GruposTela.criar({ h, numero, cabeca, pagina, vazio, telaDeEntrada, Cena, medalha, barraDeTrofeus: (...x) => aoVivo.barraDeTrofeus(...x), mostrar, avisar, quandoSair: (f) => aoSair.push(f), ler, guardar, escolha, iniciar, retomar, telaInicio, limparEndereco, compartilhar, linkDe, quemDava, contestados,
     quadraDe: (time) => Quadra.desenhar(h, naQuadra(R.escalar(time)), { compacta: true, forca: true, botao }), conta, banco, botaoEntrar, aoTrocarConta, garantirTermos, menu, icone, trofeus, jogarAoVivo: (gid) => aoVivo.telaCriar({ grupo: gid }), avisarDesafios: (...x) => aoVivo.avisarDesafios(...x), avisarPartidas: assistir.partidas });
-  const aoVivo = window.VivoTela.criar({ h, camisaDaCasa, vestir, botao, cabeca, pagina, entrada, Cena, icone, som, calmo, ICONES_DE, mostrar, avisar, quandoSair: (f) => aoSair.push(f), depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl: window.DUELO_BANCO, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS, PACOTES, DISPUTAS, EXPLICACAO, rotuloDe, deOnde, veste, semVelho, VAGA, CAMISA, mais, vence, vagasDe, anotar, trofeus, meusGrupos: turma.meus, telaTrofeus: turma.telaTrofeus, abrirMaletas: (sala) => maletasVivo.abrirSeFor(sala), maletas: () => maletasVivo, sinalDaPartida: assistir.sinal, competitivo, compTela: () => compTela });
+  const aoVivo = window.VivoTela.criar({ h, camisaDaCasa, vestir, botao, cabeca, pagina, entrada, Cena, icone, som, calmo, ICONES_DE, mostrar, avisar, quandoSair: (f) => aoSair.push(f), depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl: window.DUELO_BANCO, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS, PACOTES, DISPUTAS, EXPLICACAO, rotuloDe, deOnde, veste, semVelho, VAGA, CAMISA, mais, vence, vagasDe, anotar, trofeus, meusGrupos: turma.meus, telaTrofeus: turma.telaTrofeus, abrirMaletas: (sala) => maletasVivo.abrirSeFor(sala), maletas: () => maletasVivo, sinalDaPartida: assistir.sinal, linhaDeAssistir: assistir.linhaDeAssistir, competitivo, compTela: () => compTela });
 
   const arenas = window.ArenasTela.criar({ h, icone, cabeca, pagina, mostrar, avisar, quandoSair: (f) => aoSair.push(f), limparEndereco, telaInicio, conta, botaoEntrar, aoTrocarConta, competitivo, telaCompetir: () => compTela.telaCompetir(), barraDeTrofeus: aoVivo.barraDeTrofeus });
 
   const maletas = window.MaletasTela.criar({ h, botao, icone, Cena, Camisa, VAGA, NIVEIS, EXPLICACAO, som, mostrar, avisar, depois, ler, guardar, quadrado, marca, botaoDeSom, vence, mais, telaInicio, telaDuelos });
-  const maletasVivo = window.MaletasVivoTela.criar({ h, icone, som, entrada, escolha, aoVivo, mostrar, avisar, quandoSair: (f) => aoSair.push(f), aCada, ler, guardar, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl: window.DUELO_BANCO, botaoEntrar, aoTrocarConta, garantirTermos, vence, EXPLICACAO, anotar, mesaDeJogo: maletas.mesaDeJogo, sinalDaPartida: assistir.sinal });
+  const maletasVivo = window.MaletasVivoTela.criar({ h, icone, som, entrada, escolha, aoVivo, mostrar, avisar, quandoSair: (f) => aoSair.push(f), aCada, ler, guardar, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl: window.DUELO_BANCO, botaoEntrar, aoTrocarConta, garantirTermos, vence, EXPLICACAO, anotar, mesaDeJogo: maletas.mesaDeJogo, sinalDaPartida: assistir.sinal, linhaDeAssistir: assistir.linhaDeAssistir });
 
   const emDia = () => { rede.reenviar(); sincronizar(); turma.reenviar(); aoVivo.reenviar(); competitivo.reenviar().then(retomarComp, () => {}); };
   conta.aoMudar(emDia);
