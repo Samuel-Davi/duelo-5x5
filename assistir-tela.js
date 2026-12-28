@@ -117,6 +117,8 @@
       quandoSair(sairDaPlateia);
 
       const aviso = (texto, ...resto) => { pintado = ""; haTorcida(false); area.replaceChildren(h("p", { role: "status" }, texto), ...resto); };
+      // `replaceChildren` escreveria "null" no lugar do que não há para mostrar.
+      const encher = (...partes) => area.replaceChildren(...partes.filter(Boolean));
       const voltarAoGrupo = () => btn("acao", "Voltar ao grupo", voltar);
 
       async function mostrarResultado(aqui) {
@@ -137,7 +139,7 @@
       function desenharMesa([a, b], m, { vez, foi, abriu, acabou }) {
         const r = m.rodadas.at(-1), times = { a: M.time(m, "a"), b: M.time(m, "b") };
         const antigas = m.rodadas.slice(0, -1).map((x, i) => [x, i]).reverse();
-        area.replaceChildren(
+        encher(
           h("h2", { class: "assistindo-quem" }, `${a} x ${b}`),
           h("p", { class: "assistindo-rodada" }, `Rodada ${m.rodadas.length} de ${R.RODADAS}. ${vence(m.disputa)}. Tema: ${M.temas.get(m.tema).titulo}.`),
           h("div", { class: "assistindo-mesa" }, h("h3", null, vez), h("p", null, foi || "A partida vai começar."),
@@ -218,7 +220,7 @@
         };
         const atual = e.rodadas[r], s = atual && R.sorteioDe(atual.s);
         const antigas = Array.from({ length: r }, (_, i) => r - 1 - i).filter((i) => e.rodadas[i]);
-        area.replaceChildren(
+        encher(
           h("h2", { class: "assistindo-quem" }, `${nome} x ${rival}`),
           h("p", { class: "assistindo-rodada" }, `Rodada ${r + 1} de ${V.RODADAS}. ${vence(disputa)}.`),
           s ? h("div", { class: "maquina" }, vestir(s, { emPe: true, n: r + 1 }).caixa, h("p", null, rotuloDe(s))) : h("p", null, "A partida vai começar."),
@@ -263,7 +265,7 @@
         }));
         const antigas = Array.from({ length: Math.min(r, lidas) }, (_, i) => r - 1 - i).filter((i) => i >= 0 && times.rodadas[i]);
 
-        area.replaceChildren(
+        encher(
           h("h2", { class: "assistindo-quem" }, `${nomes[0]} x ${nomes[1]}`),
           h("p", { class: "assistindo-rodada" }, `Rodada ${r + 1} de ${V.RODADAS}. ${vence(disputa)}.`),
           s ? h("div", { class: "maquina" }, vestir(s, { emPe: true, n: r + 1 }).caixa, h("p", null, rotuloDe(s))) : null,

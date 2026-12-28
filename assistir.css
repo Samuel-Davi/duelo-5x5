@@ -21,7 +21,10 @@
 .torcer { position: sticky; bottom: 0; z-index: 2; display: grid; gap: 8px; text-align: center; }
 .torcer[hidden] { display: none; }
 .torcer-quem { font: 800 1.35rem/1.1 var(--titulo); overflow-wrap: anywhere; }
-.torcer .escolha span { overflow-wrap: anywhere; }
+/* Sobre o bloco claro: o nome escolhido fica escuro, o outro branco. */
+.torcer .escolha span { overflow-wrap: anywhere; background: var(--branco); color: var(--tinta); box-shadow: inset 0 0 0 2px var(--tinta); }
+.torcer .escolha input:checked + span { background: var(--tinta); color: var(--papel-claro); }
+.torcer .escolha input:focus-visible + span { outline-color: var(--laranja); }
 .torcidas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 @media (max-width: 359px) { .torcidas { grid-template-columns: 1fr 1fr; } }
 .torcidas button { min-width: 0; min-height: 48px; padding: 6px 2px; border: 0; background: var(--laranja); clip-path: var(--corte); color: var(--noite); font: 800 1.2rem/1.1 var(--titulo); }
