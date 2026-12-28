@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<!-- Ferramenta do dono. Só lê o arquivo que você escolher; a política abaixo impede qualquer pedido à internet. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visitas do Duelo 5x5</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../../fontes.css">
+<link rel="stylesheet" href="../jogadores/tela.css">
+<link rel="stylesheet" href="tela.css">
+</head>
+<body>
+<header>
+  <h1>Visitas do jogo</h1>
+</header>
+<div class="escolha">
+  <label>Arquivo exportado do Firebase (nó “medida”) <input type="file" id="arquivo" accept=".json,application/json"></label>
+  <label>Quem chegou <select id="periodo"><option value="">Desde o começo</option><option value="90">Nos últimos 90 dias</option><option value="30">Nos últimos 30 dias</option><option value="7">Nos últimos 7 dias</option></select></label>
+</div>
+<p id="aviso" role="status" aria-live="polite"></p>
+<main id="tela"><p>Escolha o arquivo para ver os números. Ele não sai deste computador.</p></main>
+<noscript>A tela precisa de JavaScript ligado no navegador.</noscript>
+<script src="../../dia.js"></script>
+<script src="../../medida.js"></script>
+<script src="base.js"></script>
+<script src="tela.js"></script>
+</body>
+</html>

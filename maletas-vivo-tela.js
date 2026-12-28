@@ -4,7 +4,7 @@
   const R = raiz.Regras, M = raiz.Maletas, V = raiz.Vivo, L = raiz.MaletasVivo;
 
   // `aoVivo`: vivo-tela.js, dono da tela de criar sala, do desafio aberto no grupo e da contagem de troféus.
-  function criar({ h, icone, som, entrada, escolha, aoVivo, mostrar, avisar, quandoSair, aCada, ler, guardar, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl, botaoEntrar, aoTrocarConta, garantirTermos, vence, EXPLICACAO, anotar, mesaDeJogo, sinalDaPartida, linhaDeAssistir }) {
+  function criar({ h, visitas, icone, som, entrada, escolha, aoVivo, mostrar, avisar, quandoSair, aCada, ler, guardar, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl, botaoEntrar, aoTrocarConta, garantirTermos, vence, EXPLICACAO, anotar, mesaDeJogo, sinalDaPartida, linhaDeAssistir }) {
     const vivo = V.criar({ banco, pessoa: conta.atual, url: bancoUrl }), rede = L.criar({ banco, pessoa: conta.atual, vivo });
     const chamadas = raiz.Chamadas.criar({ banco, pessoa: conta.atual, agora: vivo.agoraServidor });
     const btn = (classe, texto, onclick) => h("button", { class: classe, type: "button", onclick }, texto);
@@ -259,6 +259,7 @@
           if (fase === "espera") { som.apito(); if (navigator.vibrate) navigator.vibrate(200); }
           fase = "mesa";
           vistas = Math.max(0, total - 1);
+          visitas.comecou();
           abrirMesa();
           if (vistas === total) mesa.passo();
         }
@@ -312,6 +313,7 @@
         anotar({ duelo: sala, resposta: sala, papel: lado, eu, rival, disputa: jogo.disputa });
         limparEndereco();
         const grupo = jogo.grupo || null;
+        if (!revendo) visitas.terminou("maletas");
         telaDuelos({ modo: "vivo", maletas: m, disputa: jogo.disputa, ids: [], eu, rival, acoes: () => [contagem && aoVivo.caixaTrofeus(grupo, contagem), areaRevanche(sala, lado, rival.nome, { disputa: jogo.disputa, fama: fama(jogo), grupo })] }, !revendo);
       }
 

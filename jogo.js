@@ -51,11 +51,17 @@
   }
   const guardar = (k, v) => { try { v === null ? localStorage.removeItem("duelo5x5:" + k) : localStorage.setItem("duelo5x5:" + k, JSON.stringify(v)); } catch { /* sem armazenamento, o jogo segue */ } };
   const ler = (k, padrao) => { try { return JSON.parse(localStorage.getItem("duelo5x5:" + k)) ?? padrao; } catch { return padrao; } };
+  const buscar = (u, o) => fetch(u, o);
+  const soNestePC = () => location.protocol === "file:" || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  // Contagem anônima de visitas (medida.js). Vem antes de tudo o que guarda algo no aparelho, para saber quem é novo. O banco dela não leva o login.
+  const visitas = window.Medida.criar({ banco: window.Banco.criar({ url: window.DUELO_BANCO, buscar }), ler, guardar, hash: location.hash, conta: !soNestePC() && !navigator.webdriver, temRede: () => navigator.onLine !== false,
+    chaves: () => { try { return Object.keys(localStorage); } catch { return []; } } });
+  // Robô de busca não toca na tela.
+  for (const toque of ["pointerdown", "keydown", "click"]) document.addEventListener(toque, visitas.visita, { capture: true, passive: true });
   const som = window.Som.criar({ ler, guardar });
   // Todo botão responde ao toque, em qualquer tela.
   document.addEventListener("click", (e) => { if (e.target.closest("button, summary, .escolha input")) som.toque(); }, true);
 
-  const buscar = (u, o) => fetch(u, o);
   const rede = window.Rede.criar({ banco: window.DUELO_BANCO, bancoAntigo: window.DUELO_BANCO_ANTIGO, guardar, ler, buscar });
   // Banco e conta dependem um do outro: o banco só pede o token quando a conta já existe.
   const banco = window.Banco.criar({ url: window.DUELO_BANCO, buscar, token: async (renovar) => conta.token(renovar) });
@@ -269,6 +275,7 @@
     const comecar = h("button", { class: "acao grande", type: "button", onclick: () => {
       if (P.fase !== "modo") return;
       som.apito();
+      visitas.comecou();
       P.fase = "girar";
       salvar();
       telaRodada();
@@ -539,7 +546,7 @@
     // Num desafio, sair conta como a sua tentativa: os sorteios já foram vistos.
     const vale = P.modo === "desafio" || P.modo === "dia";
     if (!confirm(vale ? "Sair agora? Vale o time que você montou até aqui." : "Sair da partida? O que você jogou até aqui será perdido.")) return;
-    if (vale) return terminar();
+    if (vale) { P.saiu = true; return terminar(); }
     fecharVitrine(P, "saiu");
     P = null;
     guardar("partida", null);
@@ -552,6 +559,7 @@
     const aoMostrar = aoFimDe(fim);
     P = null;
     guardar(ondeGuardar(fim), null);
+    if (!fim.saiu) visitas.terminou({ comp: "robo", criar: "link", desafio: "link" }[fim.modo] || fim.modo);
     if (fim.contestados.length) guardar("conferir", [...ler("conferir", []), ...fim.contestados].slice(-60));
     const eu = { nome: ler("nome", ""), time: fim.time, tempo: Math.round(fim.tempo), id: meuId() };
     if (eu.time.length) guardar("ultimoTime", eu.time);
@@ -748,7 +756,6 @@
   // #g= convite de grupo; #v= sala ao vivo; #m= maletas ao vivo; #n= desafio no banco novo; #d= desafio no banco antigo ou sem banco; #r= resultado.
   const linkDe = (tipo, codigo, duelo) => `${location.href.split("#")[0]}#${tipo}=${codigo}${duelo ? "." + duelo : ""}`;
   const limparEndereco = () => { if (location.hash) history.replaceState(null, "", location.href.split("#")[0]); };
-  const soNestePC = () => location.protocol === "file:" || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 
   function compartilhar(rotulo, texto, link, classe = "acao", aviso = "Convite copiado. Cole na conversa.") {
     const retorno = h("p", { role: "status" });
@@ -1181,9 +1188,12 @@
   }
 
   function telaAjuda() {
+    const contar = h("input", { type: "checkbox", onchange: () => { visitas.ligar(contar.checked); avisar(contar.checked ? "Contagem de visitas ligada." : "Contagem de visitas desligada."); } });
+    contar.checked = visitas.ligada();
     mostrar(pagina(cabeca("Como jogar", telaInicio, "Início", botaoDeSom()),
       h("p", null, "Você tem 20 segundos por sorteio para lembrar quem jogou naquele clube. Monte um time de cinco e dispute posição por posição."),
       h("section", { class: "bloco" }, listaDeRegras()),
+      h("section", { class: "bloco" }, h("label", { class: "caixa-aceite" }, contar, h("span", null, "Ajudar a contar visitas", h("small", null, "Contamos quantos aparelhos voltam, sem saber quem é.")))),
       h("p", { class: "rodape" }, h("a", { href: "termos.html" }, "Termos de uso"), h("a", { href: "privacidade.html" }, "Privacidade"))));
     menu();
   }
@@ -1346,6 +1356,8 @@
   }
 
   function abrir() {
+    // O link de divulgação abre a tela inicial. A origem já foi anotada.
+    if (location.hash === window.Medida.DIVULGACAO) limparEndereco();
     const salva = partidaSalva();
     const convite = /^#g=([a-z0-9]{22})$/.exec(location.hash);
     if (convite) return turma.telaConviteDeGrupo(convite[1]);
@@ -1392,13 +1404,13 @@
   const assistir = window.AssistirTela.criar({ h, cabeca, pagina, botao, vestir, veste, mostrar, avisar, quandoSair: (f) => aoSair.push(f), aCada, ler, telaDuelos, conta, banco, bancoUrl: window.DUELO_BANCO, rotuloDe, vence, VAGA, desenharMaletas: (...x) => maletas.desenharMaletas(...x), garantirTermos });
   const turma = window.GruposTela.criar({ h, numero, cabeca, pagina, vazio, telaDeEntrada, Cena, medalha, barraDeTrofeus: (...x) => aoVivo.barraDeTrofeus(...x), mostrar, avisar, quandoSair: (f) => aoSair.push(f), ler, guardar, escolha, iniciar, retomar, telaInicio, limparEndereco, compartilhar, linkDe, quemDava, contestados,
     quadraDe: (time) => Quadra.desenhar(h, naQuadra(R.escalar(time)), { compacta: true, forca: true, botao }), conta, banco, botaoEntrar, aoTrocarConta, garantirTermos, menu, icone, trofeus, jogarAoVivo: (gid) => aoVivo.telaCriar({ grupo: gid }), avisarDesafios: (...x) => aoVivo.avisarDesafios(...x), avisarPartidas: assistir.partidas });
-  const aoVivo = window.VivoTela.criar({ h, camisaDaCasa, vestir, botao, cabeca, pagina, entrada, Cena, icone, som, calmo, ICONES_DE, mostrar, avisar, quandoSair: (f) => aoSair.push(f), depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl: window.DUELO_BANCO, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS, PACOTES, DISPUTAS, EXPLICACAO, rotuloDe, deOnde, veste, semVelho, VAGA, CAMISA, mais, vence, vagasDe, anotar, trofeus, meusGrupos: turma.meus, telaTrofeus: turma.telaTrofeus, abrirMaletas: (sala) => maletasVivo.abrirSeFor(sala), maletas: () => maletasVivo, sinalDaPartida: assistir.sinal, linhaDeAssistir: assistir.linhaDeAssistir, competitivo, compTela: () => compTela });
+  const aoVivo = window.VivoTela.criar({ h, visitas, camisaDaCasa, vestir, botao, cabeca, pagina, entrada, Cena, icone, som, calmo, ICONES_DE, mostrar, avisar, quandoSair: (f) => aoSair.push(f), depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl: window.DUELO_BANCO, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS, PACOTES, DISPUTAS, EXPLICACAO, rotuloDe, deOnde, veste, semVelho, VAGA, CAMISA, mais, vence, vagasDe, anotar, trofeus, meusGrupos: turma.meus, telaTrofeus: turma.telaTrofeus, abrirMaletas: (sala) => maletasVivo.abrirSeFor(sala), maletas: () => maletasVivo, sinalDaPartida: assistir.sinal, linhaDeAssistir: assistir.linhaDeAssistir, competitivo, compTela: () => compTela });
 
   const arenas = window.ArenasTela.criar({ h, icone, cabeca, pagina, mostrar, avisar, quandoSair: (f) => aoSair.push(f), limparEndereco, telaInicio, conta, botaoEntrar, aoTrocarConta, competitivo, telaCompetir: () => compTela.telaCompetir(), barraDeTrofeus: aoVivo.barraDeTrofeus });
 
-  const maletas = window.MaletasTela.criar({ h, botao, icone, Cena, Camisa, VAGA, NIVEIS, EXPLICACAO, som, mostrar, avisar, depois, ler, guardar, quadrado, marca, botaoDeSom, vence, mais, telaInicio, telaDuelos,
+  const maletas = window.MaletasTela.criar({ h, visitas, botao, icone, Cena, Camisa, VAGA, NIVEIS, EXPLICACAO, som, mostrar, avisar, depois, ler, guardar, quadrado, marca, botaoDeSom, vence, mais, telaInicio, telaDuelos,
     vitrine: { linha: (f) => assistir.linhaDeAssistir(f), mostrar: paraVitrine, fechar: fecharVitrine, aoFim: aoFimDe } });
-  const maletasVivo = window.MaletasVivoTela.criar({ h, icone, som, entrada, escolha, aoVivo, mostrar, avisar, quandoSair: (f) => aoSair.push(f), aCada, ler, guardar, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl: window.DUELO_BANCO, botaoEntrar, aoTrocarConta, garantirTermos, vence, EXPLICACAO, anotar, mesaDeJogo: maletas.mesaDeJogo, sinalDaPartida: assistir.sinal, linhaDeAssistir: assistir.linhaDeAssistir });
+  const maletasVivo = window.MaletasVivoTela.criar({ h, visitas, icone, som, entrada, escolha, aoVivo, mostrar, avisar, quandoSair: (f) => aoSair.push(f), aCada, ler, guardar, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl: window.DUELO_BANCO, botaoEntrar, aoTrocarConta, garantirTermos, vence, EXPLICACAO, anotar, mesaDeJogo: maletas.mesaDeJogo, sinalDaPartida: assistir.sinal, linhaDeAssistir: assistir.linhaDeAssistir });
 
   const emDia = () => { rede.reenviar(); sincronizar(); turma.reenviar(); aoVivo.reenviar(); competitivo.reenviar().then(retomarComp, () => {}); };
   conta.aoMudar(emDia);

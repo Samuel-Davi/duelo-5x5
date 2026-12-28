@@ -3,7 +3,7 @@
   "use strict";
   const R = raiz.Regras, V = raiz.Vivo, T = raiz.Trofeus, Chamadas = raiz.Chamadas;
 
-  function criar({ h, camisaDaCasa, vestir, botao, cabeca, pagina, entrada, Cena, icone, som, calmo, ICONES_DE, mostrar, avisar, quandoSair, depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS, PACOTES, DISPUTAS, EXPLICACAO, rotuloDe, deOnde, veste, semVelho, VAGA, CAMISA, mais, vence, vagasDe, anotar, trofeus, meusGrupos, telaTrofeus, abrirMaletas, maletas, sinalDaPartida, linhaDeAssistir, competitivo, compTela }) {
+  function criar({ h, visitas, camisaDaCasa, vestir, botao, cabeca, pagina, entrada, Cena, icone, som, calmo, ICONES_DE, mostrar, avisar, quandoSair, depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS, PACOTES, DISPUTAS, EXPLICACAO, rotuloDe, deOnde, veste, semVelho, VAGA, CAMISA, mais, vence, vagasDe, anotar, trofeus, meusGrupos, telaTrofeus, abrirMaletas, maletas, sinalDaPartida, linhaDeAssistir, competitivo, compTela }) {
     const vivo = V.criar({ banco, pessoa: conta.atual, url: bancoUrl });
     const chamadas = Chamadas.criar({ banco, pessoa: conta.atual, agora: vivo.agoraServidor });
     const btn = (classe, texto, onclick) => h("button", { class: classe, type: "button", onclick }, texto);
@@ -826,6 +826,7 @@
         // Começa já: quem fechar a tela no meio da animação não perde os troféus.
         const contagem = opcoes.grupo && res.ids.length ? contarTrofeus(opcoes.grupo, salaId, lado, res.vivo.rodadas[0].inicio) : null;
         limparEndereco();
+        if (!revendo) visitas.terminou(comp ? "pessoa" : "vivo");
         telaDuelos({
           modo: "vivo",
           eu,
@@ -871,7 +872,7 @@
           telaAtual = chave;
           rodadaEmTela = r;
           faseEmTela = fase;
-          if (fase === "jogada") pintarJogada(r);
+          if (fase === "jogada") { visitas.comecou(); pintarJogada(r); }
           else pintarRevelacao(r);
         }
       }

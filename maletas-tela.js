@@ -4,7 +4,7 @@
   const R = raiz.Regras, M = raiz.Maletas;
   const { novoId } = raiz.Rede;
 
-  function criar({ h, botao, icone, Cena, Camisa, VAGA, NIVEIS, EXPLICACAO, som, mostrar, avisar, depois, ler, guardar, quadrado, marca, botaoDeSom, vence, mais, telaInicio, telaDuelos, vitrine }) {
+  function criar({ h, visitas, botao, icone, Cena, Camisa, VAGA, NIVEIS, EXPLICACAO, som, mostrar, avisar, depois, ler, guardar, quadrado, marca, botaoDeSom, vence, mais, telaInicio, telaDuelos, vitrine }) {
     let m = null;
     const salvar = () => guardar("maletas", m);
     // Tempo para a pessoa ver o que o computador fez.
@@ -28,7 +28,7 @@
     function telaTema() {
       const titulo = h("h1", { id: "tema-titulo", tabindex: "-1" }, tema().titulo);
       const linha = (i, texto) => h("li", null, icone(i), h("span", null, texto));
-      const jogar = h("button", { class: "acao grande", type: "button", onclick: () => { som.apito(); m.aberta = true; salvar(); telaPartida(); } }, "Começar");
+      const jogar = h("button", { class: "acao grande", type: "button", onclick: () => { som.apito(); visitas.comecou(); m.aberta = true; salvar(); telaPartida(); } }, "Começar");
       mostrar(h("section", { class: "tela tela-modo", "aria-labelledby": "tema-titulo" }, Cena.ginasio(),
         h("header", { class: "topo-jogo" }, quadrado("fechar", "Sair", sair), marca(), botaoDeSom()),
         h("div", { class: "modo-corpo" },
@@ -59,6 +59,7 @@
       // Quem assiste só recebe o fim quando o resultado aparece aqui.
       const aoMostrar = vitrine.aoFim(fim);
       m = null;
+      visitas.terminou("maletas");
       guardar("maletas", null);
       guardar("ultimoTime", eu.time);
       telaDuelos({ modo: "pc", aoMostrar, maletas: fim, nivel: fim.nivel, disputa: fim.disputa, ids: [], eu, rival }, true);

@@ -1,0 +1,5 @@
+/* Só o que muda em relação a ../jogadores/tela.css. */
+.visitas td { font-variant-numeric: tabular-nums; }
+.visitas td small { display: block; }
+.visitas tbody th { font-size: 1rem; }
+.avisos { margin: 10px 0; padding: 10px 12px; background: var(--cartao); }
