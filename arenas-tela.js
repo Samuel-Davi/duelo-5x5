@@ -59,11 +59,11 @@
     // Campo de terra, trave de madeira sem rede, pipa no céu e a vizinhança na beira.
     "Várzea": () => {
       const sorte = sorteio(11);
-      return [r(0, 0, 320, 130, "#a9dcf0"), c(266, 24, 12, "#ffd22e"), f("M0 74Q62 46 134 70T320 62V90H0Z", "#6fb36a"),
+      return [r(0, 0, 320, 130, "#a9dcf0"), c(266, 24, 12, "#ffd22e", { class: "ar-sol" }), f("M0 74Q62 46 134 70T320 62V90H0Z", "#6fb36a"),
         r(20, 56, 28, 28, "#f4ead6"), f("M16 58L34 43L52 58Z", "#c4161c"), r(30, 68, 8, 16, "#5a3825"),
         r(50, 62, 24, 22, "#e9b44c"), f("M47 64L62 52L77 64Z", "#b9540a"), r(58, 70, 8, 7, "#0b3d2c"),
         r(281, 56, 7, 30, "#5a3825"), c(284, 48, 17, "#2f7d46"), c(271, 59, 11, "#2f7d46"), c(298, 58, 12, "#2a7040"),
-        f("M106 12l13 14-13 18-13-18z", "#c4161c"), f("M106 12l13 14h-26z", "#ffd22e"), l("M106 44c-12 8 6 12-2 20s-12 4-14 10", "#0b3d2c", 1),
+        s("g", { class: "ar-pipa" }, f("M106 12l13 14-13 18-13-18z", "#c4161c"), f("M106 12l13 14h-26z", "#ffd22e"), l("M106 44c-12 8 6 12-2 20s-12 4-14 10", "#0b3d2c", 1)),
         r(0, 80, 320, 50, "#c98b4f"), oval(70, 108, 34, 7, "#b97a40"), oval(236, 100, 42, 8, "#b97a40"), oval(152, 124, 56, 7, "#d99c60"),
         l("M22 130L66 92H254L298 130M160 92v-1", "#f3e3c6", 2), l("M118 98V60H202V98", "#e8d3a8", 4.5),
         fila(sorte, 14, 58, 3, 84, 15), fila(sorte, 246, 306, 4, 85, 15),
@@ -114,14 +114,37 @@
         fila(sorte, 8, 118, 11, 68, 11, 0, OUROS), fila(sorte, 202, 312, 11, 68, 11, 0, OUROS), fila(sorte, 6, 122, 10, 80, 13, 0, OUROS), fila(sorte, 198, 314, 10, 80, 13, 0, OUROS),
         [34, 274].map((x) => [r(x, 30, 12, 62, "#e0a800"), r(x + 3, 30, 3, 62, "#fff1a8"), r(x - 4, 26, 20, 6, "#ffd22e"), estrela(x + 6, 14, 10, "#fff1a8")]),
         r(0, 90, 320, 6, "#ffd22e"), gramado(96, "#1f6b43", "#278152"),
-        r(128, 98, 64, 12, "#c98a12"), r(136, 86, 48, 12, "#e0a800"), r(144, 76, 32, 10, "#ffd22e"),
+        s("g", { class: "ar-marco" }, r(128, 98, 64, 12, "#c98a12"), r(136, 86, 48, 12, "#e0a800"), r(144, 76, 32, 10, "#ffd22e"),
         s("g", { transform: "translate(126 8) scale(.68)" }, f("M36 7L42 14L58 14L64 7L84 14L98 40L82 50L76 41L76 100L24 100L24 41L18 50L2 40L16 14Z", "#ffd22e", { stroke: "#fff1a8", "stroke-width": 3 }),
-          estrela(50, 56, 19, "#8a5a00")),
+          estrela(50, 56, 19, "#8a5a00"))),
         estrela(100, 30, 7, "#ffd22e"), estrela(220, 24, 8, "#ffd22e"), estrela(78, 12, 4, "#fff1a8"), estrela(248, 46, 5, "#fff1a8"), estrela(202, 56, 3.5, "#ffffff"), estrela(112, 58, 3.5, "#ffffff"),
         picado(sorte, 30, 2, 70, OUROS)];
     },
   };
   const desenho = (nome) => s("svg", { class: "ar-desenho", viewBox: "0 0 320 130", preserveAspectRatio: "xMidYMid slice", "aria-hidden": "true", focusable: "false" }, CENAS[nome]());
+
+  // O fundo do início é o cenário da arena, no lugar da torcida do ginásio; a mureta e a quadra continuam.
+  // Devolve como trocar de arena. A caixa não muda de tamanho, então nada pula quando a arena chega do banco.
+  function noInicio(ginasio) {
+    const caixa = ginasio.querySelector(".torcida");
+    let atual = null;
+    ginasio.classList.add("ar-inicio");
+    return (nome) => {
+      if (nome === atual) return;
+      atual = nome;
+      // Só o céu, a torcida e as placas (o gramado fica por conta da quadra), com céu de sobra em cima para o celular.
+      const cena = desenho(nome);
+      cena.setAttribute("viewBox", "0 -40 320 136");
+      cena.setAttribute("preserveAspectRatio", "xMidYMax slice");
+      cena.prepend(r(0, -200, 320, 201, cena.firstChild.getAttribute("fill")));
+      ginasio.classList.toggle("ar-terrao", nome === T.ARENAS[0].nome);
+      // Já na tela, a arena nova aparece por cima da antiga, sem piscar.
+      if (!caixa.isConnected) return caixa.replaceChildren(cena);
+      cena.classList.add("ar-chega");
+      caixa.append(cena);
+      while (caixa.childElementCount > 2) caixa.firstChild.remove();
+    };
+  }
 
   // Traços em 24 x 24, como os de cena.js.
   const ICONES = { arenas: "M3 10l9-5 9 5v9H3zM9 19v-5h6v5M12 5V2h4", cadeado: "M6 11h12v10H6zM8.5 11V7a3.5 3.5 0 0 1 7 0v4M12 15v3", visto: "M4 12l5 6 11-12" };
@@ -212,7 +235,7 @@
       }
     }
 
-    return { tela, botaoDoInicio };
+    return { tela, botaoDoInicio, noInicio };
   }
 
   const api = { caminho, escolher, criar };
