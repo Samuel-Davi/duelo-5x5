@@ -10,7 +10,7 @@ Jogar: https://samuel-davi.github.io/duelo-5x5/
 - `regras.js`: regras do jogo e dos modos (mais forte, mais alto, mais baixo, mais velho), sem tela; também os sorteios do modo Letra inicial, por link e ao vivo
 - `temas.js`: quem entra em cada tema das maletas, pelas datas da Wikidata (CC0); gerado por `ferramentas/temas/`
 - `conhecidos.js`: o quanto cada jogador das maletas é conhecido, pelas visitas na Wikipédia em português (CC0); gerado por `ferramentas/temas/fama.js`
-- `maletas.js`, `maletas-tela.js`, `maletas.css`: o modo Maletas; `maletas-vivo.js` e `maletas-vivo-tela.js`: as maletas ao vivo
+- `maletas.js`, `maletas-tela.js`, `maletas.css`: o modo Maletas; `maletas-vivo.js` e `maletas-vivo-tela.js`: as maletas ao vivo. A partida que vale troféus grava a própria lista de jogadores, para o vencedor não mudar quando as listas mudam
 - `rede.js`, `config.js`: resultados e revanches no Firebase Realtime Database
 - `banco.js`, `conta.js`, `vendor/`: conta opcional com Google e histórico salvo nela
 - `termos.html`, `privacidade.html`, `textos.css`: os textos que a pessoa aceita ao criar a conta

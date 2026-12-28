@@ -47,13 +47,25 @@
   })) }));
   // Um tema por nível: "messifamososb", "messitodosb" e "messirarosb". Assim a partida guarda tema e nível em um campo só.
   // A letra é a edição das listas. Ao vivo as maletas são refeitas a partir delas: mudou temas.js ou conhecidos.js, suba a letra,
-  // senão uma partida já jogada apareceria com outros jogadores.
+  // senão uma partida já jogada apareceria com outros jogadores. As que valem troféus levam a própria lista (`elenco`)
+  // e não dependem da letra: o vencedor delas não muda.
   const EDICAO = "b";
   const temas = new Map(inteiros.flatMap((t) => Object.keys(FAMAS).map((fama) => {
     const id = t.id + fama + EDICAO;
     return [id, { id, base: t.id, fama, titulo: t.titulo, gente: recortar(t.gente, fama) }];
   })));
   const antigo = (id) => { const e = /(?:famosos|todos|raros)([a-z])$/.exec(id); return !e || e[1] < EDICAO; };
+
+  // A gente do tema em texto, para gravar na partida; e de volta. O texto vem do banco: null se não fizer sentido.
+  const elenco = (id) => JSON.stringify(temas.get(id).gente.map(({ s, n, j }) => [s, n, j.vagas.join(" ")]));
+  function lerElenco(texto) {
+    try {
+      return JSON.parse(texto).map(([s, n, v]) => {
+        if (!R.clubes.has(s)) throw new Error(s);
+        return { s, n: String(n), j: { vagas: v.split(" ") } };
+      });
+    } catch { return null; }
+  }
 
   // Contra o computador os nomes ficam guardados na partida: uma de antes dos níveis pode seguir.
   const renovar = (id) => (temas.has(`${id}todos${EDICAO}`) ? `${id}todos${EDICAO}` : id);
@@ -65,8 +77,8 @@
   }
 
   // Cinco maletas para cada vaga do time, sem ninguém repetido na partida. Primeiro as vagas com menos gente.
-  function encher(tema, rng) {
-    const usados = new Set(), maletas = [], daVaga = (v) => temas.get(tema).gente.filter((x) => x.j.vagas.includes(v));
+  function encher(tema, rng, gente = temas.get(tema).gente) {
+    const usados = new Set(), maletas = [], daVaga = (v) => gente.filter((x) => x.j.vagas.includes(v));
     for (const i of R.FORMACAO.map((_, k) => k).sort((x, y) => daVaga(R.FORMACAO[x]).length - daVaga(R.FORMACAO[y]).length)) {
       maletas[i] = R.embaralhar(daVaga(R.FORMACAO[i]).filter((x) => !usados.has(x)), rng).slice(0, POR_RODADA);
       maletas[i].forEach((x) => usados.add(x));
@@ -171,7 +183,7 @@
     } catch { return false; }
   }
 
-  const api = { POR_RODADA, FAMAS, famaDe, visitas, semFolga, temas, antigo, renovar, sortearTema, criar, rodada, encher, vez, comeca, vagasQueFaltam, escolherVaga, abrir, trocar, ficar, proxima, jogador, time, computador, valida };
+  const api = { POR_RODADA, FAMAS, famaDe, visitas, semFolga, temas, antigo, elenco, lerElenco, renovar, sortearTema, criar, rodada, encher, vez, comeca, vagasQueFaltam, escolherVaga, abrir, trocar, ficar, proxima, jogador, time, computador, valida };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.Maletas = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -6,6 +6,7 @@
   const no = typeof require === "function" && typeof module !== "undefined";
   const R = raiz.Regras || (no ? require("./regras.js") : null);
   const { AGORA } = raiz.Banco || (no ? require("./banco.js") : {});
+  const L = raiz.MaletasVivo || (no ? require("./maletas-vivo.js") : null);
   const SINAL = 15000, VIVA = 45000;
 
   // Diz quais sinais ainda estão frescos. O relógio do aparelho pode estar errado: a diferença para `em` é só um palpite.
@@ -38,18 +39,21 @@
         const eu = uid(), lidos = await Promise.all(grupos.map((g) => banco.ler(`chamadas/${g.gid}`)));
         if (lidos.some((r) => !r.ok && r.tentarDepois)) return null;
         const achados = lidos.flatMap((r, i) => Object.entries((r.ok && r.valor) || {})
-          .filter(([u, c]) => u !== eu && c && R.ID.test(c.sala) && Number.isFinite(c.em) && fresco(`${grupos[i].gid} ${u} ${c.sala}`, c.em, agora()))
-          .map(([, c]) => ({ gid: grupos[i].gid, grupo: grupos[i].nome, sala: c.sala })));
+          .map(([u, c]) => [u, c, c && { mala: L.daChave(c.sala), sala: L.daChave(c.sala) || c.sala }])
+          .filter(([u, c, s]) => u !== eu && c && R.ID.test(s.sala) && Number.isFinite(c.em) && fresco(`${grupos[i].gid} ${u} ${c.sala}`, c.em, agora()))
+          .map(([, , s]) => ({ gid: grupos[i].gid, grupo: grupos[i].nome, sala: s.sala, ...(s.mala ? { maletas: true } : {}) })));
         const prontos = await Promise.all(achados.map(async (d) => {
+          const onde = d.maletas ? `malas/${d.sala}/jogo` : `salas/${d.sala}/vivo`;
           // O modo da sala não muda depois de criada: basta ler uma vez.
-          if (!salas.has(d.sala)) {
-            const r = await banco.ler(`salas/${d.sala}/vivo`);
+          if (!salas.has(onde)) {
+            const r = await banco.ler(onde);
             if (!r.ok || !r.valor || !r.valor.jogadores || !r.valor.jogadores.a) return null;
-            salas.set(d.sala, r.valor);
+            salas.set(onde, r.valor);
           }
-          const v = salas.get(d.sala);
-          return v.estado === "esperando" && !v.jogadores.b && v.criada < antesDe
-            ? { ...d, nome: R.limparNome(v.jogadores.a.nome, 24) || "Jogador", disputa: R.disputaDe(v.disputa), pacote: v.pacote, clube: Boolean(v.clube), criada: v.criada } : null;
+          const v = salas.get(onde);
+          // As maletas não têm `estado`: basta a vaga estar aberta.
+          return (d.maletas || v.estado === "esperando") && !v.jogadores.b && v.criada < antesDe
+            ? { ...d, nome: R.limparNome(v.jogadores.a.nome, 24) || "Jogador", disputa: R.disputaDe(v.disputa), ...(d.maletas ? { tema: v.tema } : { pacote: v.pacote, clube: Boolean(v.clube) }), criada: v.criada } : null;
         }));
         return prontos.filter(Boolean).sort((a, b) => a.criada - b.criada || (a.sala < b.sala ? -1 : 1));
       };

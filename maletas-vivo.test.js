@@ -73,3 +73,45 @@ test("o banco sempre tem mais paciência que a tela", () => {
   const primeiro = Array.from({ length: 25 }, (_, n) => n).filter((n) => L.quemJoga("a", n) === "a").join("|");
   assert.ok(regras.includes(`/^(${primeiro})$/`));
 });
+
+// A partida que vale troféus leva a própria lista: o vencedor não pode depender de temas.js.
+const comLista = (x, tema = "messitodosb") => { const p = partida(x, tema); p.jogo.gente = M.elenco(tema); p.jogo.grupo = "g".repeat(22); return p; };
+// Os segredos como o banco guarda: por lado, e depois por jogada.
+const doBanco = (seg) => ({ a: Object.fromEntries(Object.entries(seg).map(([n, p]) => [n, p.a])), b: Object.fromEntries(Object.entries(seg).map(([n, p]) => [n, p.b])) });
+
+test("vencedor: o mesmo da tela, e igual depois que as listas mudam", () => {
+  const vistos = new Set();
+  for (let x = 1; x <= 30; x++) {
+    const { jogo, seg } = comLista(x), m = L.montar(sala(x), jogo, seg, "a");
+    const tela = R.comparar({ time: M.time(m, "a"), tempo: 0 }, { time: M.time(m, "b"), tempo: 0 }, "forca").vencedor || "-";
+    assert.equal(L.julgar(sala(x), jogo, doBanco(seg)), tela);
+    vistos.add(tela);
+    // Edição seguinte: o tema da partida não existe mais, ou a gente dele é outra. Nada muda.
+    assert.equal(L.julgar(sala(x), { ...jogo, tema: "messitodosa" }, doBanco(seg)), tela);
+    assert.deepEqual(L.montar(sala(x), { ...jogo, tema: "ramostodosb" }, seg, "a").maletas, m.maletas);
+  }
+  assert.ok(vistos.has("a") && vistos.has("b"));
+});
+test("vencedor: partida inacabada, lista estragada ou curta não contam, e não derrubam nada", () => {
+  const { jogo, seg } = comLista(2), s = sala(2), j = (mais) => L.julgar(s, { ...jogo, ...mais }, doBanco(seg));
+  assert.equal(j({ passos: jogo.passos.slice(0, 24) }), null);
+  for (const gente of ["", "x", "{}", "[1]", '[["nao01","Messi","ATA"]]', "[]", JSON.stringify(JSON.parse(jogo.gente).slice(0, 4))]) assert.equal(j({ gente }), null, gente.slice(0, 40));
+  assert.equal(L.julgar(s, jogo, { a: {}, b: {} }), null);
+  assert.equal(L.julgar(s, null, null), null);
+});
+test("a lista cabe no limite do banco, em qualquer tema", () => {
+  const regras = require("node:fs").readFileSync(`${__dirname}/banco.regras.json`, "utf8");
+  const limite = Number(/"gente": \{ ".validate": "newData.isString\(\) && newData.val\(\).length <= (\d+)/.exec(regras)[1]);
+  for (const id of M.temas.keys()) assert.ok(M.elenco(id).length * 2 <= limite, id);
+});
+test("entrar: só com a mesma lista deste aparelho", async () => {
+  const gravou = [], tenta = async (jogo) => {
+    const rede = L.criar({ pessoa: () => ({ uid: "u", nome: "Bia" }), banco: { ler: async () => ({ ok: true, valor: jogo }) }, vivo: { gravarComRelogio: async (m) => { gravou.push(m); return { ok: true }; } } });
+    return rede.entrarSala(sala(1));
+  };
+  const jogo = comLista(1).jogo;
+  assert.equal((await tenta(jogo)).ok, true);
+  assert.equal((await tenta({ ...jogo, gente: undefined })).ok, true, "amistoso não leva lista");
+  for (const x of [{ gente: M.elenco("ramostodosb") }, { gente: "[]" }, { tema: "messitodosz" }]) assert.deepEqual(await tenta({ ...jogo, ...x }), { ok: false, motivo: "versao" });
+  assert.equal(gravou.length, 2);
+});

@@ -23,13 +23,18 @@
   // Desde quando corre o tempo da próxima jogada.
   const desdeQuando = (jogo) => { const p = passosDe(jogo); return p.length ? p.at(-1).em : jogo.jogadores.b.em; };
 
+  // Nos troféus e nos desafios do grupo, a sala de maletas é "<sala>_m": o nome diz onde procurar a partida,
+  // e quem ainda usa o site antigo passa por cima.
+  const chave = (sala) => `${sala}_m`;
+  const daChave = (k) => (typeof k === "string" && k.endsWith("_m") ? k.slice(0, -2) : null);
+
   const sorte = (texto) => V.proximoNumero(V.sementeDe(texto));
   // Quem pode sair em cada posição: a gente do tema dividida sem repetir ninguém, igual nos dois aparelhos.
-  function reservas(tema, sala) {
+  function reservas(tema, sala, gente = M.temas.get(tema).gente) {
     let i = 0;
     const rng = () => sorte(`${sala}:${i++}`);
-    const grupos = M.encher(tema, rng), usados = new Set(grupos.flat().map((x) => x.join("|")));
-    for (const { s, n, j } of M.temas.get(tema).gente) {
+    const grupos = M.encher(tema, rng, gente), usados = new Set(grupos.flat().map((x) => x.join("|")));
+    for (const { s, n, j } of gente) {
       const cabe = R.FORMACAO.map((_, k) => k).filter((k) => j.vagas.includes(R.FORMACAO[k]));
       if (!usados.has(`${s}|${n}`) && cabe.length) grupos[cabe[Math.floor(rng() * cabe.length)]].push([s, n]);
     }
@@ -40,7 +45,10 @@
   // O que há numa maleta sai dos segredos dos dois para aquela jogada, que o banco só mostra depois que ela é aberta.
   // Devolve null se falta algum segredo ou se alguma jogada não vale.
   function montar(sala, jogo, segredos, eu, ate = passosDe(jogo).length) {
-    const lado = (q) => (q === eu ? "a" : "b"), passos = passosDe(jogo), grupos = reservas(jogo.tema, sala);
+    // Partida valendo troféus: a lista é a que está nela, não a deste aparelho.
+    const gente = jogo.gente === undefined ? M.temas.get(jogo.tema).gente : M.lerElenco(jogo.gente);
+    if (!gente) return null;
+    const lado = (q) => (q === eu ? "a" : "b"), passos = passosDe(jogo), grupos = reservas(jogo.tema, sala, gente);
     const m = { tema: jogo.tema, disputa: R.disputaDe(jogo.disputa), nivel: null, primeiro: lado(jogo.primeiro), maletas: R.FORMACAO.map(() => Array(M.POR_RODADA).fill(null)), rodadas: [M.rodada()] };
     for (let n = 0; n < ate; n++) {
       const { v } = passos[n], q = lado(quemJoga(jogo.primeiro, n)), etapa = n % 5;
@@ -61,6 +69,19 @@
       if (etapa === 4) dentro.forEach((x, k) => { if (!x) por(k); });
     }
     return m;
+  }
+
+  // Vencedor de uma partida acabada, para os troféus: "a" (quem criou a sala), "b" ou "-". `segredos` como o banco guarda,
+  // { a: { jogada: código }, b }. null se não dá para refazer: uma partida estragada não pode derrubar o ranking.
+  function julgar(sala, jogo, segredos) {
+    try {
+      if (!acabou(jogo)) return null;
+      const pares = Object.fromEntries(Array.from({ length: JOGADAS }, (_, n) => n).filter((n) => segredos.a[n] && segredos.b[n]).map((n) => [n, { a: segredos.a[n], b: segredos.b[n] }]));
+      const m = montar(sala, jogo, pares, "a");
+      if (!m) return null;
+      const lado = (q) => ({ time: M.time(m, q), tempo: 0 });
+      return R.comparar(lado("a"), lado("b"), m.disputa).vencedor || "-";
+    } catch { return null; }
   }
 
   // A jogada de quem deixou o tempo acabar: fica com o que tem, ou uma escolha qualquer entre as que valem.
@@ -87,13 +108,13 @@
     });
     const ficha = (nome) => ({ nome: R.limparNome(nome, 24) || "Jogador", em: AGORA });
 
-    async function criarSala({ tema, disputa, revanche = null, primeiro = Math.random() < 0.5 ? "a" : "b" }) {
+    async function criarSala({ tema, disputa, grupo = null, revanche = null, primeiro = Math.random() < 0.5 ? "a" : "b" }) {
       const p = eu();
       if (!p) return { ok: false, motivo: "login" };
       const sala = gerarId();
       const r = await vivo.gravarComRelogio({
         ...chegada(sala, "a", p),
-        [`malas/${sala}/jogo`]: { criada: AGORA, tema, disputa, primeiro, jogadores: { a: ficha(p.nome) } },
+        [`malas/${sala}/jogo`]: { criada: AGORA, tema, disputa, primeiro, jogadores: { a: ficha(p.nome) }, ...(grupo ? { grupo, gente: M.elenco(tema) } : {}) },
         ...(revanche ? { [`malas/${revanche.sala}/jogo/revanche`]: { sala, por: revanche.lado, em: AGORA } } : {}),
       }, `malas/${sala}/relogio/a`);
       return r.ok ? { ok: true, sala, lado: "a" } : falha(r, "recusado");
@@ -101,6 +122,11 @@
     async function entrarSala(sala) {
       const p = eu();
       if (!p) return { ok: false, motivo: "login" };
+      const j = await ler(sala);
+      if (!j.ok) return falha(j, "cheia");
+      // A lista que vale troféus vem de quem criou a sala: só entra se for a mesma deste aparelho.
+      const { gente, tema } = j.valor || {};
+      if (gente !== undefined && (!M.temas.has(tema) || gente !== M.elenco(tema))) return { ok: false, motivo: "versao" };
       const r = await vivo.gravarComRelogio({ ...chegada(sala, "b", p), [`malas/${sala}/jogo/jogadores/b`]: ficha(p.nome) }, `malas/${sala}/relogio/b`);
       return r.ok ? { ok: true, sala, lado: "b" } : falha(r, "cheia");
     }
@@ -133,7 +159,7 @@
         if (revanche && revanche.por === lado) return { ok: true, sala: revanche.sala, lado: "a" };
         if (revanche) {
           const e = await entrarSala(revanche.sala);
-          if (e.ok || e.motivo === "rede") return e;
+          if (e.ok || e.motivo !== "cheia") return e;
           const meu = await identificarLado(revanche.sala);
           return meu.lado ? { ok: true, sala: revanche.sala, lado: meu.lado } : { ok: false, motivo: "cheia" };
         }
@@ -146,7 +172,7 @@
     return { criarSala, entrarSala, ler, identificarLado, acertarRelogio, jogar, lerSegredos, lerIds, pedirRevanche, acompanhar, agora: vivo.agoraServidor };
   }
 
-  const api = { JOGADAS, TEMPO, LIMITE, ACOES, tipoDa, quemJoga, passosDe, acabou, desdeQuando, reservas, montar, jogadaQualquer, conhecida, criar };
+  const api = { JOGADAS, TEMPO, LIMITE, ACOES, tipoDa, quemJoga, passosDe, acabou, desdeQuando, chave, daChave, reservas, montar, julgar, jogadaQualquer, conhecida, criar };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.MaletasVivo = api;
 })(typeof window !== "undefined" ? window : globalThis);
