@@ -97,3 +97,10 @@ test("entradas gigantes ou quebradas são recusadas depressa", () => {
   }
   assert.ok(Date.now() - inicio < 5000);
 });
+
+// O arquivo de regras é colado à mão no console: um caractere invisível pode se perder ou enganar quem lê.
+test("banco.regras.json não tem caracteres invisíveis crus", () => {
+  const regras = require("node:fs").readFileSync(require("node:path").join(__dirname, "banco.regras.json"), "utf8");
+  const crus = regras.split("\n").flatMap((l, i) => (/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(l) ? [i + 1] : []));
+  assert.deepEqual(crus, []);
+});

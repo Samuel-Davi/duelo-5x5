@@ -441,7 +441,7 @@
         ".write": "auth != null && auth.uid == $uid && (!newData.exists() || !root.child('bloqueados').child($uid).exists())",
         ".validate": "newData.hasChildren(['nome', 't']) && newData.parent().parent().child('usuarios').child($uid).exists() && newData.child('t').val() == newData.parent().parent().child('comp').child($uid).child('eu').child('t').val()",
         "nome": {
-          ".validate": "newData.isString() && newData.val().matches(/^[^ <>&\"`=\\\\\\/{}()\\[\\];\u0000-\u001f-][^<>&\"`=\\\\\\/{}()\\[\\];\u0000-\u001f-]{0,23}$/) && !newData.val().contains('‪') && !newData.val().contains('‫') && !newData.val().contains('‬') && !newData.val().contains('‭') && !newData.val().contains('‮') && !newData.val().contains('⁦') && !newData.val().contains('⁧') && !newData.val().contains('⁨') && !newData.val().contains('⁩')"
+          ".validate": "newData.isString() && newData.val().matches(/^[^ <>&\"`=\\\\\\/{}()\\[\\];\u0000-\u001f\u007f-\u009f][^<>&\"`=\\\\\\/{}()\\[\\];\u0000-\u001f\u007f-\u009f]{0,23}$/) && !newData.val().contains('\u202a') && !newData.val().contains('\u202b') && !newData.val().contains('\u202c') && !newData.val().contains('\u202d') && !newData.val().contains('\u202e') && !newData.val().contains('\u2066') && !newData.val().contains('\u2067') && !newData.val().contains('\u2068') && !newData.val().contains('\u2069')"
         },
         "t": {
           ".validate": "newData.isNumber()"

@@ -256,7 +256,7 @@
         registro = "indo";
         const r = await competitivo.registrarSala(salaId, lado);
         // Sem internet tenta de novo; recusado, desiste.
-        registro = r.ok ? "feito" : r.motivo === "rede" ? "" : "nao";
+        registro = r.ok ? "feito" : r.motivo === "rede" || r.motivo === "pendente" ? "" : "nao";
       }
 
       const sairDaSala = () => {

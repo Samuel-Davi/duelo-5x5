@@ -589,3 +589,141 @@ test("a partida entre pessoas é conferida pela sala", async () => {
   assert.equal((await status(partida(1, "sumiu", "v"), 3)).status, "sem");
   assert.deepEqual(await status(partida(1, "fora", "v"), 4), { ok: false, motivo: "rede" });
 });
+
+// ---------- O resultado que ainda não chegou ao banco ----------
+test("começar outra partida manda primeiro o resultado que ficou por enviar", async () => {
+  const { banco, aparelho } = mundo(), a = aparelho();
+  await a.registrarSala("sala1", "b");
+  banco.semRede = true;
+  await a.terminar({ sala: "sala1", r: "v" });
+  banco.semRede = false;
+  const r = await a.comecar();
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(banco.pegar("comp/ana/p/1").r, "v");
+  assert.deepEqual([eu(banco).v, eu(banco).n, r.partida.antes], [1, 2, 30]);
+});
+
+test("sem conseguir enviar o resultado, não começa outra, e ele continua guardado", async () => {
+  const { banco, aparelho } = mundo(), a = aparelho();
+  await a.registrarSala("sala1", "b");
+  banco.semRede = true;
+  await a.terminar({ sala: "sala1", r: "v" });
+  banco.semRede = false;
+  // A leitura já responde, mas a gravação ainda não.
+  banco.falha.push("sem rede", "sem rede");
+  assert.equal(await a.pendente(), true);
+  assert.deepEqual(await a.comecar(), { ok: false, motivo: "pendente" });
+  assert.deepEqual([a.ler("compPendente").r, eu(banco).n], ["v", 1]);
+  assert.equal(await a.pendente(), false);
+});
+
+test("o resultado ainda a caminho: começar outra espera por ele", async () => {
+  const { banco, aparelho } = mundo(), a = aparelho();
+  await a.registrarSala("sala1", "b");
+  const gravar = banco.gravar;
+  let soltar;
+  const trava = new Promise((pronto) => (soltar = pronto));
+  banco.gravar = async function (mapa) { await trava; return gravar.call(this, mapa); };
+  const fim = a.terminarSala("sala1", "v"), outra = a.comecar();
+  await new Promise((pronto) => setImmediate(pronto));
+  banco.gravar = gravar;
+  soltar();
+  assert.equal((await fim).total, 30);
+  assert.equal((await outra).partida.antes, 30);
+  assert.deepEqual([eu(banco).v, eu(banco).n], [1, 2]);
+});
+
+test("o fim de uma sala que não é a partida aberta não mexe em nada", async () => {
+  const { aparelho } = mundo(), a = aparelho();
+  await a.registrarSala("sala2", "a");
+  assert.equal(await a.terminarSala("sala1", "v"), "fora");
+  assert.equal(a.ler("compPendente"), undefined);
+  assert.equal(a.ler("comp").sala, "sala2");
+});
+
+// ---------- Cancelar no último instante ----------
+// O dedo toca em Cancelar quando o tempo acaba de se esgotar.
+function noUltimoSegundo(p, aoCancelar = () => {}) {
+  const fim = p.relogio.agora + K.ESPERA;
+  let cancelou = false;
+  return {
+    cancelado: () => cancelou,
+    dormir: async (ms) => { await p.dormir(ms); if (!cancelou && p.relogio.agora >= fim) { cancelou = true; aoCancelar(); } },
+  };
+}
+
+test("cancelar quando o tempo acaba não cai no robô", async () => {
+  const p = praca(), a = p.aparelho();
+  assert.deepEqual(await a.procurar(p.quem("ana", noUltimoSegundo(p))), { tipo: "cancelado" });
+  assert.equal(p.banco.pegar("fila/ana"), null);
+});
+
+test("cancelar quando alguém acaba de chamar não entra na sala", async () => {
+  const p = praca(), a = p.aparelho();
+  p.salas.s9 = { a: "bia" };
+  const r = await a.procurar(p.quem("ana", noUltimoSegundo(p, () => p.banco.gravarEm("fila/ana/sala", "s9"))));
+  assert.deepEqual(r, { tipo: "cancelado" });
+  assert.equal(p.salas.s9.b, undefined);
+});
+
+test("cancelar enquanto a sala é criada não chama a outra pessoa", async () => {
+  const p = praca(), a = p.aparelho();
+  p.banco.gravarEm("fila/bia", { em: p.relogio.agora - 1000, t: 0 });
+  let cancelou = false;
+  const r = await a.procurar(p.quem("ana", { cancelado: () => cancelou, criarSala: async () => { cancelou = true; p.salas.s1 = { a: "ana" }; return { ok: true, sala: "s1" }; } }));
+  assert.deepEqual(r, { tipo: "cancelado" });
+  assert.equal(p.banco.pegar("fila/bia/sala"), null);
+  assert.equal(p.banco.pegar("fila/ana"), null);
+});
+
+// ---------- As telas, com uma página de mentira ----------
+Object.assign(globalThis, { Competitivo: K, Regras: R, Trofeus: T });
+require("./competitivo-tela.js");
+
+function tela(extra) {
+  const h = (tag, props, ...kids) => ({ tag, hidden: false, disabled: false, ...props, kids: kids.flat().filter(Boolean), replaceChildren() {}, replaceWith() {}, addEventListener() {} });
+  const feito = { avisos: [], perguntas: [], iniciadas: [], tela: null };
+  globalThis.confirm = (texto) => { feito.perguntas.push(texto); return true; };
+  const nada = () => {};
+  const t = globalThis.CompetitivoTela.criar({
+    h, icone: () => "", cabeca: () => h("header"), pagina: (...x) => h("div", null, ...x), mostrar: (x) => (feito.tela = x), menu: nada,
+    conta: { atual: () => ({ uid: "ana", nome: "Ana" }), ligada: true }, botaoEntrar: () => h("button"), aoTrocarConta: nada, quandoSair: nada, limparEndereco: nada,
+    ler: (k, padrao) => padrao, garantirTermos: async () => true, iniciarComp: (p) => feito.iniciadas.push(p), continuarComp: nada, jogarComputador: nada,
+    desenho: () => h("svg"), barraDeTrofeus: nada, busca: () => ({}), abrirSalaComp: nada, liberarTreino: () => true, ...extra,
+  });
+  const botao = (texto, no = feito.tela) => (!no || typeof no !== "object" ? null : no.tag === "button" && no.kids.includes(texto) ? no : no.kids.reduce((achado, k) => achado || botao(texto, k), null));
+  return { ...t, feito, botao };
+}
+
+test("Jogar com resultado por enviar avisa, sem falar em outro aparelho nem procurar adversário", async () => {
+  const { banco, aparelho } = mundo(), a = aparelho();
+  await a.registrarSala("sala1", "b");
+  banco.semRede = true;
+  await a.terminar({ sala: "sala1", r: "v" });
+  const t = tela({ comp: a });
+  await t.jogar((texto) => t.feito.avisos.push(texto));
+  assert.deepEqual(t.feito.avisos, [t.RECADOS.pendente]);
+  assert.deepEqual([t.feito.perguntas, t.feito.tela, a.ler("compPendente").r], [[], null, "v"]);
+});
+
+test("Cancelar antes de o robô entrar não grava partida, e depois o botão some", async () => {
+  const base = { pendente: async () => false, retomar: async () => ({ tipo: "nada" }), estado: async () => ({ ok: true, hoje: 0, aberta: false }), reenviar: async () => null };
+  let comecou = 0;
+  const t = tela({ comp: { ...base, procurar: async () => { t.botao("Cancelar").onclick(); return { tipo: "robo" }; }, comecar: async () => { comecou++; return { ok: true, partida: {} }; } } });
+  await t.jogar(() => {});
+  assert.deepEqual([comecou, t.feito.iniciadas.length], [0, 0]);
+
+  let sumiu = null;
+  const u = tela({ comp: { ...base, procurar: async () => ({ tipo: "robo" }), comecar: async () => { sumiu = u.botao("Cancelar").hidden; return { ok: true, partida: { n: 1 } }; } } });
+  await u.jogar(() => {});
+  assert.deepEqual([sumiu, u.feito.iniciadas.length], [true, 1]);
+});
+
+test("Treinar não começa por cima de um desafio do dia sem a pessoa liberar", () => {
+  const nao = tela({ comp: {}, liberarTreino: () => false });
+  nao.treinar(0);
+  assert.equal(nao.feito.iniciadas.length, 0);
+  const sim = tela({ comp: {} });
+  sim.treinar(0);
+  assert.equal(sim.feito.iniciadas.length, 1);
+});

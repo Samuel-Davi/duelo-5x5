@@ -8,10 +8,11 @@
     limite: "Hoje você já jogou as 10 partidas que valem. Amanhã tem mais.",
     recusado: "Não deu para começar. Tente de novo. Se continuar, confira a data e a hora do celular.",
     conta: "Entre na sua conta para valer troféus.",
+    pendente: "O resultado da última partida ainda não foi enviado. Confira a internet e tente de novo.",
   };
   const PERDIDA = "Sua última partida ficou pela metade e contou como derrota.";
 
-  function criar({ h, icone, cabeca, pagina, mostrar, menu, conta, botaoEntrar, aoTrocarConta, quandoSair, limparEndereco, ler, comp, garantirTermos, iniciarComp, continuarComp, jogarComputador, desenho, barraDeTrofeus, busca, abrirSalaComp }) {
+  function criar({ h, icone, cabeca, pagina, mostrar, menu, conta, botaoEntrar, aoTrocarConta, quandoSair, limparEndereco, ler, comp, garantirTermos, iniciarComp, continuarComp, jogarComputador, desenho, barraDeTrofeus, busca, abrirSalaComp, liberarTreino }) {
     // ---------- Começar ----------
     let ocupado = false;
     // `aviso` recebe o recado quando a partida não começa.
@@ -20,6 +21,8 @@
       ocupado = true;
       try {
         if (!(await garantirTermos())) return;
+        // Primeiro o que ficou por enviar: começar por cima faria o resultado se perder.
+        if (await comp.pendente()) return aviso(RECADOS.pendente);
         const volta = await comp.retomar();
         if (volta.tipo === "continuar") return continuarComp(volta);
         if (volta.tipo === "perdida") return aviso(PERDIDA);
@@ -49,9 +52,13 @@
       clearInterval(relogio);
       // Quem saiu desta tela não é puxado de volta.
       if (!aqui) return;
-      if (b.tipo === "cancelado") return telaCompetir();
+      if (b.tipo === "cancelado" || (cancelar && b.tipo !== "pessoa")) return telaCompetir();
       if (b.tipo === "erro") return telaCompetir(RECADOS[b.motivo] || RECADOS.rede);
       if (b.tipo === "pessoa") return abrirSalaComp(b.sala, b.lado);
+      // Daqui em diante a partida é gravada: não há mais o que cancelar.
+      parar.hidden = true;
+      numero.textContent = "";
+      situacao.textContent = "Entrando o robô...";
       const r = await comp.comecar();
       if (!aqui) return;
       if (!r.ok) return telaCompetir(RECADOS[r.motivo]);
@@ -59,6 +66,8 @@
     }
     // Sem valer: a mesma partida, sem gravar nada.
     function treinar(trofeus = 0) {
+      // Um desafio do dia aberto não pode sumir por baixo do treino.
+      if (!liberarTreino()) return;
       const semente = `treino:${Math.random()}`;
       iniciarComp({ ...K.partidaDe(semente, trofeus), antes: trofeus, treino: true });
     }
@@ -68,12 +77,8 @@
     const enviar = (partida, eu) => comp.terminar(K.registroDe(partida, eu));
     // Sair no meio é derrota, qualquer que seja o time.
     const desistir = (partida, eu) => comp.terminar({ ...K.registroDe(partida, eu), r: "d" });
-    // Contra pessoa o resultado sai da sala. Se a partida do banco é de outra sala, não há o que mandar: "fora".
-    async function enviarSala(sala, r) {
-      const s = await comp.estado();
-      if (s.ok && (!s.jogo || s.jogo.sala !== sala)) return "fora";
-      return comp.terminar({ sala, r });
-    }
+    // Contra pessoa o resultado sai da sala.
+    const enviarSala = (sala, r) => comp.terminarSala(sala, r);
     // O pé do resultado de uma sala competitiva, no lugar da revanche.
     function acoesDaSala(envio) {
       const aviso = h("p", { class: "recado", role: "alert" });
@@ -266,4 +271,4 @@
   }
 
   raiz.CompetitivoTela = { criar };
-})(this);
+})(typeof window !== "undefined" ? window : globalThis);

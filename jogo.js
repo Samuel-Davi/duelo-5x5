@@ -204,16 +204,20 @@
     else if (volta.tipo === "perdida") { const r = document.querySelector(".recado-do-jogo"); if (r) r.textContent = compTela.PERDIDA; }
   }
 
+  // O desafio do dia vale uma vez só: outra partida por cima não pode fazer a tentativa sumir. Falso: a pessoa desistiu.
+  function liberarDesafio(modo) {
+    const aberta = partidaSalva();
+    if (!aberta || aberta.modo !== "dia") return true;
+    if (modo !== "dia" && !confirm("Você está no meio do desafio do dia. Se começar outra partida, vale o time que você montou até aqui. Quer continuar?")) return false;
+    turma.fechar(aberta, { nome: ler("nome", ""), time: aberta.time, tempo: Math.round(aberta.tempo) });
+    turma.reenviar();
+    return true;
+  }
+
   function iniciar(opcoes) {
     const comp = ler("comp", null);
     if (comp && conta.atual() && comp.uid === conta.atual().uid && competitivo.servidor() < comp.em + window.Competitivo.PRAZO && !confirm("Você tem uma partida que vale troféus pela metade. Ela conta como derrota se os 10 minutos acabarem. Começar outra mesmo assim?")) return;
-    // O desafio do dia vale uma vez só: outra partida por cima não pode fazer a tentativa sumir.
-    const aberta = partidaSalva();
-    if (aberta && aberta.modo === "dia") {
-      if (opcoes.modo !== "dia" && !confirm("Você está no meio do desafio do dia. Se começar outra partida, vale o time que você montou até aqui. Quer continuar?")) return;
-      turma.fechar(aberta, { nome: ler("nome", ""), time: aberta.time, tempo: Math.round(aberta.tempo) });
-      turma.reenviar();
-    }
+    if (!liberarDesafio(opcoes.modo)) return;
     if (opcoes.tipo === "maletas") return maletas.comecar(opcoes);
     const nova = opcoes.ids ? { ids: opcoes.ids, reserva: opcoes.reserva } : opcoes.tipo === "letra" ? R.sortearLetras(Math.random, ler("recentes", [])) : R.sortear(opcoes.pacote, Math.random, ler("recentes", []), [], opcoes.tipo === "clube");
     P = { modo: opcoes.modo, disputa: R.disputaDe(opcoes.disputa), pacote: opcoes.pacote, nivel: opcoes.nivel, chave: opcoes.chave, duelo: opcoes.duelo, bd: opcoes.bd, revanche: opcoes.revanche, dia: opcoes.dia, rival: opcoes.rival || null, ids: nova.ids, reserva: nova.reserva,
@@ -1325,7 +1329,7 @@
   // "Jogar contra o computador" da aba Competir, para quem não tem conta: as últimas escolhas de quem joga.
   const jogarComputador = () => { const p = preferencias(); iniciar({ modo: "pc", nivel: p.nivel, pacote: p.pacote, disputa: disputaDaPartida(p), tipo: p.tipo, fama: p.fama }); };
   const compTela = window.CompetitivoTela.criar({ h, icone, cabeca, pagina, mostrar, menu, conta, botaoEntrar, aoTrocarConta, quandoSair: (f) => aoSair.push(f), limparEndereco, ler, comp: competitivo, garantirTermos, iniciarComp, continuarComp, jogarComputador,
-    desenho: window.ArenasTela.desenho, barraDeTrofeus: (...x) => aoVivo.barraDeTrofeus(...x), busca: () => aoVivo.busca, abrirSalaComp: (sala, lado) => aoVivo.irParaSala(sala, lado) });
+    desenho: window.ArenasTela.desenho, barraDeTrofeus: (...x) => aoVivo.barraDeTrofeus(...x), busca: () => aoVivo.busca, abrirSalaComp: (sala, lado) => aoVivo.irParaSala(sala, lado), liberarTreino: () => liberarDesafio("comp") });
   const assistir = window.AssistirTela.criar({ h, cabeca, pagina, botao, vestir, veste, mostrar, avisar, quandoSair: (f) => aoSair.push(f), aCada, ler, telaDuelos, conta, banco, bancoUrl: window.DUELO_BANCO, rotuloDe, vence, VAGA, desenharMaletas: (...x) => maletas.desenharMaletas(...x) });
   const turma = window.GruposTela.criar({ h, numero, cabeca, pagina, vazio, telaDeEntrada, Cena, medalha, barraDeTrofeus: (...x) => aoVivo.barraDeTrofeus(...x), mostrar, avisar, quandoSair: (f) => aoSair.push(f), ler, guardar, escolha, iniciar, retomar, telaInicio, limparEndereco, compartilhar, linkDe, quemDava, contestados,
     quadraDe: (time) => Quadra.desenhar(h, naQuadra(R.escalar(time)), { compacta: true, forca: true, botao }), conta, banco, botaoEntrar, aoTrocarConta, garantirTermos, menu, icone, trofeus, jogarAoVivo: (gid) => aoVivo.telaCriar({ grupo: gid }), avisarDesafios: (...x) => aoVivo.avisarDesafios(...x), avisarPartidas: assistir.partidas });

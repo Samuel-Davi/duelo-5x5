@@ -18,7 +18,7 @@
 
 .comp-fim { display: grid; justify-items: center; gap: 6px; text-align: center; }
 .comp-placar { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; font: 800 1.6rem/1 var(--titulo); font-variant-numeric: tabular-nums; }
-.comp-placar b { font-size: 2.4rem; color: var(--cartao); }
+.comp-placar b { font-size: 2.4rem; }
 .comp-arena { font: 800 1.3rem/1.2 var(--titulo); }
 
 .comp-atalhos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

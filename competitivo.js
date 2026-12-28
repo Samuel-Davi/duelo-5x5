@@ -157,6 +157,7 @@
     // Grava a partida e desconta a derrota antes de qualquer sorteio aparecer.
     // Contra uma pessoa: { adv: "pessoa", sala, lado }.
     async function comecar({ adv = "robo", sala, lado } = {}) {
+      if (await pendente()) return { ok: false, motivo: "pendente" };
       const s = await estado();
       if (!s.ok) return s;
       const { uid, eu } = s, n = (eu ? eu.n : 0) + 1, hojeAqui = Dia.numero(servidor());
@@ -204,16 +205,36 @@
     }
 
     // `registro`: o que registroDe devolveu. Contra pessoa: { sala, r }.
+    // Um envio de cada vez: quem chega depois espera o anterior e vê como as coisas ficaram.
+    let fila = Promise.resolve();
+    const emFila = (f) => (fila = fila.then(f, f));
+    const reenviar = () => emFila(enviarPendente);
+    // Guardado antes de tentar: fechar a página aqui não perde o resultado.
+    const guardarFim = (uid, registro) => { guardar("compPendente", { uid, ...registro }); guardar("comp", null); };
+
     async function terminar(registro) {
       const u = pessoa();
       if (!u) return { ok: false, motivo: "conta" };
-      // Guardado antes de tentar: fechar a página aqui não perde o resultado.
-      guardar("compPendente", { uid: u.uid, ...registro });
-      guardar("comp", null);
+      guardarFim(u.uid, registro);
       return reenviar();
     }
+    // O fim de uma partida contra pessoa. Se a partida do banco é de outra sala, não há o que mandar: "fora".
+    const terminarSala = (sala, r) => emFila(async () => {
+      const u = pessoa();
+      if (!u) return { ok: false, motivo: "conta" };
+      const s = await estado();
+      if (s.ok && (!s.jogo || s.jogo.sala !== sala)) return "fora";
+      guardarFim(u.uid, { sala, r });
+      return enviarPendente();
+    });
+    // Começar outra partida por cima de um fim que não chegou faria ele se perder. Tenta mandar e diz se ainda sobrou.
+    async function pendente() {
+      await reenviar();
+      const u = pessoa(), p = ler("compPendente", null);
+      return Boolean(u && p && p.uid === u.uid);
+    }
 
-    async function reenviar() {
+    async function enviarPendente() {
       const u = pessoa(), p = ler("compPendente", null);
       if (!u || !p || p.uid !== u.uid) return null;
       const fim = (resposta) => { guardar("compPendente", null); return resposta; };
@@ -322,7 +343,12 @@
     // ---------- Contra pessoa ----------
     // Procura alguém na fila. `criarSala` e `entrarSala` devolvem { ok, sala }; `temRival(sala)` diz se o outro entrou.
     // { tipo: "pessoa", sala, lado } | { tipo: "robo" } | { tipo: "cancelado" } | { tipo: "erro", motivo }
-    async function procurar({ criarSala, entrarSala, temRival, cancelado = () => false, achou = () => {}, dormir = (ms) => new Promise((pronto) => setTimeout(pronto, ms)) }) {
+    // Cancelar não custa nada, nem no último instante: só vale seguir se já há uma pessoa na sala.
+    async function procurar(opcoes) {
+      const r = await buscar(opcoes);
+      return r.tipo !== "pessoa" && opcoes.cancelado && opcoes.cancelado() ? { tipo: "cancelado" } : r;
+    }
+    async function buscar({ criarSala, entrarSala, temRival, cancelado = () => false, achou = () => {}, dormir = (ms) => new Promise((pronto) => setTimeout(pronto, ms)) }) {
       const s = await estado();
       if (!s.ok) return { tipo: "erro", motivo: s.motivo };
       const { uid } = s, minha = `fila/${uid}`;
@@ -345,7 +371,11 @@
       while (agora() < fim) {
         if (cancelado()) { await sair(); return { tipo: "cancelado" }; }
         const sala = await minhaSala();
-        if (sala) return entrar(sala);
+        // Quem cancelou enquanto era chamado não entra: a próxima volta, ou o fim do tempo, encerra a busca.
+        if (sala) {
+          if (cancelado()) continue;
+          return entrar(sala);
+        }
         const fila = await banco.ler("fila", { orderBy: "em", limitToLast: 20 });
         // Quem chegou depois é que cria a sala: assim os dois nunca criam uma para o outro.
         const outro = fila.ok && Object.entries(fila.valor || {})
@@ -354,7 +384,9 @@
         if (outro) {
           tentados.add(outro[0]);
           const nova = await criarSala();
+          if (cancelado()) continue;
           if (nova.ok && (await banco.gravar({ [`fila/${outro[0]}/sala`]: nova.sala })).ok) {
+            if (cancelado()) continue;
             achou();
             await sair();
             for (const ate = agora() + ENTRAR; agora() < ate; await dormir(1000)) {
@@ -367,7 +399,7 @@
       }
       // Alguém pode ter chamado no último instante.
       const sala = await minhaSala();
-      if (sala) return entrar(sala);
+      if (sala && !cancelado()) return entrar(sala);
       await sair();
       return { tipo: "robo" };
     }
@@ -380,7 +412,7 @@
       return comecar({ adv: "pessoa", sala, lado });
     }
 
-    return { estado, comecar, terminar, reenviar, retomar, servidor, procurar, registrarSala, minhasPartidas, entrarNoRanking, sairDoRanking, ranking, conferirPessoa };
+    return { estado, comecar, terminar, terminarSala, pendente, reenviar, retomar, servidor, procurar, registrarSala, minhasPartidas, entrarNoRanking, sairDoRanking, ranking, conferirPessoa };
   }
 
   const api = { VERSAO, VITORIA, DERROTA, POR_DIA, PRAZO, NO_RANKING, ESPERA, ENTRAR, ROBOS, semente, aplicar, teto, nivelDaPartida, modoDe, robo, partidaDe, montar, julgarCodigo, registroDe, conferirRegistro, resumirConferencia, classificar, criar };
