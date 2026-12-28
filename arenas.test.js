@@ -21,14 +21,6 @@ test("com 700 ou mais, a Lenda é a atual e nada fica bloqueado", () => {
   for (const n of [700, 915]) assert.deepEqual(A.caminho(n).map((a) => a.estado), ["alcancada", "alcancada", "alcancada", "alcancada", "alcancada", "atual"]);
 });
 
-test("a arena não cai no mês: vale o pico, e o que falta conta dos troféus de agora", () => {
-  assert.deepEqual(resumo(80, 360).slice(2, 5), ["Nacional:alcancada:0", "Continental:atual:0", "Mundial:bloqueada:420"]);
-});
-
-test("grupo mostrado: o pedido; sem pedido, o de mais troféus", () => {
-  const grupos = [{ gid: "a", trofeus: 30 }, { gid: "b", trofeus: 130 }, { gid: "c", trofeus: 130 }];
-  assert.equal(A.escolher(grupos, "a").gid, "a");
-  assert.equal(A.escolher(grupos).gid, "b");
-  assert.equal(A.escolher(grupos, "saiu").gid, "b");
-  assert.equal(A.escolher([]), null);
+test("a arena cai junto com os troféus do competitivo", () => {
+  assert.deepEqual(resumo(80).slice(0, 3), ["Várzea:atual:0", "Estadual:bloqueada:20", "Nacional:bloqueada:120"]);
 });

@@ -104,6 +104,8 @@
   function criar({ banco, pessoa, ler, guardar, marca, agora = Date.now }) {
     const servidor = () => agora() + (Number(ler("compRelogio", 0)) || 0);
     const falha = (r) => ({ ok: false, motivo: r.tentarDepois ? "rede" : "recusado" });
+    // O último total visto: o início e as Arenas abrem com ele, sem esperar o banco.
+    const lembrar = (uid, t) => guardar("compEu", { uid, t });
 
     async function estado() {
       const u = pessoa();
@@ -112,6 +114,7 @@
       const ruim = lido.find((r) => !r.ok);
       if (ruim) return falha(ruim);
       const [eu, jogo, ranking] = lido.map((r) => r.valor || null);
+      lembrar(u.uid, eu ? eu.t : 0);
       return { ok: true, uid: u.uid, eu, jogo, ranking, t: eu ? eu.t : 0, hoje: eu && eu.dia === Dia.numero(servidor()) ? eu.hoje : 0, aberta: Boolean(jogo && !jogo.r && servidor() < jogo.em + PRAZO) };
     }
 
@@ -123,6 +126,7 @@
       const { uid, eu } = s, n = (eu ? eu.n : 0) + 1, hojeAqui = Dia.numero(servidor());
       const jogo = { n, antes: s.t, adv, ...(adv === "pessoa" ? { sala, lado } : {}) };
       const feito = (em) => {
+        lembrar(uid, aplicar(s.t, "d"));
         const partida = adv === "robo" ? montar(uid, n, em, s.t) : { uid, n, em, antes: s.t, sala, lado };
         return { ok: true, partida };
       };
@@ -179,7 +183,7 @@
       if (!s.ok) return s;
       const { uid, eu, jogo } = s;
       if (!eu || !jogo || jogo.n !== p.n) return fim({ ok: false, motivo: "outra" });
-      const feito = (total, r = jogo.r) => fim({ ok: true, r, antes: jogo.antes, total });
+      const feito = (total, r = jogo.r) => { lembrar(uid, total); return fim({ ok: true, r, antes: jogo.antes, total }); };
       if (jogo.r) return feito(s.t);
       const r = p.r, total = r === "v" ? jogo.antes + VITORIA : r === "e" ? jogo.antes : eu.t;
       const registro = { n: jogo.n, em: jogo.em, antes: jogo.antes, r, versao: VERSAO, marca: marca(),

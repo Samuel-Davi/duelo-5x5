@@ -5,13 +5,11 @@
   const no = typeof require === "function" && typeof module !== "undefined";
   const T = raiz.Trofeus || (no ? require("./trofeus.js") : null);
 
-  // Da Várzea à Lenda. A arena vem do melhor momento do mês (pico); o que falta se conta dos troféus de agora.
-  function caminho(trofeus = 0, pico = trofeus) {
-    const atual = T.arenaDe(Math.max(trofeus, pico));
+  // Da Várzea à Lenda, pelos troféus do modo competitivo: a arena cai junto com eles.
+  function caminho(trofeus = 0) {
+    const atual = T.arenaDe(trofeus);
     return T.ARENAS.map((a) => ({ ...a, estado: a === atual ? "atual" : a.de < atual.de ? "alcancada" : "bloqueada", faltam: a.de > atual.de ? a.de - trofeus : 0 }));
   }
-  // Troféus são por grupo: o grupo pedido ou, sem pedido, o de mais troféus (o mesmo do início).
-  const escolher = (grupos, gid) => grupos.find((g) => g.gid === gid) || grupos.reduce((m, g) => (!m || g.trofeus > m.trofeus ? g : m), null);
 
   // ---------- Desenhos, em uma caixa de 320 x 130 ----------
   function s(tag, props, ...filhos) {
@@ -154,91 +152,66 @@
   const faltam = (n) => `${n === 1 ? "Falta" : "Faltam"} ${quantos(n)}`;
 
   // ---------- Tela ----------
-  function criar({ h, icone, cabeca, pagina, mostrar, avisar, quandoSair, limparEndereco, telaInicio, conta, botaoEntrar, aoTrocarConta, trofeus, meusGrupos, telaGrupos, telaTrofeus, barraDeTrofeus }) {
+  function criar({ h, icone, cabeca, pagina, mostrar, avisar, quandoSair, limparEndereco, telaInicio, conta, botaoEntrar, aoTrocarConta, competitivo, telaCompetir, barraDeTrofeus }) {
     // A placa na mureta do início, que leva até aqui.
     const botaoDoInicio = () => h("button", { class: "ar-atalho", type: "button", onclick: () => tela() }, traco("arenas"), h("span", null, "Arenas"));
 
-    // O que vai dentro da arena atual: quanto falta, ou por onde começar.
-    function daAtual(a, g) {
-      if (g) {
+    // O que vai dentro da arena atual: quanto falta, ou por onde começar. `t`: troféus, ou null sem conta.
+    function daAtual(a, t) {
+      if (t !== null) {
         const prox = T.ARENAS[T.ARENAS.findIndex((x) => x.nome === a.nome) + 1];
-        return [barraDeTrofeus({ mudou: 0, agora: g.trofeus, arena: a.nome }),
-          h("p", null, prox ? `${faltam(prox.de - g.trofeus)} para a arena ${prox.nome}.` : "Você chegou à arena mais alta."),
-          g.trofeus < a.de ? h("p", null, `Você está com ${quantos(g.trofeus)}, mas a arena não cai até o mês acabar.`) : null,
-          h("p", { class: "ar-mes" }, `Troféus de ${T.temporada(Date.now()).nome}. Todo mês recomeça na Várzea.`)];
+        return [barraDeTrofeus({ mudou: 0, agora: t, arena: a.nome }),
+          h("p", null, prox ? `${faltam(prox.de - t)} para a arena ${prox.nome}.` : "Você chegou à arena mais alta."),
+          h("button", { class: "acao", type: "button", onclick: telaCompetir }, "Jogar no Competir"),
+          h("p", { class: "ar-mes" }, "Os troféus de arena não zeram. A arena cai junto com eles.")];
       }
-      const porque = h("p", null, "Os troféus valem nas partidas ao vivo de um grupo.");
-      if (conta.atual()) return [porque, h("button", { class: "acao", type: "button", onclick: telaGrupos }, "Criar ou entrar num grupo")];
+      const porque = h("p", null, "Os troféus de arena valem nas partidas do modo Competir.");
       if (!conta.ligada) return [porque, h("p", null, "Abra o jogo pelo site para entrar.")];
       const retorno = h("p", { role: "status" });
       return [porque, botaoEntrar("acao", "Entrar com o Google", retorno), retorno];
     }
 
-    function passo(a, g) {
+    function passo(a, t) {
       const atual = a.estado === "atual", id = `ar-${a.de}`;
-      const estado = atual ? (g ? "Você está aqui" : "Você começa aqui") : a.estado === "alcancada" ? "Alcançada" : `Bloqueada. ${faltam(a.faltam)}`;
+      const estado = atual ? (t !== null ? "Você está aqui" : "Você começa aqui") : a.estado === "alcancada" ? "Alcançada" : `Bloqueada. ${faltam(a.faltam)}`;
       return h("li", { class: `ar-passo ${a.estado}`, "aria-current": atual ? "step" : null }, h("div", { class: "ar-quadro" }, h("div", { class: "ar-miolo" },
         h("div", { class: "ar-cena" }, desenho(a.nome), atual ? null : h("span", { class: "ar-selo" }, traco(a.estado === "bloqueada" ? "cadeado" : "visto"))),
         h("div", { class: "ar-dados" },
           h("div", { class: "ar-nome" }, h("h2", { tabindex: atual ? "-1" : null, "aria-describedby": id }, `Arena ${a.nome}`),
             h("p", { class: "ar-de" }, icone("trofeu"), h("span", { class: "so-leitor" }, "A partir de "), String(a.de), h("span", { class: "so-leitor" }, " troféus"))),
           h("p", { class: "ar-estado", id }, estado),
-          atual ? daAtual(a, g) : null))));
+          atual ? daAtual(a, t) : null))));
     }
 
-    function desenhar(grupos, gid, voltar) {
-      const total = h("p", { class: "ar-total" }), lista = h("ol", { class: "ar-caminho", reversed: true });
-      let g = escolher(grupos, gid);
-      const pintar = () => {
-        if (g) total.replaceChildren(icone("trofeu"), String(g.trofeus), h("span", { class: "so-leitor" }, " troféus"));
-        lista.replaceChildren(...caminho(g ? g.trofeus : 0, g ? g.pico : 0).reverse().map((a) => passo(a, g)));
-      };
-      const posicionar = () => lista.querySelector(".atual").scrollIntoView({ block: "center" });
-      const trocar = (e) => {
-        g = escolher(grupos, e.target.value);
-        pintar();
-        posicionar();
-        avisar(`Grupo ${g.nome}: ${quantos(g.trofeus)}, arena ${T.arenaDe(g.pico).nome}.`);
-      };
-      const deQuem = grupos.length > 1 ? h("label", { class: "ar-grupo" }, "Troféus no grupo", h("select", { onchange: trocar }, grupos.map((x) => h("option", { value: x.gid, selected: x === g }, x.nome))))
-        : g ? h("p", { class: "ar-grupo" }, "Troféus no grupo", h("b", null, g.nome)) : null;
-      pintar();
-      mostrar(h("div", { class: "tela sala ar-tela" }, h("div", { class: "ar-topo" }, cabeca("Arenas", voltar.fazer, voltar.rotulo, g ? total : null), deQuem), h("div", { class: "corpo" }, lista)));
-      aoTrocarConta(() => tela(gid));
+    function desenhar(t) {
+      const total = t === null ? null : h("p", { class: "ar-total" }, icone("trofeu"), String(t), h("span", { class: "so-leitor" }, " troféus"));
+      const lista = h("ol", { class: "ar-caminho", reversed: true }, caminho(t || 0).reverse().map((a) => passo(a, t)));
+      mostrar(h("div", { class: "tela sala ar-tela" }, h("div", { class: "ar-topo" }, cabeca("Arenas", telaInicio, "Início", total)), h("div", { class: "corpo" }, lista)));
+      aoTrocarConta(() => tela());
       // A tela abre na arena atual, e o leitor de tela começa por ela.
-      posicionar();
+      lista.querySelector(".atual").scrollIntoView({ block: "center" });
       lista.querySelector(".atual h2").focus({ preventScroll: true });
     }
 
-    // `gid`: veio do bloco da arena de um grupo, e é para lá que o voltar leva.
-    async function tela(gid) {
+    async function tela() {
       limparEndereco();
-      const eu = conta.atual(), voltar = gid ? { fazer: () => telaTrofeus(gid), rotulo: "Voltar ao grupo" } : { fazer: telaInicio, rotulo: "Início" };
-      if (!eu) return desenhar([], gid, voltar);
-      const topo = cabeca("Arenas", voltar.fazer, voltar.rotulo);
-      mostrar(pagina(topo, h("p", { class: "carregando", role: "status" }, "Carregando...")));
+      const eu = conta.atual();
+      if (!eu) return desenhar(null);
+      mostrar(pagina(cabeca("Arenas", telaInicio, "Início"), h("p", { class: "carregando", role: "status" }, "Carregando...")));
       let aqui = true;
       quandoSair(() => { aqui = false; });
-      aoTrocarConta(() => tela(gid));
-      try {
-        const mes = T.temporada(Date.now()), grupos = [];
-        for (const x of (await meusGrupos()).grupos) {
-          if (!aqui) return;
-          const meu = (await trofeus.abrir(x.gid, mes)).pessoas.get(eu.uid) || { trofeus: 0, pico: 0 };
-          grupos.push({ gid: x.gid, nome: x.nome, trofeus: meu.trofeus, pico: meu.pico });
-        }
-        if (aqui) desenhar(grupos, gid, voltar);
-      } catch (e) {
-        if (!aqui) return;
-        mostrar(pagina(cabeca("Arenas", voltar.fazer, voltar.rotulo), h("p", { class: "recado erro", role: "alert" }, e.motivo ? e.message : "Não deu certo agora. Confira a internet e tente de novo."),
-          h("button", { class: "acao", type: "button", onclick: () => tela(gid) }, "Tentar de novo")));
-      }
+      aoTrocarConta(() => tela());
+      const s = await competitivo.estado();
+      if (!aqui) return;
+      if (s.ok) return desenhar(s.t);
+      mostrar(pagina(cabeca("Arenas", telaInicio, "Início"), h("p", { class: "recado erro", role: "alert" }, "Não deu certo agora. Confira a internet e tente de novo."),
+        h("button", { class: "acao", type: "button", onclick: () => tela() }, "Tentar de novo")));
     }
 
     return { tela, botaoDoInicio, noInicio };
   }
 
-  const api = { caminho, escolher, criar };
+  const api = { caminho, desenho, criar };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.ArenasTela = api;
 })(typeof window !== "undefined" ? window : globalThis);

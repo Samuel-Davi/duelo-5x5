@@ -1,0 +1,22 @@
+/* Modo competitivo: a aba, o adversário antes da partida e os troféus no resultado. */
+.comp-quadro { background: var(--papel-claro); color: var(--tinta); clip-path: var(--corte); }
+.comp-cena { aspect-ratio: 320 / 130; }
+.comp-dados { display: grid; gap: 6px; padding: 10px 14px 14px; }
+.comp-nome { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.comp-nome h2 { min-width: 0; font: 800 1.6rem/1 var(--titulo); }
+.comp-total { flex: none; display: flex; align-items: center; gap: 6px; padding: 4px 10px 5px; background: var(--noite); color: var(--cartao); clip-path: var(--corte); font: 800 1.5rem/1 var(--titulo); font-variant-numeric: tabular-nums; }
+.comp-total .icone { width: 22px; height: 22px; }
+.comp-quadro .barra-trofeus { background: #c9d1cd; }
+.comp-hoje { text-align: center; font: 600 1.2rem/1.2 var(--titulo); }
+.comp-hoje:empty { display: none; }
+.comp-regra { font-size: .9rem; text-align: center; }
+
+.comp-rival { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 10px; padding: 10px 12px; background: var(--noite); color: var(--papel-claro); clip-path: var(--corte); text-align: center; font: 600 1.2rem/1.2 var(--titulo); }
+.comp-rival b { font-size: 1.45rem; overflow-wrap: anywhere; }
+.comp-rival p { flex-basis: 100%; margin: 0; }
+.selo-robo { padding: 2px 8px 3px; background: var(--cartao); color: var(--noite); clip-path: var(--corte); font: 800 1rem/1 var(--titulo); text-transform: uppercase; letter-spacing: .04em; }
+
+.comp-fim { display: grid; justify-items: center; gap: 6px; text-align: center; }
+.comp-placar { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; font: 800 1.6rem/1 var(--titulo); font-variant-numeric: tabular-nums; }
+.comp-placar b { font-size: 2.4rem; color: var(--cartao); }
+.comp-arena { font: 800 1.3rem/1.2 var(--titulo); }

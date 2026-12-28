@@ -82,7 +82,7 @@
   }
   // Barra de baixo. Chamar depois de `mostrar`; `atual` marca onde a pessoa está.
   function menu(atual) {
-    const itens = { jogar: ["bola", "Jogar", telaInicio], grupos: ["grupo", "Grupos", () => turma.telaGrupos()], retrospecto: ["placar", "Retrospecto", telaRetrospecto], ajuda: ["ajuda", "Como jogar", telaAjuda] };
+    const itens = { jogar: ["bola", "Jogar", telaInicio], competir: ["trofeu", "Competir", () => compTela.telaCompetir()], grupos: ["grupo", "Grupos", () => turma.telaGrupos()], retrospecto: ["placar", "Retrospecto", telaRetrospecto] };
     barra.replaceChildren(...Object.entries(itens).map(([k, [i, texto, abrir]]) => h("button", { type: "button", "aria-current": k === atual ? "page" : null, onclick: () => { limparEndereco(); abrir(); } }, icone(i), h("span", null, texto))));
     barra.hidden = false;
     raizDaPagina.classList.add("com-menu");
@@ -996,33 +996,21 @@
         ...(conta.ligada ? [botaoEntrar("entrar", "Entrar", retorno)] : []), botaoDeSom());
       return caixa;
     }
-    const arena = h("small"), total = h("b"), mes = window.Trofeus.temporada(Date.now()).nome;
-    let melhor = null;
-    const trofeusBtn = h("button", { class: "trofeus", type: "button", onclick: () => (melhor ? turma.telaTrofeus(melhor.gid) : turma.telaGrupos()) }, icone("trofeu"), total);
-    const pintar = (p) => {
-      melhor = p.gid ? p : null;
-      arena.textContent = melhor ? `Arena ${p.arena}` : "Sem grupo ainda";
-      total.textContent = melhor ? String(p.trofeus) : "0";
-      trofeusBtn.setAttribute("aria-label", melhor ? `${p.trofeus} troféus no grupo ${p.nome}. Ver o ranking` : "Troféus: entre em um grupo");
-      aoSaber(melhor);
+    // Os troféus de arena são os do modo Competir. O início abre com o último total visto e confere no banco.
+    const arena = h("small"), total = h("b");
+    const trofeusBtn = h("button", { class: "trofeus", type: "button", onclick: () => compTela.telaCompetir() }, icone("trofeu"), total);
+    const pintar = (t) => {
+      const nome = window.Trofeus.arenaDe(t).nome;
+      arena.textContent = `Arena ${nome}`;
+      total.textContent = String(t);
+      trofeusBtn.setAttribute("aria-label", `${t} troféus de arena. Abrir o Competir`);
+      aoSaber(nome);
     };
-    const guardada = ler("placa", null);
-    if (guardada && guardada.uid === eu.uid && guardada.mes === mes) pintar(guardada);
+    const guardado = ler("compEu", null);
+    if (guardado && guardado.uid === eu.uid) pintar(guardado.t);
     else { arena.textContent = "Minha conta"; trofeusBtn.setAttribute("aria-label", "Troféus"); }
     caixa.append(h("button", { class: "jogador", type: "button", "aria-label": `Minha conta: ${eu.nome}`, onclick: telaConta }, camisa, h("span", null, h("b", null, eu.nome), arena)), trofeusBtn, botaoDeSom());
-
-    // Os troféus são por grupo: a placa mostra o grupo em que a pessoa tem mais. Sem internet, fica o que já estava.
-    (async () => {
-      let p = { gid: null, trofeus: -1 };
-      for (const g of (await turma.meus()).grupos) {
-        if (!caixa.isConnected) return;
-        const x = (await trofeus.abrir(g.gid, window.Trofeus.temporada(Date.now()))).pessoas.get(eu.uid) || { trofeus: 0, pico: 0 };
-        if (x.trofeus > p.trofeus) p = { gid: g.gid, nome: g.nome, trofeus: x.trofeus, arena: window.Trofeus.arenaDe(x.pico).nome };
-      }
-      if (!caixa.isConnected || !conta.atual() || conta.atual().uid !== eu.uid) return;
-      guardar("placa", { uid: eu.uid, mes, ...p });
-      pintar(p);
-    })().catch(() => {});
+    competitivo.estado().then((s) => { if (s.ok && caixa.isConnected && conta.atual() && conta.atual().uid === s.uid) pintar(s.t); }, () => {});
     return caixa;
   }
 
@@ -1084,14 +1072,15 @@
     // O fundo é o cenário da arena que o topo escreve. Sem conta, sem grupo ou sem saber ainda, a Várzea.
     const cenario = Cena.ginasio(marca()), porArena = arenas.noInicio(cenario), inicial = window.Trofeus.ARENAS[0].nome;
     porArena(inicial);
-    const saberArena = (g) => porArena(g ? g.arena : inicial);
     const saberGrupo = (g) => noGrupo.replaceChildren(...(g && online ? [h("button", { class: "atalho", type: "button", onclick: () => aoVivo.telaCriar({ grupo: g.gid }) }, icone("trofeu"), h("span", null, "Desafiar o grupo"))] : []));
 
     mostrar(h("div", { class: "tela lobby" },
       h("div", { class: "campo-do-inicio" }, cenario,
         h("h1", { class: "so-leitor" }, "Duelo 5x5"),
-        placaDoJogador(retorno, (g) => { saberArena(g); saberGrupo(g); }), retorno,
+        placaDoJogador(retorno, porArena), retorno,
         arenas.botaoDoInicio(),
+        // "Como jogar" fica na mureta: a barra de baixo não cabe cinco lugares em 320 px.
+        h("button", { class: "quadrado ajuda-do-inicio", type: "button", "aria-label": "Como jogar", onclick: () => { limparEndereco(); telaAjuda(); } }, "?"),
         naQuadra,
         h("div", { class: "atalhos-do-inicio" }, turma.atalhoDoDia(retorno), noGrupo)),
       h("div", { class: "comando" },
@@ -1101,6 +1090,8 @@
         h("button", { class: "acao grande", type: "button", onclick: jogar }, "Jogar"))));
     menu("jogar");
     aoTrocarConta(telaInicio);
+    // O atalho "Desafiar o grupo" leva ao primeiro grupo da pessoa.
+    if (online && conta.atual()) turma.meus().then(({ grupos }) => { if (noGrupo.isConnected) saberGrupo(grupos[0]); }, () => {});
     aoVivo.avisarRevanche(revanche);
     aoVivo.avisarDesafios(desafios);
     listarDuelos((l) => novidades.replaceChildren(...(l.novas.length ? [listaDeDuelos("Novidades", l.novas)] : [])));
@@ -1134,11 +1125,11 @@
   }
 
   function telaAjuda() {
-    mostrar(pagina(cabeca("Como jogar", null, "", botaoDeSom()),
+    mostrar(pagina(cabeca("Como jogar", telaInicio, "Início", botaoDeSom()),
       h("p", null, "Você tem 20 segundos por sorteio para lembrar quem jogou naquele clube. Monte um time de cinco e dispute posição por posição."),
       h("section", { class: "bloco" }, listaDeRegras()),
       h("p", { class: "rodape" }, h("a", { href: "termos.html" }, "Termos de uso"), h("a", { href: "privacidade.html" }, "Privacidade"))));
-    menu("ajuda");
+    menu();
   }
 
   // ---------- Conta (opcional) ----------
@@ -1266,9 +1257,9 @@
       catch (e) { retornoApagar.textContent = e.message; }
       apagar.disabled = false;
     } }, "Apagar minha conta para sempre");
-    const guardada = ler("placa", null), minha = guardada && guardada.uid === eu.uid && guardada.gid ? guardada : null;
+    const guardado = ler("compEu", null), meus = guardado && guardado.uid === eu.uid ? guardado.t : 0;
     mostrar(pagina(cabeca("Minha conta", telaInicio),
-      h("div", { class: "cracha" }, h("span", { class: "peca", "aria-hidden": "true" }, Camisa.mini(CASA, 10)), h("div", null, h("b", null, eu.nome), h("p", null, minha ? `Arena ${minha.arena}, com ${vezes(minha.trofeus, "troféu", "troféus")}` : "Sem troféus ainda"))),
+      h("div", { class: "cracha" }, h("span", { class: "peca", "aria-hidden": "true" }, Camisa.mini(CASA, 10)), h("div", null, h("b", null, eu.nome), h("p", null, meus ? `Arena ${window.Trofeus.arenaDe(meus).nome}, com ${vezes(meus, "troféu", "troféus")}` : "Sem troféus ainda"))),
       h("p", null, "Seu histórico fica salvo aqui e aparece em qualquer aparelho em que você entrar."),
       h("label", { class: "rotulo" }, "Seu nome no jogo", nome),
       h("button", { class: "acao", type: "button", onclick: salvarNome }, "Salvar nome"), retorno,
@@ -1326,13 +1317,16 @@
   };
   const trofeus = window.Trofeus.criar({ banco, ler, guardar });
   const competitivo = window.Competitivo.criar({ banco, pessoa: () => conta.atual(), ler, guardar, marca: window.Trofeus.marcaDaBase });
-  const compTela = window.CompetitivoTela.criar({ h, icone, comp: competitivo, garantirTermos, iniciarComp, continuarComp });
+  // "Jogar contra o computador" da aba Competir, para quem não tem conta: as últimas escolhas de quem joga.
+  const jogarComputador = () => { const p = preferencias(); iniciar({ modo: "pc", nivel: p.nivel, pacote: p.pacote, disputa: disputaDaPartida(p), tipo: p.tipo, fama: p.fama }); };
+  const compTela = window.CompetitivoTela.criar({ h, icone, cabeca, pagina, mostrar, menu, conta, botaoEntrar, aoTrocarConta, quandoSair: (f) => aoSair.push(f), limparEndereco, ler, comp: competitivo, garantirTermos, iniciarComp, continuarComp, jogarComputador,
+    desenho: window.ArenasTela.desenho, barraDeTrofeus: (...x) => aoVivo.barraDeTrofeus(...x) });
   const assistir = window.AssistirTela.criar({ h, cabeca, pagina, botao, vestir, veste, mostrar, avisar, quandoSair: (f) => aoSair.push(f), aCada, ler, telaDuelos, conta, banco, bancoUrl: window.DUELO_BANCO, rotuloDe, vence, VAGA, desenharMaletas: (...x) => maletas.desenharMaletas(...x) });
   const turma = window.GruposTela.criar({ h, numero, cabeca, pagina, vazio, telaDeEntrada, Cena, medalha, barraDeTrofeus: (...x) => aoVivo.barraDeTrofeus(...x), mostrar, avisar, quandoSair: (f) => aoSair.push(f), ler, guardar, escolha, iniciar, retomar, telaInicio, limparEndereco, compartilhar, linkDe, quemDava, contestados,
-    quadraDe: (time) => Quadra.desenhar(h, naQuadra(R.escalar(time)), { compacta: true, forca: true, botao }), conta, banco, botaoEntrar, aoTrocarConta, garantirTermos, menu, icone, trofeus, jogarAoVivo: (gid) => aoVivo.telaCriar({ grupo: gid }), telaArenas: (gid) => arenas.tela(gid), avisarDesafios: (...x) => aoVivo.avisarDesafios(...x), avisarPartidas: assistir.partidas });
+    quadraDe: (time) => Quadra.desenhar(h, naQuadra(R.escalar(time)), { compacta: true, forca: true, botao }), conta, banco, botaoEntrar, aoTrocarConta, garantirTermos, menu, icone, trofeus, jogarAoVivo: (gid) => aoVivo.telaCriar({ grupo: gid }), avisarDesafios: (...x) => aoVivo.avisarDesafios(...x), avisarPartidas: assistir.partidas });
   const aoVivo = window.VivoTela.criar({ h, camisaDaCasa, vestir, botao, cabeca, pagina, entrada, Cena, icone, som, calmo, ICONES_DE, mostrar, avisar, quandoSair: (f) => aoSair.push(f), depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl: window.DUELO_BANCO, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS, PACOTES, DISPUTAS, EXPLICACAO, rotuloDe, deOnde, veste, semVelho, VAGA, CAMISA, mais, vence, vagasDe, anotar, trofeus, meusGrupos: turma.meus, telaTrofeus: turma.telaTrofeus, abrirMaletas: (sala) => maletasVivo.abrirSeFor(sala), maletas: () => maletasVivo, sinalDaPartida: assistir.sinal });
 
-  const arenas = window.ArenasTela.criar({ h, icone, cabeca, pagina, mostrar, avisar, quandoSair: (f) => aoSair.push(f), limparEndereco, telaInicio, conta, botaoEntrar, aoTrocarConta, trofeus, meusGrupos: turma.meus, telaGrupos: turma.telaGrupos, telaTrofeus: turma.telaTrofeus, barraDeTrofeus: aoVivo.barraDeTrofeus });
+  const arenas = window.ArenasTela.criar({ h, icone, cabeca, pagina, mostrar, avisar, quandoSair: (f) => aoSair.push(f), limparEndereco, telaInicio, conta, botaoEntrar, aoTrocarConta, competitivo, telaCompetir: () => compTela.telaCompetir(), barraDeTrofeus: aoVivo.barraDeTrofeus });
 
   const maletas = window.MaletasTela.criar({ h, botao, icone, Cena, Camisa, VAGA, NIVEIS, EXPLICACAO, som, mostrar, avisar, depois, ler, guardar, quadrado, marca, botaoDeSom, vence, mais, telaInicio, telaDuelos });
   const maletasVivo = window.MaletasVivoTela.criar({ h, icone, som, entrada, escolha, aoVivo, mostrar, avisar, quandoSair: (f) => aoSair.push(f), aCada, ler, guardar, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl: window.DUELO_BANCO, botaoEntrar, aoTrocarConta, garantirTermos, vence, EXPLICACAO, anotar, mesaDeJogo: maletas.mesaDeJogo, sinalDaPartida: assistir.sinal });

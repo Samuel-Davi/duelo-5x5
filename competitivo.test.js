@@ -178,6 +178,8 @@ test("começar grava a partida e desconta a derrota antes de mostrar o sorteio",
   assert.deepEqual(banco.pegar("comp/ana/jogo"), { n: 7, em: relogio.agora, antes: 140, adv: "robo" });
   assert.deepEqual(r.partida, { ...K.partidaDe(K.semente("ana", 7, relogio.agora), 140), uid: "ana", n: 7, em: relogio.agora, antes: 140 });
   assert.deepEqual(a.ler("comp"), { uid: "ana", n: 7, fase: "comecando" });
+  // O início mostra o total guardado, já com a derrota descontada.
+  assert.deepEqual(a.ler("compEu"), { uid: "ana", t: 115 });
 });
 
 test("vitória, derrota e empate chegam ao banco com o registro da partida", async () => {
@@ -197,6 +199,7 @@ test("vitória, derrota e empate chegam ao banco com o registro da partida", asy
     assert.equal(banco.pegar("comp/ana/jogo").r, reg.r);
     assert.equal(a.ler("compPendente"), undefined);
     assert.equal(a.ler("comp"), undefined);
+    assert.deepEqual(a.ler("compEu"), { uid: "ana", t: fim.total });
     vistos.add(reg.r);
     // Sem esperar o dia virar.
     banco.gravarEm("comp/ana/eu/hoje", 0);

@@ -1,6 +1,7 @@
 /* Caminho das arenas (arenas-tela.js) e a placa que leva até ele, na mureta do início. */
 .ar-atalho { position: absolute; z-index: 1; top: calc(var(--arquibancada) - 13px); right: 8px; display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px 0 10px; border: 0; background: var(--noite); color: var(--cartao); clip-path: var(--corte); font: 800 1.15rem/1 var(--titulo); }
 .ar-atalho .icone { width: 22px; height: 22px; }
+.ajuda-do-inicio { position: absolute; z-index: 1; top: calc(var(--arquibancada) - 13px); left: 8px; font: 800 1.5rem/1 var(--titulo); }
 .ar-atalho:focus-visible { outline: 2px solid var(--cartao); outline-offset: -5px; }
 
 /* O cenário da arena no início. A Várzea é de terra também na quadra. */
@@ -22,9 +23,6 @@
 .ar-topo { position: sticky; z-index: 3; top: 0; padding-top: env(safe-area-inset-top); background: var(--noite); }
 .ar-total { display: flex; align-items: center; gap: 6px; padding-right: 8px; color: var(--cartao); font: 800 1.5rem/1 var(--titulo); font-variant-numeric: tabular-nums; }
 .ar-total .icone, .ar-de .icone { width: 20px; height: 20px; }
-.ar-grupo { display: flex; align-items: center; gap: 10px; padding: 0 14px 8px; color: var(--papel); font: 600 1.15rem/1.2 var(--titulo); white-space: nowrap; }
-.ar-grupo b { min-width: 0; color: var(--papel-claro); font-weight: 800; white-space: normal; overflow-wrap: anywhere; }
-.ar-grupo select { flex: 1; min-width: 0; min-height: 44px; padding: 0 8px; border: 0; background: var(--papel-claro); color: var(--tinta); font: 600 1.2rem/1 var(--titulo); }
 
 /* Uma arena em cima da outra, ligadas pelo caminho: amarelo até onde a pessoa chegou, tracejado daí em diante. */
 .ar-passo { position: relative; min-width: 0; }

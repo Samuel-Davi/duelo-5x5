@@ -207,25 +207,21 @@
         const lista = T.classificar(atual.pessoas, g.membros), [campeao] = T.classificar(antes.pessoas, g.membros);
         const desafios = h("div"), partidas = h("div");
         const dias = Math.ceil((mes.fim - agora) / 86400000), nomeDe = (m) => m.nome[0].toUpperCase() + m.nome.slice(1);
-        const placa = passado ? `${nomeDe(mes)} já terminou` : `Troféus de ${mes.nome}. ${dias === 1 ? "Termina hoje" : `Faltam ${dias} dias`}`;
-        const eu = lista.find((x) => x.uid === uid()), i = eu ? T.ARENAS.findIndex((a) => a.nome === eu.arena) : -1, prox = i >= 0 && T.ARENAS[i + 1];
+        const placa = passado ? `${nomeDe(mes)} já terminou` : `Troféus do grupo em ${mes.nome}. ${dias === 1 ? "Termina hoje" : `Faltam ${dias} dias`}`;
         mostrar(pagina(cabeca(g.nome, telaGrupos, "Grupos"), abas(gid, "trofeus"),
-          lista.length ? classificacao(lista, (x) => [`${x.arena}. ${plural(x.v, "vitória", "vitórias")} e ${plural(x.d, "derrota", "derrotas")}`, x.trofeus, "troféus"], placa)
+          lista.length ? classificacao(lista, (x) => [`${plural(x.v, "vitória", "vitórias")} e ${plural(x.d, "derrota", "derrotas")}`, x.trofeus, "troféus"], placa)
             : vazio(passado ? "Ninguém jogou valendo troféus nesse mês." : "Ninguém jogou valendo troféus este mês. Comece você.", placa),
-          eu && !passado ? h("section", { class: "bloco minha-arena" }, icone("trofeu"), h("div", null, h("b", null, `Arena ${eu.arena}`), barraDeTrofeus({ mudou: 0, agora: eu.trofeus, arena: eu.arena }),
-            h("p", null, prox ? `Com ${prox.de} troféus você chega à arena ${prox.nome}.` : "Você está na arena mais alta."), botao("leve", "Ver todas as arenas", () => telaArenas(gid)))) : null,
-          eu || passado ? null : botao("acao segunda", "Ver as arenas", () => telaArenas(gid)),
           desafios, partidas,
           passado ? null : botao("acao grande", "Desafiar o grupo", () => jogarAoVivo(gid)),
           escolha("Temporada", "temporada", { atual: "Este mês", passada: "Mês passado" }, passado ? "passada" : "atual", (v) => telaTrofeus(gid, v === "passada", "temporada")),
           campeao && campeao.trofeus ? h("p", { class: "nota-local" }, `${nomeDe(anterior)} ficou com ${campeao.nome}: ${plural(campeao.trofeus, "troféu", "troféus")}.`) : null,
-          h("details", { class: "lembrar" }, h("summary", null, "Como funcionam os troféus"), h("ul", null,
+          h("details", { class: "lembrar" }, h("summary", null, "Como funcionam os troféus do grupo"), h("ul", null,
             h("li", null, "Valem as partidas ao vivo criadas para este grupo. Seu desafio aparece para todos, e o primeiro que aceitar joga. Também dá para mandar só o link."),
             h("li", null, `Vitória dá ${T.VITORIA} e derrota tira ${-T.DERROTA}. Vencer quem tem mais troféus rende até ${T.AJUSTE} a mais; vencer quem tem menos, até ${T.AJUSTE} a menos. Na derrota vale o mesmo ajuste.`),
             h("li", null, "Ninguém fica abaixo de zero. Quem some por duas rodadas perde, se o adversário encerrar a partida."),
             h("li", null, `Contam as ${T.POR_DIA} primeiras partidas do dia entre as mesmas duas pessoas.`),
-            h("li", null, "Todo mês recomeça do zero. A arena não cai até o mês acabar."),
-            h("li", null, `Arenas: ${T.ARENAS.map((a) => `${a.nome} (${a.de})`).join(", ")}.`)))));
+            h("li", null, "Todo mês recomeça do zero."),
+            h("li", null, "Estes são os troféus do grupo. Os de arena são os do modo Competir.")))));
         focarEm(focar);
         avisarDesafios(desafios, { grupos: [g], titulo: "Esperando adversário", ms: 5000 });
         avisarPartidas(partidas, gid, () => telaTrofeus(gid));
