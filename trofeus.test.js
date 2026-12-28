@@ -85,3 +85,34 @@ test("quem registra depois do outro não tenta gravar o que já está lá", asyn
   assert.equal(gravou.length, 1);
   assert.deepEqual(registrada, { a: "ana", b: "bia", em: t0 });
 });
+
+test("maletas e as outras partidas dividem o mesmo limite de 3 por dia", () => {
+  const dia = (n, sala = `s${n}`) => ({ sala, a: "ana", b: "bia", v: "a", em: t0 + n * 60000 });
+  const lista = [dia(1), dia(2, "s2_m"), dia(3), dia(4, "s4_m")];
+  const { mudou } = T.calcular(lista);
+  assert.deepEqual(lista.map((p) => mudou.get(p.sala).vale), [true, true, true, false]);
+});
+
+test("registro das maletas: lê a partida em malas, grava com _m e conta o vencedor", async () => {
+  const M = require("./maletas.js"), L = require("./maletas-vivo.js"), sala = "m".repeat(22), chave = L.chave(sala);
+  assert.equal(chave, `${sala}_m`);
+  assert.deepEqual([L.daChave(chave), L.daChave(sala), L.daChave(5)], [sala, null, null]);
+  // Uma partida inteira, ficando sempre com a primeira maleta.
+  const seg = { a: {}, b: {} }, jogo = { criada: 1, tema: "messitodosb", disputa: "forca", primeiro: "a", grupo: "g", gente: M.elenco("messitodosb"), jogadores: { a: { nome: "Ana", em: 1 }, b: { nome: "Bia", em: t0 } }, passos: [] };
+  for (let n = 0; n < L.JOGADAS; n++) {
+    if (n % 5) { seg.a[n] = `a${n}`; seg.b[n] = `b${n}`; }
+    const m = L.montar(sala, jogo, Object.fromEntries(Object.keys(seg.a).map((k) => [k, { a: seg.a[k], b: seg.b[k] }])), "a");
+    jogo.passos.push({ n, v: L.jogadaQualquer(m, n, () => 0), por: L.quemJoga("a", n), em: t0 + n });
+  }
+  const dados = { [`malas/${sala}/jogo`]: jogo, [`malas/${sala}/segredos`]: seg, [`malas/${sala}/donos`]: { a: "ana", b: "bia" }, [`malas/${sala}/jogo/jogadores/b/em`]: t0 };
+  const banco = {
+    ler: async (c, q) => (c === "trofeus/g" ? { ok: true, valor: dados.trofeus } : c in dados ? { ok: true, valor: dados[c] } : { ok: false, tentarDepois: false }),
+    gravar: async (m) => { dados.gravado = m; dados.trofeus = { [chave]: Object.values(m)[0] }; return { ok: true }; },
+  };
+  const t = T.criar({ banco, ler: (k, x) => x, guardar: () => {} });
+  await t.registrar("g", chave);
+  assert.deepEqual(dados.gravado, { [`trofeus/g/${chave}`]: { a: "ana", b: "bia", em: t0 } });
+  const { mudou } = await t.abrir("g", T.temporada(t0)), v = L.julgar(sala, jogo, seg);
+  assert.equal(mudou.get(chave).a > 0, v === "a");
+  assert.equal(mudou.get(chave).b > 0, v === "b");
+});

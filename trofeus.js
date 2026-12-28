@@ -1,12 +1,14 @@
 // Troféus das partidas ao vivo valendo por um grupo. Sem tela aqui.
 // O banco guarda só quem jogou, onde e quando (trofeus/{grupo}/{sala}). O vencedor é refeito em cada aparelho com as
 // respostas da sala, e os totais são recontados do começo do mês: ninguém consegue gravar o próprio número.
+// Nas maletas, `sala` é "<sala>_m" e a partida fica em malas/{sala} (ver maletas-vivo.js).
 (function (raiz) {
   "use strict";
   const no = typeof require === "function" && typeof module !== "undefined";
   const R = raiz.Regras || (no ? require("./regras.js") : null);
   const V = raiz.Vivo || (no ? require("./vivo.js") : null);
   const Dia = raiz.Dia || (no ? require("./dia.js") : null);
+  const L = raiz.MaletasVivo || (no ? require("./maletas-vivo.js") : null);
 
   const VITORIA = 30, DERROTA = -25, AJUSTE = 15, POR_DIA = 3;
   const ARENAS = [["Várzea", 0], ["Estadual", 100], ["Nacional", 200], ["Continental", 350], ["Mundial", 500], ["Lenda", 700]].map(([nome, de]) => ({ nome, de }));
@@ -61,7 +63,7 @@
     if (marca) return marca;
     let x = 0x811c9dc5;
     for (const mapa of [R.sorteios, R.clubes]) for (const [id, s] of mapa) for (const j of s.jogadores.values()) {
-      const t = `${id}${j.nome}${j.forca}${j.altura}${j.idade}${j.vagas}`;
+      const t = `${id}${j.nome}${j.forca}${j.altura}${j.idade}${j.nasc}${j.vagas}`;
       for (let i = 0; i < t.length; i++) x = Math.imul(x ^ t.charCodeAt(i), 0x01000193);
     }
     return (marca = (x >>> 0).toString(36));
@@ -72,19 +74,35 @@
 
   // Guardado no aparelho: trofeuV = { marca, v: { sala: vencedor } }, para não baixar a mesma partida duas vezes.
   function criar({ banco, ler, guardar }) {
+    // Várias leituras de uma vez: os valores, ou o motivo de não ter dado.
+    async function tudo(...caminhos) {
+      const r = await Promise.all(caminhos.map((c) => banco.ler(c)));
+      return r.every((x) => x.ok) ? { valores: r.map((x) => x.valor) } : { motivo: r.some((x) => !x.ok && x.tentarDepois) ? "rede" : "fora" };
+    }
+
     // Registra a partida que acabou. Tanto faz qual dos dois registra, e repetir não conta de novo.
     async function registrar(gid, sala) {
-      const caminho = `trofeus/${gid}/${sala}`, antes = await banco.ler(caminho);
+      const caminho = `trofeus/${gid}/${sala}`, mala = L.daChave(sala), antes = await banco.ler(caminho);
       // O outro jogador já registrou: gravar de novo só daria uma recusa.
       if (antes.ok && antes.valor) return;
-      const s = await banco.ler(`salas/${sala}`);
-      if (!s.ok) throw erro(s.tentarDepois ? "rede" : "fora");
-      const { donos, vivo } = s.valor;
-      const r = await banco.gravar({ [caminho]: { a: donos.a, b: donos.b, em: vivo.rodadas[0].inicio } });
+      const lido = await tudo(...(mala ? [`malas/${mala}/donos`, `malas/${mala}/jogo/jogadores/b/em`] : [`salas/${sala}`]));
+      if (lido.motivo) throw erro(lido.motivo);
+      const [donos, em] = mala ? lido.valores : [lido.valores[0].donos, lido.valores[0].vivo.rodadas[0].inicio];
+      const r = await banco.gravar({ [caminho]: { a: donos.a, b: donos.b, em } });
       if (r.ok) return;
       if (r.tentarDepois) throw erro("rede");
       const ja = await banco.ler(caminho);
       if (!ja.ok || !ja.valor) throw erro(!ja.ok && ja.tentarDepois ? "rede" : "fora");
+    }
+
+    // { v: "a" | "b" | "-" } de uma partida registrada, ou { caiu } sem internet.
+    async function julgar(sala) {
+      const mala = L.daChave(sala);
+      const lido = await tudo(...(mala ? [`malas/${mala}/jogo`, `malas/${mala}/segredos`] : [`salas/${sala}`]));
+      if (lido.motivo) return { caiu: lido.motivo === "rede" };
+      if (mala) return { v: L.julgar(mala, ...lido.valores) };
+      const res = V.julgar(lido.valores[0]);
+      return { v: res && (res.vencedor || "-") };
     }
 
     async function vencedores(salas) {
@@ -94,10 +112,9 @@
       // De seis em seis: um celular novo no grupo baixa o mês inteiro uma vez só.
       await Promise.all(Array.from({ length: 6 }, async () => {
         for (let sala; !caiu && (sala = faltam.pop());) {
-          const s = await banco.ler(`salas/${sala}`);
-          if (!s.ok && s.tentarDepois) caiu = true;
-          const res = s.ok && V.julgar(s.valor);
-          if (res) v[sala] = res.vencedor || "-";
+          const res = await julgar(sala);
+          if (res.caiu) caiu = true;
+          if (res.v) v[sala] = res.v;
         }
       }));
       guardar("trofeuV", { marca: marcaDaBase(), v: Object.fromEntries(Object.entries(v).slice(-2000)) });

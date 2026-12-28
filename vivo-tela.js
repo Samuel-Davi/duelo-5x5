@@ -3,7 +3,7 @@
   "use strict";
   const R = raiz.Regras, V = raiz.Vivo, T = raiz.Trofeus, Chamadas = raiz.Chamadas;
 
-  function criar({ h, camisaDaCasa, vestir, botao, cabeca, pagina, entrada, Cena, icone, som, calmo, ICONES_DE, mostrar, avisar, quandoSair, depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS, PACOTES, DISPUTAS, EXPLICACAO, rotuloDe, deOnde, veste, semVelho, VAGA, CAMISA, mais, vence, vagasDe, anotar, trofeus, meusGrupos, telaTrofeus, abrirMaletas }) {
+  function criar({ h, camisaDaCasa, vestir, botao, cabeca, pagina, entrada, Cena, icone, som, calmo, ICONES_DE, mostrar, avisar, quandoSair, depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS, PACOTES, DISPUTAS, EXPLICACAO, rotuloDe, deOnde, veste, semVelho, VAGA, CAMISA, mais, vence, vagasDe, anotar, trofeus, meusGrupos, telaTrofeus, abrirMaletas, maletas }) {
     const vivo = V.criar({ banco, pessoa: conta.atual, url: bancoUrl });
     const chamadas = Chamadas.criar({ banco, pessoa: conta.atual, agora: vivo.agoraServidor });
     const btn = (classe, texto, onclick) => h("button", { class: classe, type: "button", onclick }, texto);
@@ -47,12 +47,14 @@
       if (!TIPOS[pref.tipo]) pref.tipo = "epoca";
       if (!PACOTES[pref.pacote]) pref.pacote = "BR";
       pref.disputa = R.disputaDe(pref.disputa);
+      pref.fama = raiz.Maletas.famaDe(pref.fama);
       if (semVelho(pref.tipo) && pref.disputa === "velho") pref.disputa = "forca";
 
       if (!conta.atual()) {
         const retorno = h("p", { role: "status" });
         mostrar(tela(...entrada({ placa: "Ao vivo", titulo: "Jogar ao vivo", lados: ["Você", null], voltar: telaInicio, rotulo: "Início" },
-          [h("p", null, "Os dois veem o mesmo sorteio ao mesmo tempo, disputam os nomes e têm 20 segundos por rodada. Entre com o Google para criar uma sala."),
+          [h("p", null, pref.tipo === "maletas" ? "Cada um abre uma maleta por posição e fica com quem estiver dentro. Entre com o Google para criar uma sala."
+            : "Os dois veem o mesmo sorteio ao mesmo tempo, disputam os nomes e têm 20 segundos por rodada. Entre com o Google para criar uma sala."),
             conta.ligada ? null : h("p", null, "Abra o jogo pelo site para jogar ao vivo."), retorno],
           conta.ligada ? [botaoEntrar("acao grande", "Entrar com o Google", retorno)] : [])));
         aoTrocarConta((eu) => { if (eu) telaCriar(pref); });
@@ -60,12 +62,16 @@
       }
 
       const retorno = h("p", { role: "status" });
-      const disputas = h("div"), sorteiosDe = h("div");
+      const disputas = h("div"), sorteiosDe = h("div"), comoE = h("p"), mala = maletas().formulario(pref);
       const pintarDisputas = () => {
         const { velho, ...semIdade } = DISPUTAS;
         if (semVelho(pref.tipo) && pref.disputa === "velho") pref.disputa = "forca";
-        // A letra inicial usa a base inteira: não há pacote para escolher.
-        sorteiosDe.hidden = pref.tipo === "letra";
+        // A letra inicial usa a base inteira: não há pacote para escolher. As maletas têm tema e nível.
+        const deMaletas = pref.tipo === "maletas";
+        sorteiosDe.hidden = pref.tipo === "letra" || deMaletas;
+        mala.no.hidden = !deMaletas;
+        if (deMaletas) mala.mostrar();
+        comoE.textContent = deMaletas ? "Cinco rodadas, uma posição por vez. Cada um abre uma maleta e fica com quem estiver dentro." : "Cinco rodadas simultâneas de 20 segundos. Quem confirma um jogador primeiro fica com ele.";
         disputas.replaceChildren(escolha("Vence o time mais", "vivo-disputa", semVelho(pref.tipo) ? semIdade : { ...semIdade, velho }, pref.disputa, (v) => { pref.disputa = v; }, ICONES_DE.disputa));
       };
       sorteiosDe.append(escolha("Sorteios", "vivo-pacote", PACOTES, pref.pacote, (v) => { pref.pacote = v; }));
@@ -95,21 +101,24 @@
           retorno.textContent = "Para jogar ao vivo é preciso aceitar os termos atuais.";
           return;
         }
-        const r = await vivo.criarSala({ pacote: pref.tipo === "letra" ? "TODOS" : pref.pacote, disputa: pref.disputa, clube: pref.tipo === "clube", nome: conta.atual().nome, grupo: pref.grupo });
+        const deMaletas = pref.tipo === "maletas", grupo = pref.grupo;
+        const r = deMaletas ? await mala.criar(grupo) : await vivo.criarSala({ pacote: pref.tipo === "letra" ? "TODOS" : pref.pacote, disputa: pref.disputa, clube: pref.tipo === "clube", nome: conta.atual().nome, grupo });
         if (!r.ok) {
           criarBtn.disabled = false;
           retorno.textContent = r.motivo === "rede" ? "Sem conexão agora. Confira a internet e tente de novo." : "Não deu para criar a sala agora. Tente de novo.";
           return;
         }
-        guardar("vivoAberta", pref.grupo && aberta ? r.sala : null);
+        guardar("vivoAberta", grupo && aberta ? r.sala : null);
+        if (deMaletas) return maletas().irParaSala(r.sala, "a");
         irParaSala(r.sala, "a");
       });
 
       const folha = pagina(cabeca("Jogar ao vivo", telaInicio),
-        h("p", null, "Cinco rodadas simultâneas de 20 segundos. Quem confirma um jogador primeiro fica com ele."),
+        comoE,
         escolha("Cada sorteio traz", "vivo-tipo", TIPOS, pref.tipo, (v) => { pref.tipo = v; pintarDisputas(); }, ICONES_DE.tipo),
         disputas,
         sorteiosDe,
+        mala.no,
         vale);
       folha.append(h("div", { class: "pe preso" }, retorno, criarBtn));
       mostrar(folha);
@@ -895,7 +904,9 @@
         const retorno = h("p", { role: "alert" });
         caixa.replaceChildren(h("section", { class: "seus-duelos desafios" }, h("h2", null, titulo), h("ul", null, lista.map((d) => {
           const jogar = h("button", { type: "button", "aria-label": `Jogar contra ${d.nome}`, onclick: () => aceitar(d, retorno) }, "Jogar");
-          return h("li", { class: "novo" }, h("span", null, d.nome, h("small", null, `${vence(d.disputa)}. ${{ epoca: PACOTES[d.pacote], clube: `${PACOTES[d.pacote]}, só o clube`, letra: "Letra inicial" }[V.tipoDaSala(d)]}.${varios ? ` Grupo ${d.grupo}.` : ""}`)), jogar);
+          const tema = d.maletas && raiz.Maletas.temas.get(d.tema);
+          const deQue = d.maletas ? (tema ? `Maletas, ${tema.titulo}` : "Maletas") : { epoca: PACOTES[d.pacote], clube: `${PACOTES[d.pacote]}, só o clube`, letra: "Letra inicial" }[V.tipoDaSala(d)];
+          return h("li", { class: "novo" }, h("span", null, d.nome, h("small", null, `${vence(d.disputa)}. ${deQue}.${varios ? ` Grupo ${d.grupo}.` : ""}`)), jogar);
         })), retorno));
       }
       async function aceitar(d, retorno) {
@@ -903,17 +914,17 @@
         const travar = (sim) => { for (const b of caixa.querySelectorAll("button")) b.disabled = sim; };
         travar(true);
         retorno.textContent = "Entrando na sala...";
-        const r = (await garantirTermos()) ? await vivo.entrarSala(d.sala, conta.atual().nome) : { ok: false, motivo: "termos" };
+        const r = !(await garantirTermos()) ? { ok: false, motivo: "termos" } : d.maletas ? await maletas().entrar(d.sala) : await vivo.entrarSala(d.sala, conta.atual().nome);
         if (r.ok) {
           // Trocou de tela enquanto entrava: a tela inicial oferece voltar para a sala.
-          if (!aqui) return guardar("vivoSala", { sala: d.sala, uid: conta.atual().uid, em: Date.now() });
-          return irParaSala(d.sala, "b");
+          if (!aqui) return guardar(d.maletas ? "maletaSala" : "vivoSala", { sala: d.sala, uid: conta.atual().uid, em: Date.now() });
+          return d.maletas ? maletas().irParaDesafio(d.sala) : irParaSala(d.sala, "b");
         }
         if (!aqui) return;
         travar(false);
         // Dá tempo de ler o recado antes de a lista mudar.
         depois(4000, () => { entrando = false; olhar(); });
-        retorno.textContent = r.motivo === "termos" ? "Para jogar ao vivo é preciso aceitar os termos atuais." : r.motivo === "rede" ? "Sem conexão agora. Tente de novo." : `Outra pessoa aceitou o desafio de ${d.nome} antes.`;
+        retorno.textContent = r.motivo === "termos" ? "Para jogar ao vivo é preciso aceitar os termos atuais." : r.motivo === "rede" ? "Sem conexão agora. Tente de novo." : r.motivo === "versao" ? "Os jogadores das maletas mudaram. Recarregue a página e tente de novo." : `Outra pessoa aceitou o desafio de ${d.nome} antes.`;
       }
       aCada(ms, olhar);
       olhar();
@@ -972,7 +983,7 @@
       return sala ? btn("acao", "Voltar para a sala ao vivo", () => { history.replaceState(null, "", linkDe("v", sala)); abrirSala(sala); }) : null;
     }
 
-    return { barraDeTrofeus, telaCriar, abrirSala, voltarParaSala, avisarRevanche, avisarDesafios, reenviar };
+    return { barraDeTrofeus, contarTrofeus, caixaTrofeus, telaCriar, abrirSala, voltarParaSala, avisarRevanche, avisarDesafios, reenviar };
   }
 
   raiz.VivoTela = { criar };

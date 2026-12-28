@@ -58,3 +58,13 @@ test("retirar só chega depois de publicar terminar, e visitante não grava nada
   assert.equal((await C.criar({ banco, pessoa: () => null }).publicar(G, id("s"))).ok, false);
   assert.equal(feito.length, 2);
 });
+
+test("desafio de maletas: aparece com o modo e o tema, e sai da lista quando alguém entra", async () => {
+  const em = t0 - 5000, mala = (nome, x = {}) => ({ criada: t0 - 100, tema: "messitodosb", disputa: "antigo", grupo: G, jogadores: { a: { nome, em: t0 } }, ...x });
+  const n = nuvem({
+    [`chamadas/${G}`]: { bia: { sala: `${id("b")}_m`, em }, caio: { sala: `${id("c")}_m`, em }, davi: { sala: `${id("d")}_x`, em } },
+    [`malas/${id("b")}/jogo`]: mala("Bia"), [`malas/${id("c")}/jogo`]: mala("Caio", { jogadores: { a: { nome: "Caio" }, b: { nome: "Eva" } } }),
+  });
+  const lista = await C.criar({ banco: n.banco, pessoa: () => ({ uid: "eu" }), agora: () => t0 }).leitor(grupos)();
+  assert.deepEqual(lista, [{ gid: G, grupo: "Turma", sala: id("b"), maletas: true, nome: "Bia", disputa: "antigo", tema: "messitodosb", criada: t0 - 100 }]);
+});
