@@ -15,3 +15,8 @@
 .assistindo-antes { display: grid; gap: 10px; }
 .assistindo-antes h3 { font: 800 1.4rem/1 var(--titulo); }
 .assistindo-antes > div { display: grid; gap: 6px; }
+
+/* O olho no topo de quem joga: quantas pessoas estão assistindo. */
+.plateia-olho { display: inline-flex; flex: none; align-items: center; gap: 4px; margin-left: auto; padding-inline: 4px; font: 800 1.2rem/1 var(--titulo); }
+.plateia-olho[hidden] { display: none; }
+.plateia-olho .icone { width: 22px; height: 22px; }

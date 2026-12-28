@@ -18,6 +18,7 @@
     maleta: "M3 8h18v12H3zM9 8V4h6v4M3 13h18",
     mudo: "M3 9h4l6-5v16l-6-5H3zM17 9l5 6M22 9l-5 6",
     mudar: "M4 9h14l-4-5M20 15H6l4 5",
+    olho: "M2 12l5-6h10l5 6-5 6H7zM10 10h4v4h-4z",
     passar: "M5 4l8 8-8 8M13 4l8 8-8 8",
     pc: "M3 4h18v12H3zM8 21h8M12 16v5",
     placar: "M3 5h18v14H3zM12 5v14M7 10v4M17 10v4",

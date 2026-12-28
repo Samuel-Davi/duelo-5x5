@@ -31,8 +31,8 @@
     const eu = () => { const p = pessoa(); if (!p) throw erro("rede"); return p; };
     const entrada = (p, gid, convite) => ({ [`membros/${gid}/${p.uid}`]: { nome: p.nome, em: AGORA, ...(convite ? { convite } : {}) }, [`meus_grupos/${p.uid}/${gid}`]: "dentro" });
     const fora = (uid, gid) => ({ [`membros/${gid}/${uid}`]: null, [`meus_grupos/${uid}/${gid}`]: "saiu" });
-    // Quem sai leva junto o desafio que deixou aberto e o sinal de partida em andamento.
-    const saida = (uid, gid) => ({ ...fora(uid, gid), [`chamadas/${gid}/${uid}`]: null, [`assistir/${gid}/${uid}`]: null });
+    // Quem sai leva junto o desafio que deixou aberto, o sinal de partida em andamento e o que o liga à plateia.
+    const saida = (uid, gid) => ({ ...fora(uid, gid), [`chamadas/${gid}/${uid}`]: null, [`assistir/${gid}/${uid}`]: null, [`plateia_chaves/${gid}/${uid}`]: null });
 
     // Códigos dos grupos em que a pessoa está, com "geral" se participa do ranking geral.
     async function codigos() {
@@ -75,7 +75,12 @@
       return gid;
     }
     const entrarNoGeral = async () => { certo(await banco.gravar(entrada(eu(), GERAL)), "geral"); };
-    const sair = async (gid) => { certo(await banco.gravar(saida(eu().uid, gid)), "donoSai"); };
+    async function sair(gid) {
+      const uid = eu().uid;
+      // Se ficou um sinal de plateia, ele vai no mesmo pedido.
+      const r = await banco.ler(`plateia_chaves/${gid}/${uid}`), p = r.ok && r.valor;
+      certo(await banco.gravar({ ...saida(uid, gid), ...(p ? { [`plateia/${gid}/${p.sala}/${p.chave}`]: null } : {}) }), "donoSai");
+    }
 
     const novoConvite = (g) => { const convite = novoId(); return { [`grupos/${g.gid}/convite`]: convite, [`convites/${convite}`]: g.gid, [`convites/${g.convite}`]: null }; };
     async function trocarConvite(gid) { certo(await banco.gravar(novoConvite(await lerGrupo(gid))), "dono"); }
@@ -86,7 +91,7 @@
       // Se alguém entrar entre a leitura e o pedido, o banco recusa: lê de novo uma vez.
       for (let vez = 0; ; vez++) {
         const [g, membros] = await Promise.all([lerGrupo(gid), lerMembros(gid)]);
-        const r = await banco.gravar({ [`grupos/${gid}`]: null, [`convites/${g.convite}`]: null, [`placar/${gid}`]: null, [`times/${gid}`]: null, [`trofeus/${gid}`]: null, [`chamadas/${gid}`]: null, [`assistir/${gid}`]: null, ...Object.assign({}, ...Object.keys(membros).map((uid) => fora(uid, gid))) });
+        const r = await banco.gravar({ [`grupos/${gid}`]: null, [`convites/${g.convite}`]: null, [`placar/${gid}`]: null, [`times/${gid}`]: null, [`trofeus/${gid}`]: null, [`chamadas/${gid}`]: null, [`assistir/${gid}`]: null, [`plateia/${gid}`]: null, [`plateia_chaves/${gid}`]: null, ...Object.assign({}, ...Object.keys(membros).map((uid) => fora(uid, gid))) });
         if (r.ok) return;
         if (r.tentarDepois || vez) certo(r, "dono");
       }

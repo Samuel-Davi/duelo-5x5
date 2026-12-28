@@ -159,6 +159,7 @@
         mudandoTela = true;
         f();
         mudandoTela = false;
+        plateia.colar(document.getElementById("mesa"));
         if (!aviso.isConnected) document.getElementById("mesa").prepend(aviso);
         quandoSair(encerrar);
         aCada(200, tique);

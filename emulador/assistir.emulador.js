@@ -183,3 +183,125 @@ test("assistir: sair do grupo e apagar o grupo levam o sinal junto", async () =>
   await ana.grupos.apagar(gid);
   assert.equal(await admin.ler("assistir"), null);
 });
+
+// ---------- O olho: quantas pessoas estão assistindo ----------
+const chaveNova = () => novoId();
+const presencaDe = (gid, sala, uid, chave) => ({ [`plateia_chaves/${gid}/${uid}`]: { sala, chave }, [`plateia/${gid}/${sala}/${chave}`]: AGORA });
+const contar = (p, gid, sala) => p.lista.quantos(gid, sala)();
+
+test("olho: os dois jogadores contam quem assiste, sem saber quem é, e ninguém mais lê", async () => {
+  const { ana, bia, caio, gid, sala } = await partida();
+  assert.equal(await contar(ana, gid, sala), 0);
+  const p = caio.lista.presenca(gid, sala);
+  await p.marcar();
+  await p.marcar();
+  assert.equal(await contar(ana, gid, sala), 1);
+  assert.equal(await contar(bia, gid, sala), 1);
+  const lido = await passa(ler("bia", `plateia/${gid}/${sala}`), "jogadora lê os sinais");
+  assert.ok(!JSON.stringify(lido).includes("caio"), "nada ali diz quem é");
+  for (const quem of ["caio", "davi", null]) {
+    await recusa(ler(quem, `plateia/${gid}/${sala}`), `${quem} lê os sinais`);
+    await recusa(ler(quem, `plateia/${gid}`), `${quem} lê o grupo`);
+    await recusa(ler(quem, "plateia"), `${quem} lê tudo`);
+  }
+  for (const quem of ["ana", "bia", "davi", null]) {
+    await recusa(ler(quem, `plateia_chaves/${gid}/caio`), `${quem} lê o código de caio`);
+    await recusa(ler(quem, `plateia_chaves/${gid}`), `${quem} lê os códigos`);
+  }
+  await passa(ler("caio", `plateia_chaves/${gid}/caio`), "caio lê o próprio código");
+  await p.sair();
+  assert.equal(await contar(ana, gid, sala), 0);
+  assert.equal(await admin.ler("plateia"), null);
+  assert.equal(await admin.ler("plateia_chaves"), null);
+});
+
+test("olho: só membro do grupo grava o próprio sinal, uma vez por pessoa, com a hora do banco", async () => {
+  const { ana, gid, sala } = await partida();
+  const minha = chaveNova(), outra = chaveNova(), sinal = (c) => `plateia/${gid}/${sala}/${c}`, mapa = (u) => `plateia_chaves/${gid}/${u}`;
+  await recusa(juntos("davi", presencaDe(gid, sala, "davi", chaveNova())), "quem é de fora");
+  await recusa(juntos(null, presencaDe(gid, sala, "davi", chaveNova())), "visitante");
+  await recusa(juntos("ana", presencaDe(gid, sala, "ana", chaveNova())), "quem joga não é plateia");
+  await recusa(juntos("bia", presencaDe(gid, sala, "bia", chaveNova())), "quem joga não é plateia");
+  await recusa(juntos("caio", presencaDe(gid, sala, "davi", chaveNova())), "em nome de outra pessoa");
+  await recusa(por("caio", sinal(minha), AGORA), "sinal sem o código ligado à conta");
+  await passa(juntos("caio", presencaDe(gid, sala, "caio", minha)), "o sinal certo");
+  await recusa(por("caio", sinal(outra), AGORA), "segundo sinal com outro código");
+  await recusa(juntos("caio", presencaDe(gid, sala, "caio", outra)), "trocar de código deixando o sinal antigo contando");
+  await recusa(tirar("caio", mapa("caio")), "apagar o código e deixar o sinal");
+  await recusa(por("caio", sinal(minha), Date.now() + 86400000), "hora no futuro");
+  await recusa(por("caio", sinal(minha), { em: AGORA, nome: "<b>" }), "texto no sinal");
+  await recusa(por("caio", `plateia/${gid}/${sala}`, { [minha]: AGORA, [outra]: AGORA }), "gravar a plateia inteira");
+  await recusa(tirar("caio", `plateia/${gid}/${sala}`), "apagar a plateia");
+  await recusa(tirar("davi", sinal(minha)), "de fora tira o sinal");
+  await recusa(tirar("davi", mapa("caio")), "de fora tira o código");
+  await recusa(juntos("caio", { [mapa("caio")]: { sala, chave: "../x" }, [sinal(minha)]: null }), "código torto");
+  await recusa(juntos("caio", { [mapa("caio")]: { sala, chave: minha, nome: "caio" } }), "campo a mais");
+  assert.equal(await contar(ana, gid, sala), 1);
+  await passa(juntos("caio", { ...presencaDe(gid, sala, "caio", outra), [sinal(minha)]: null }), "trocar tirando o antigo");
+  assert.equal(await contar(ana, gid, sala), 1);
+});
+
+test("olho: só enquanto a partida do grupo corre", async () => {
+  const { ana, bia, caio, gid } = await turma();
+  const tentar = (sala) => juntos("caio", presencaDe(gid, sala, "caio", chaveNova()));
+  const esperando = (await ana.vivo.criarSala({ grupo: gid })).sala;
+  await recusa(tentar(esperando), "sala ainda esperando");
+  const amistoso = (await ana.vivo.criarSala({})).sala;
+  await bia.vivo.entrarSala(amistoso);
+  await ana.vivo.iniciarRodada(amistoso, 0);
+  await recusa(tentar(amistoso), "amistoso");
+  await recusa(tentar(novoId()), "sala inventada");
+  const outro = await ana.grupos.criarGrupo("Outra"), alheia = (await ana.vivo.criarSala({ grupo: outro })).sala;
+  await recusa(tentar(alheia), "sala de outro grupo");
+  await bia.vivo.entrarSala(esperando);
+  await ana.vivo.iniciarRodada(esperando, 0);
+  const p = caio.lista.presenca(gid, esperando);
+  await p.marcar();
+  assert.equal(await contar(ana, gid, esperando), 1);
+  await recusa(tirar("caio", `plateia/${gid}/${esperando}`), "quem assiste limpa a plateia");
+  await admin.por(`salas/${esperando}/vivo/estado`, "fim");
+  const [chave] = Object.keys(await admin.ler(`plateia/${gid}/${esperando}`));
+  await recusa(por("caio", `plateia/${gid}/${esperando}/${chave}`, AGORA), "renovar partida encerrada");
+  await ana.lista.limpar(gid, esperando);
+  assert.equal(await admin.ler("plateia"), null, "quem jogou limpa o que sobrou");
+});
+
+test("olho: nas maletas também, do segundo jogador até a última jogada", async () => {
+  const { ana, caio, gid } = await turma();
+  const s = novoId(), sala = `${s}_m`;
+  const semear = (jogadores, passos) => admin.por(`malas/${s}`, { donos: { a: "ana", b: "bia" }, jogo: { grupo: gid, jogadores, ...(passos ? { passos } : {}) } });
+  const tentar = () => juntos("caio", presencaDe(gid, sala, "caio", chaveNova()));
+  await semear({ a: { nome: "ana" } });
+  await recusa(tentar(), "ainda sem o segundo jogador");
+  await semear({ a: { nome: "ana" }, b: { nome: "bia" } });
+  await passa(tentar(), "com a partida correndo");
+  assert.equal(await contar(ana, gid, sala), 1);
+  await recusa(ler("caio", `plateia/${gid}/${sala}`), "quem assiste lê os sinais");
+  await recusa(juntos("bia", presencaDe(gid, sala, "bia", chaveNova())), "quem joga não é plateia");
+  await admin.por("plateia_chaves", null);
+  await admin.por(`malas/${s}/jogo/passos`, Array.from({ length: 25 }, () => ({ v: 0, por: "a", em: 1 })));
+  await recusa(tentar(), "depois da última jogada");
+  await ana.lista.limpar(gid, sala);
+  assert.equal(await admin.ler("plateia"), null);
+});
+
+test("olho: sair do grupo, ser removido e apagar o grupo levam o sinal junto", async () => {
+  const { ana, caio, gid, sala } = await partida();
+  await caio.lista.presenca(gid, sala).marcar();
+  await caio.grupos.sair(gid);
+  assert.equal(await admin.ler("plateia"), null, "saiu: o sinal vai junto");
+  assert.equal(await admin.ler("plateia_chaves"), null);
+  const { convite } = await admin.ler(`grupos/${gid}`);
+  await caio.grupos.entrar(convite);
+  const p = caio.lista.presenca(gid, sala);
+  await p.marcar();
+  await ana.grupos.remover(gid, "caio");
+  assert.equal(await admin.ler("plateia_chaves"), null, "removido: o que liga o sinal à conta some");
+  const [chave] = Object.keys(await admin.ler(`plateia/${gid}/${sala}`));
+  await recusa(por("caio", `plateia/${gid}/${sala}/${chave}`, AGORA), "removido renova o sinal");
+  await p.marcar();
+  await recusa(juntos("caio", presencaDe(gid, sala, "caio", chaveNova())), "removido entra de novo na plateia");
+  await ana.grupos.apagar(gid);
+  assert.equal(await admin.ler("plateia"), null);
+  assert.equal(await admin.ler("plateia_chaves"), null);
+});

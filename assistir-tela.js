@@ -1,8 +1,9 @@
 // Telas de assistir: "Jogando agora" no grupo e a partida de quem assiste. Recebe de jogo.js as ferramentas de tela.
-// Nada aqui grava na partida. O único que grava é o sinal de quem está jogando (`sinal`), usado por vivo-tela.js e maletas-vivo-tela.js.
+// Nada aqui grava na partida. Só se gravam dois sinais: o de quem joga (`sinal`, usado por vivo-tela.js e maletas-vivo-tela.js)
+// e o código, sem nome, de quem assiste, que os jogadores veem como um olho com a quantidade.
 (function (raiz) {
   "use strict";
-  const R = raiz.Regras, V = raiz.Vivo, A = raiz.Assistir, M = raiz.Maletas, L = raiz.MaletasVivo;
+  const R = raiz.Regras, V = raiz.Vivo, A = raiz.Assistir, M = raiz.Maletas, L = raiz.MaletasVivo, C = raiz.Chamadas;
   const OLHAR = 2000, LISTA = 5000, PARADA = 90000;
 
   function criar({ h, cabeca, pagina, botao, vestir, veste, mostrar, avisar, quandoSair, aCada, ler, telaDuelos, conta, banco, bancoUrl, rotuloDe, vence, VAGA, desenharMaletas }) {
@@ -48,8 +49,16 @@
     function assistir(sala, voltar) {
       const mala = L.daChave(sala), olhar = mala ? A.plateiaDeMaletas({ banco, rede }, mala) : A.plateia(cliente, sala);
       const area = h("div", { class: "pilha assistindo" }, h("p", { role: "status" }, "Abrindo a partida..."));
-      let pintado = "", mudou = Date.now(), parou = false, rodadaFalada = 0;
+      let pintado = "", mudou = Date.now(), parou = false, rodadaFalada = 0, presente = null, marcado = 0;
       mostrar(pagina(cabeca("Assistindo", voltar, "Grupo"), area));
+
+      // Conta na plateia só com a partida correndo; sem renovar (tela escondida, aparelho fechado), sai sozinha.
+      const sairDaPlateia = () => { if (presente) presente.sair(); presente = null; };
+      const estarNaPlateia = (gid) => {
+        if (!presente) { presente = lista.presenca(gid, sala); marcado = 0; }
+        if (Date.now() - marcado >= C.SINAL) { marcado = Date.now(); presente.marcar(); }
+      };
+      quandoSair(sairDaPlateia);
 
       const aviso = (texto, ...resto) => { pintado = ""; area.replaceChildren(h("p", { role: "status" }, texto), ...resto); };
       const voltarAoGrupo = () => btn("acao", "Voltar ao grupo", voltar);
@@ -129,8 +138,11 @@
         if (!visto.ok) {
           if (visto.rede) return aviso("Sem conexão agora. Tentando de novo...", voltarAoGrupo());
           parou = true;
+          sairDaPlateia();
           return aviso("Não deu para abrir esta partida.", voltarAoGrupo());
         }
+        const correndo = mala ? !visto.fim && Boolean(visto.jogo.jogadores.b) : visto.vivo.estado === "jogando";
+        if (correndo) estarNaPlateia((mala ? visto.jogo : visto.vivo).grupo); else sairDaPlateia();
         if (visto.fim) return resultadoDeMaletas(visto);
         if (!mala && visto.vivo.estado === "fim") return mostrarResultado(aqui);
         const chave = mala ? `${visto.feitas}` : JSON.stringify([visto.vivo.rodadas, visto.ids, Object.keys(visto.lances)]);
@@ -138,13 +150,33 @@
         // Os dois saíram e nada anda: para de pedir, para não gastar a internet de ninguém.
         else if (Date.now() - mudou > PARADA) {
           parou = true;
+          sairDaPlateia();
           aviso("A partida parou. Os jogadores saíram.", btn("acao segunda", "Olhar de novo", () => { parou = false; mudou = Date.now(); }), voltarAoGrupo());
         }
       });
     }
 
-    // Para as telas de quem joga: avisa o grupo de que esta partida está correndo.
-    const sinal = (sala) => A.sinalizar(lista, sala);
+    // Para as telas de quem joga: avisa o grupo de que esta partida está correndo e mostra o olho com quantos assistem.
+    function sinal(sala) {
+      const numero = h("span", { "aria-hidden": "true" }), texto = h("span", { class: "so-leitor" });
+      const olho = h("span", { class: "plateia-olho" }, raiz.Cena.icone("olho"), numero, texto);
+      let havia = 0;
+      olho.hidden = true;
+      const aviso = A.sinalizar(lista, sala), olhos = A.contar(lista, sala, (n) => {
+        const frase = n === 1 ? "1 pessoa assistindo" : `${n} pessoas assistindo`;
+        olho.hidden = !n;
+        numero.textContent = n || "";
+        texto.textContent = n ? frase : "";
+        if (n && !havia) avisar(frase);
+        havia = n;
+      });
+      return {
+        olhar(vivo, visivel) { aviso.olhar(vivo, visivel); olhos.olhar(vivo, visivel); },
+        parar() { aviso.parar(); olhos.parar(); },
+        // Cada fase da partida tem o seu cabeçalho: o olho vai para o que está à vista, antes do último botão.
+        colar(caixa) { const topo = caixa.querySelector(".topo-jogo"); if (topo) topo.insertBefore(olho, topo.lastElementChild); },
+      };
+    }
 
     return { partidas, assistir, sinal };
   }
