@@ -349,3 +349,16 @@ test("apagar a conta: não sobra vitrine nem torcida, e a conta não sai antes d
   await passa(tirar("ana", "torcida/ana"), "torcida");
   await passa(tirar("ana", "usuarios/ana"), "conta");
 });
+
+test("apagar a conta: o pedido único leva a torcida mandada, exista ela ou não", async () => {
+  // O mesmo pedido que conta.apagar monta com o registro da própria pessoa.
+  const pedido = async (u) => {
+    const { sala: s, chave } = await admin.ler(`plateia_chaves/${u.turma}/caio`);
+    return { [`plateia/${u.turma}/${s}/${chave}`]: null, [`plateia_chaves/${u.turma}/caio`]: null, "torcida/ana/caio": null, "torcida/caio": null, "vitrine/caio": null };
+  };
+  await passa(juntos("caio", await pedido(await seguindo())), "sem torcida mandada");
+  const u = await seguindo();
+  await passa(torcer("caio", "ana", torcida(u.turma, u.s, "caio")), "torcida");
+  await passa(juntos("caio", await pedido(u)), "com torcida mandada");
+  assert.equal(await admin.ler("torcida"), null);
+});

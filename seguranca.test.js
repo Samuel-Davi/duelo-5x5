@@ -104,3 +104,9 @@ test("banco.regras.json não tem caracteres invisíveis crus", () => {
   const crus = regras.split("\n").flatMap((l, i) => (/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(l) ? [i + 1] : []));
   assert.deepEqual(crus, []);
 });
+
+test("os termos que o jogo pede alcançam os que a transmissão exige", () => {
+  const pede = Number(/const TERMOS_V = (\d+);/.exec(fs.readFileSync(path.join(__dirname, "jogo.js"), "utf8"))[1]);
+  const exige = Number(/TERMOS = (\d+)/.exec(fs.readFileSync(path.join(__dirname, "assistir.js"), "utf8"))[1]);
+  assert.equal(pede, exige);
+});

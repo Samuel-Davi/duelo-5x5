@@ -268,7 +268,7 @@ async function comTudo() {
   const comp = { uid: "ana", n: 1 };
   const m = mundo(), a = m.aparelho({ local: { historico: ["x"], comp, compPendente: comp, compEu: { uid: "ana", t: 30 }, compConf: { ana: {} }, compArena: { ana: 400 } } });
   await a.conta.entrar();
-  Object.assign(m.nuvem, { meus_grupos: { ana: { geral: "saiu", ["g".repeat(22)]: "dentro" } }, grupos: { ["g".repeat(22)]: { nome: "Turma", dono: "bia" } }, diario: { ana: { 20811: 1, 20812: 1, 20815: 1 } }, pesquisa_aceite: { ana: { pid: "p".repeat(22), v: 1 } }, plateia_chaves: { ["g".repeat(22)]: { ana: { sala: "s".repeat(22), chave: "k".repeat(22) } } } });
+  Object.assign(m.nuvem, { meus_grupos: { ana: { geral: "saiu", ["g".repeat(22)]: "dentro" } }, grupos: { ["g".repeat(22)]: { nome: "Turma", dono: "bia" } }, diario: { ana: { 20811: 1, 20812: 1, 20815: 1 } }, pesquisa_aceite: { ana: { pid: "p".repeat(22), v: 1 } }, plateia_chaves: { ["g".repeat(22)]: { ana: { sala: "s".repeat(22), chave: "k".repeat(22), j: "bia" } } } });
   return { m, a, g: "g".repeat(22) };
 }
 test("apagar pede o login de novo, apaga todos os caminhos em um pedido e depois a conta", async () => {
@@ -280,6 +280,8 @@ test("apagar pede o login de novo, apaga todos os caminhos em um pedido e depois
   const c = Object.keys(mapas[0]);
   for (const x of ["comp/ana", "compRanking/ana", "fila/ana", "usuarios/ana", "historico/ana", "votos/ana", "diario/ana", "pesquisa_aceite/ana", `pesquisa/${"p".repeat(22)}`, `membros/${g}/ana`, `meus_grupos/ana/${g}`, "meus_grupos/ana/geral", `chamadas/${g}/ana`, `assistir/${g}/ana`, `plateia_chaves/${g}/ana`, `plateia/${g}/${"s".repeat(22)}/${"k".repeat(22)}`,
     ...[g, "geral"].flatMap((q) => [`placar/${q}/2973/ana`, `placar/${q}/2974/ana`, `times/${q}/20811/ana`, `times/${q}/20815/ana`, `times/${q}/${HOJE}/ana`])]) assert.ok(c.includes(x), x);
+  // A vitrine, a torcida recebida e a que a pessoa mandou para quem acompanhava.
+  for (const x of ["vitrine/ana", "torcida/ana", "torcida/bia/ana"]) assert.ok(c.includes(x), x);
   const ordem = m.chamadas.filter((x) => ["reautenticar", "apagarGoogle"].includes(x));
   assert.deepEqual(ordem, ["reautenticar", "apagarGoogle"]);
   assert.equal(a.conta.atual(), null);

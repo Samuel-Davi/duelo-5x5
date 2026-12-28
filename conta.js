@@ -147,11 +147,12 @@
         if (meus.length) throw erro("grupo", { grupos: meus.map(({ gid, nome }) => ({ gid, nome })) });
         // Hoje entra sempre: outra aba pode ter começado o desafio agora.
         const jogados = new Set([...Object.keys(dias).map(Number), Math.floor((Date.now() - 10800000) / 86400000)]);
-        const caminhos = [...["usuarios", "historico", "votos", "diario", "pesquisa_aceite", "comp", "compRanking", "fila"].map((x) => `${x}/${uid}`), ...dentro.map((g) => `membros/${g}/${uid}`)];
+        const caminhos = [...["usuarios", "historico", "votos", "diario", "pesquisa_aceite", "comp", "compRanking", "fila", "vitrine", "torcida"].map((x) => `${x}/${uid}`), ...dentro.map((g) => `membros/${g}/${uid}`)];
         if (R.ID.test(aceite.pid)) caminhos.push(`pesquisa/${aceite.pid}`);
         // O sinal de plateia que ficou para trás: só quem é dono do código sabe qual é.
         const gids = Object.keys(grupos), plateias = await lerTudo(gids.map((g) => `plateia_chaves/${g}/${uid}`));
-        plateias.forEach((p, i) => { if (p.chave) caminhos.push(`plateia/${gids[i]}/${p.sala}/${p.chave}`); });
+        // A torcida que esta pessoa mandou só é achada pelo mesmo registro: `j` é quem ela acompanhava.
+        plateias.forEach((p, i) => { if (p.chave) caminhos.push(`plateia/${gids[i]}/${p.sala}/${p.chave}`); if (p.j) caminhos.push(`torcida/${p.j}/${uid}`); });
         for (const g of gids) {
           caminhos.push(`meus_grupos/${uid}/${g}`, `chamadas/${g}/${uid}`, `assistir/${g}/${uid}`, `plateia_chaves/${g}/${uid}`);
           for (const d of jogados) caminhos.push(`times/${g}/${d}/${uid}`, `placar/${g}/${Math.floor((d + 3) / 7)}/${uid}`);
