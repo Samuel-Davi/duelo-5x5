@@ -6,7 +6,7 @@
   const segundos = (ms) => `${Math.round(ms / 1000)} s`;
   const plural = (n, um, muitos) => `${n} ${n === 1 ? um : muitos}`;
 
-  function criar({ h, numero, cabeca, pagina, vazio, telaDeEntrada, Cena, medalha, barraDeTrofeus, mostrar, avisar, quandoSair, ler, guardar, escolha, iniciar, retomar, telaInicio, limparEndereco, compartilhar, linkDe, quadraDe, quemDava, contestados, conta, banco, botaoEntrar, aoTrocarConta, garantirTermos, menu, icone, trofeus, jogarAoVivo, avisarDesafios }) {
+  function criar({ h, numero, cabeca, pagina, vazio, telaDeEntrada, Cena, medalha, barraDeTrofeus, mostrar, avisar, quandoSair, ler, guardar, escolha, iniciar, retomar, telaInicio, limparEndereco, compartilhar, linkDe, quadraDe, quemDava, contestados, conta, banco, botaoEntrar, aoTrocarConta, garantirTermos, menu, icone, trofeus, jogarAoVivo, avisarDesafios, telaArenas }) {
     const grupos = Grupos.criar(banco, conta.atual);
     const hoje = () => Dia.numero(Date.now());
     const uid = () => (conta.atual() || {}).uid || null;
@@ -213,7 +213,8 @@
           lista.length ? classificacao(lista, (x) => [`${x.arena}. ${plural(x.v, "vitória", "vitórias")} e ${plural(x.d, "derrota", "derrotas")}`, x.trofeus, "troféus"], placa)
             : vazio(passado ? "Ninguém jogou valendo troféus nesse mês." : "Ninguém jogou valendo troféus este mês. Comece você.", placa),
           eu && !passado ? h("section", { class: "bloco minha-arena" }, icone("trofeu"), h("div", null, h("b", null, `Arena ${eu.arena}`), barraDeTrofeus({ mudou: 0, agora: eu.trofeus, arena: eu.arena }),
-            h("p", null, prox ? `Com ${prox.de} troféus você chega à arena ${prox.nome}.` : "Você está na arena mais alta."))) : null,
+            h("p", null, prox ? `Com ${prox.de} troféus você chega à arena ${prox.nome}.` : "Você está na arena mais alta."), botao("leve", "Ver todas as arenas", () => telaArenas(gid)))) : null,
+          eu || passado ? null : botao("acao segunda", "Ver as arenas", () => telaArenas(gid)),
           desafios,
           passado ? null : botao("acao grande", "Desafiar o grupo", () => jogarAoVivo(gid)),
           escolha("Temporada", "temporada", { atual: "Este mês", passada: "Mês passado" }, passado ? "passada" : "atual", (v) => telaTrofeus(gid, v === "passada", "temporada")),

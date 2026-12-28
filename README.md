@@ -17,6 +17,7 @@ Jogar: https://samuel-davi.github.io/duelo-5x5/
 - `confronto.js`: retrospecto entre dois jogadores
 - `vivo.js`, `vivo-tela.js`, `vivo.css`: partidas ao vivo; `chamadas.js`: desafio aberto no grupo; `trofeus.js`: troféus do mês
 - `banco.regras.json`: regras de acesso do banco (publicadas à mão no console)
+- `arenas-tela.js`, `arenas.css`: o caminho das arenas, com as próximas bloqueadas
 - `quadra.js`, `quadra.css`, `imagem.js`: o time na quadra e a imagem para compartilhar
 - `camisa.js`: as camisas e os números, desenhados em código (página e imagem)
 - `telas.css`, `cena.js`, `som.js`: o visual de todas as telas, o ginásio e os ícones, os sons e a vibração
