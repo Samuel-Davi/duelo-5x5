@@ -3,7 +3,7 @@
 // e o código, sem nome, de quem assiste, que os jogadores veem como um olho com a quantidade.
 (function (raiz) {
   "use strict";
-  const R = raiz.Regras, V = raiz.Vivo, A = raiz.Assistir, M = raiz.Maletas, L = raiz.MaletasVivo, C = raiz.Chamadas;
+  const R = raiz.Regras, V = raiz.Vivo, A = raiz.Assistir, M = raiz.Maletas, L = raiz.MaletasVivo, C = raiz.Chamadas, Vit = raiz.Vitrine;
   const OLHAR = 2000, LISTA = 5000, PARADA = 90000;
 
   function criar({ h, cabeca, pagina, botao, vestir, veste, mostrar, avisar, quandoSair, aCada, ler, telaDuelos, conta, banco, bancoUrl, rotuloDe, vence, VAGA, desenharMaletas }) {
@@ -53,8 +53,10 @@
         pintado = chave;
         if (!achadas.length) return caixa.replaceChildren();
         caixa.replaceChildren(h("section", { class: "seus-duelos desafios" }, h("h2", null, "Jogando agora"), h("ul", null, achadas.map((p) => {
-          const quem = p.nomes.join(" x "), tipo = `${p.comp ? "Competir. " : ""}${p.maletas ? "Maletas. " : ""}`;
-          return h("li", { class: "novo" }, h("span", null, quem, h("small", null, `${tipo}Rodada ${p.rodada} de ${V.RODADAS}. ${vence(p.disputa)}.`)),
+          const quem = p.nomes.join(" x "), tipo = `${p.comp ? "Competir. " : ""}${p.treino ? "Treino. " : ""}${p.maletas ? "Maletas. " : ""}`;
+          // Robô do competitivo (e do treino), para ninguém pensar que é uma pessoa.
+          const robo = Vit.daChave(p.sala) && (p.comp || p.treino) ? [" ", h("span", { class: "selo-robo" }, "Robô")] : null;
+          return h("li", { class: "novo" }, h("span", null, quem, robo, h("small", null, `${tipo}Rodada ${p.rodada} de ${V.RODADAS}. ${vence(p.disputa)}.`)),
             h("button", { type: "button", "aria-label": `Assistir ${quem}`, onclick: () => assistir(gid, p, voltar) }, "Assistir"));
         }))));
       });
@@ -63,7 +65,8 @@
     // `gid`: o grupo por onde se assiste. `partida`: a linha da lista, com quem do grupo avisou que joga ali.
     function assistir(gid, partida, voltar) {
       const { sala } = partida, segue = (partida.de.find((d) => d.lado) || partida.de[0]).uid;
-      const mala = L.daChave(sala), olhar = mala ? A.plateiaDeMaletas({ banco, rede }, mala) : A.plateia(cliente, sala);
+      const mala = L.daChave(sala), vit = Vit.daChave(sala);
+      const olhar = vit ? A.plateiaDeVitrine(banco, segue, vit) : mala ? A.plateiaDeMaletas({ banco, rede }, mala) : A.plateia(cliente, sala);
       const area = h("div", { class: "pilha assistindo" }, h("p", { role: "status" }, "Abrindo a partida..."));
       let pintado = "", mudou = Date.now(), parou = false, rodadaFalada = 0, presente = null, marcado = 0;
       mostrar(pagina(cabeca("Assistindo", voltar, "Grupo"), area));
@@ -115,6 +118,44 @@
         avisar(`${foi} ${vez}.`);
       }
 
+      // ---------- Contra robô ou computador ----------
+      const nomesDaVitrine = (e) => [R.limparNome(e.nome, 24) || "Jogador", R.limparNome(e.rival.nome, 24) || "Computador"];
+      // Um item que não está na nossa lista entra como "a conferir", para a ficha não quebrar.
+      const itemDaVitrine = ({ v, s, n, x }) => ({ v, s, n: String(n), ...(x || !(R.sorteioDe(s) && R.sorteioDe(s).jogadores.has(n)) ? { x: 1 } : {}) });
+      function pintarNomesDaVitrine(e) {
+        const [nome, rival] = nomesDaVitrine(e), disputa = R.disputaDe(e.disputa);
+        const r = Math.max(0, e.rodadas.length - 1), rotulo = (x) => (x && R.sorteioDe(x.s) ? rotuloDe(R.sorteioDe(x.s)) : "");
+        const resposta = (i) => {
+          const x = e.rodadas[i], a = x && x.a;
+          const item = a && a.v ? itemDaVitrine({ ...a, s: x.s }) : null;
+          return h("ul", { class: "assistindo-lados um" }, h("li", null, h("span", { class: "dono" }, nome), item ? botao(R.FORMACAO.indexOf(item.v), veste(item)) : null,
+            ...(a ? escolha(item ? { item } : { motivo: a.m }, disputa) : [h("em", null, "Pensando...")])));
+        };
+        const atual = e.rodadas[r], s = atual && R.sorteioDe(atual.s);
+        const antigas = Array.from({ length: r }, (_, i) => r - 1 - i).filter((i) => e.rodadas[i]);
+        area.replaceChildren(
+          h("h2", { class: "assistindo-quem" }, `${nome} x ${rival}`),
+          h("p", { class: "assistindo-rodada" }, `Rodada ${r + 1} de ${V.RODADAS}. ${vence(disputa)}.`),
+          s ? h("div", { class: "maquina" }, vestir(s, { emPe: true, n: r + 1 }).caixa, h("p", null, rotuloDe(s))) : h("p", null, "A partida vai começar."),
+          s ? resposta(r) : null,
+          h("p", { class: "assistindo-rodada" }, `O time de ${rival} só aparece no fim.`),
+          antigas.length ? h("section", { class: "assistindo-antes" }, h("h3", null, "Rodadas encerradas"), antigas.map((i) => h("div", null, h("p", null, `Rodada ${i + 1}: ${rotulo(e.rodadas[i])}`), resposta(i)))) : null,
+        );
+        if (s && rodadaFalada !== r + 1) { rodadaFalada = r + 1; avisar(`Rodada ${r + 1}. ${rotuloDe(s)}`); }
+      }
+      function resultadoDaVitrine(e) {
+        const [nome, rival] = nomesDaVitrine(e), lado = (q, quem) => ({ nome: quem, time: e.times[q].j.map(itemDaVitrine), tempo: e.times[q].t });
+        telaDuelos({ modo: "assistindo", neutro: true, eu: lado("a", nome), rival: lado("b", rival), disputa: e.disputa, pacote: e.pacote,
+          clube: Boolean(e.clube), ids: e.rodadas.filter(Boolean).map((x) => x.s), acoes: () => [voltarAoGrupo()] }, false);
+      }
+      // Quem jogava ainda renova o aviso? Então só está pensando.
+      const vigia = C.criarVigia();
+      async function aindaAvisa() {
+        const r = await banco.ler(`assistir/${gid}/${segue}`);
+        if (!r.ok) return r.tentarDepois;
+        return Boolean(r.valor && r.valor.sala === sala && vigia(segue, r.valor.em, cliente.agoraServidor()));
+      }
+
       // Uma escolha revelada: o nome e a nota, ou por que a vaga ficou vazia.
       const escolha = (res, disputa) => (res.item
         ? [h("strong", null, res.item.n), h("b", null, R.ficha(res.item, disputa).texto)]
@@ -151,11 +192,24 @@
         if (parou) return;
         const visto = await olhar();
         if (!aqui()) return;
+        const acabar = (texto) => { parou = true; sairDaPlateia(); aviso(texto, voltarAoGrupo()); };
         if (!visto.ok) {
           if (visto.rede) return aviso("Sem conexão agora. Tentando de novo...", voltarAoGrupo());
-          parou = true;
-          sairDaPlateia();
-          return aviso("Não deu para abrir esta partida.", voltarAoGrupo());
+          return acabar(visto.sumiu ? "A partida acabou." : "Não deu para abrir esta partida.");
+        }
+        if (vit) {
+          const e = visto.estado;
+          if (e.fim) {
+            sairDaPlateia();
+            if (e.fim === "saiu") return acabar(`${nomesDaVitrine(e)[0]} saiu da partida.`);
+            if (!e.times) return acabar("A partida acabou.");
+            return resultadoDaVitrine(e);
+          }
+          estarNaPlateia();
+          const chave = JSON.stringify([e.rodadas, e.maletas]);
+          if (chave !== pintado) { pintarNomesDaVitrine(e); pintado = chave; mudou = Date.now(); }
+          else if (Date.now() - mudou > PARADA && !(await aindaAvisa()) && aqui()) acabar("A partida parou. Quem jogava saiu.");
+          return;
         }
         const correndo = mala ? !visto.fim && Boolean(visto.jogo.jogadores.b) : visto.vivo.estado === "jogando";
         if (correndo) estarNaPlateia(); else sairDaPlateia();
@@ -172,20 +226,29 @@
       });
     }
 
+    // O olho no topo de quem joga: quantas pessoas estão assistindo.
+    function olho() {
+      const numero = h("span", { "aria-hidden": "true" }), texto = h("span", { class: "so-leitor" });
+      const caixa = h("span", { class: "plateia-olho" }, raiz.Cena.icone("olho"), numero, texto);
+      let havia = 0;
+      caixa.hidden = true;
+      return {
+        mostrar(n) {
+          const frase = n === 1 ? "1 pessoa assistindo" : `${n} pessoas assistindo`;
+          caixa.hidden = !n;
+          numero.textContent = n || "";
+          texto.textContent = n ? frase : "";
+          if (n && !havia) avisar(frase);
+          havia = n;
+        },
+        // Cada fase da partida tem o seu cabeçalho: o olho vai para o que está à vista, antes do último botão.
+        colar(onde) { const topo = onde && onde.querySelector(".topo-jogo"); if (topo) topo.insertBefore(caixa, topo.lastElementChild); },
+      };
+    }
+
     // Para as telas de quem joga: avisa os grupos de que esta partida está correndo e mostra o olho com quantos assistem.
     function sinal(sala, lado) {
-      const numero = h("span", { "aria-hidden": "true" }), texto = h("span", { class: "so-leitor" });
-      const olho = h("span", { class: "plateia-olho" }, raiz.Cena.icone("olho"), numero, texto);
-      let havia = 0;
-      olho.hidden = true;
-      const aviso = A.transmitir({ banco, pessoa: conta.atual, sala, lado }), olhos = A.contar(lista, sala, aviso.grupos, (n) => {
-        const frase = n === 1 ? "1 pessoa assistindo" : `${n} pessoas assistindo`;
-        olho.hidden = !n;
-        numero.textContent = n || "";
-        texto.textContent = n ? frase : "";
-        if (n && !havia) avisar(frase);
-        havia = n;
-      });
+      const marca = olho(), aviso = A.transmitir({ banco, pessoa: conta.atual, sala, lado }), olhos = A.contar(lista, sala, aviso.grupos, marca.mostrar);
       return {
         olhar(vivo, visivel) {
           if (!vivo) return;
@@ -193,12 +256,46 @@
           olhos.olhar(vivo.estado, visivel);
         },
         parar() { aviso.parar(); olhos.parar(); },
-        // Cada fase da partida tem o seu cabeçalho: o olho vai para o que está à vista, antes do último botão.
-        colar(caixa) { const topo = caixa.querySelector(".topo-jogo"); if (topo) topo.insertBefore(olho, topo.lastElementChild); },
+        colar: marca.colar,
       };
     }
 
-    return { partidas, assistir, sinal, linhaDeAssistir };
+    // O mesmo para as partidas contra robô ou computador, que vão para a vitrine. `aindaJoga()`: se ela continua aberta neste aparelho.
+    function sinalDeVitrine(cod, aindaJoga) {
+      const sala = Vit.chave(cod), marca = olho();
+      const aviso = A.transmitir({ banco, pessoa: conta.atual, sala }), olhos = A.contar(lista, sala, aviso.grupos, marca.mostrar);
+      const gravador = Vit.criar({ banco, pessoa: conta.atual, pode: aviso.comGrupos });
+      let terminando = false, aberto = true, insistiu = Date.now();
+      const desligar = () => { aberto = false; clearInterval(relogio); };
+      const parar = () => { if (!aberto) return; desligar(); aviso.parar(); olhos.parar(); };
+      // Um relógio só, que não morre quando a tela da partida troca.
+      const relogio = setInterval(() => {
+        if (!terminando && !aindaJoga()) return parar();
+        if (document.hidden) return;
+        if (Date.now() - insistiu >= C.SINAL) { insistiu = Date.now(); gravador.insistir(); }
+        // O grupo só fica sabendo depois que a partida está no banco.
+        if (!gravador.confirmado(cod)) return;
+        aviso.olhar("jogando", true);
+        olhos.olhar("jogando", true);
+      }, 1000);
+      return {
+        aberto: () => aberto,
+        mudou(estado) { if (aberto && estado) gravador.publicar(cod, estado); },
+        // A partida acabou, mas o resultado ainda está sendo mostrado.
+        terminar() { terminando = true; },
+        acabar(estado) {
+          if (!aberto) return;
+          if (estado) gravador.publicar(cod, estado);
+          desligar();
+          aviso.olhar("fim");
+          olhos.olhar("fim");
+        },
+        parar,
+        colar: marca.colar,
+      };
+    }
+
+    return { partidas, assistir, sinal, sinalDeVitrine, linhaDeAssistir };
   }
 
   raiz.AssistirTela = { criar };

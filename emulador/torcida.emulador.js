@@ -89,6 +89,42 @@ test("vitrine: formato fechado", async () => {
   await recusa(mostrar("ana", "curto", nomeada()), "código curto");
 });
 
+test("vitrine: o que o jogo monta de verdade passa em todos os passos", async () => {
+  await turmas();
+  const Vit = require("../vitrine.js"), R = require("../regras.js"), K = require("../competitivo.js");
+  const passo = async (P, nome, fim) => passa(mostrar("ana", P.vitrine, { ...Vit.deNomes(P, { nome: "ana", fim }), em: AGORA }), `${nome} ${JSON.stringify(P.rival.time)}`);
+  const jogar = async (P, rotulo) => {
+    for (let r = 0; r < R.RODADAS; r++) {
+      Object.assign(P, { rodada: r, atual: P.ids[r], fase: "girar" });
+      await passo(P, `${rotulo} girando ${r}`);
+      P.fase = "jogando";
+      await passo(P, `${rotulo} jogando ${r}`);
+      const s = R.sorteioDe(P.atual), livres = R.vagasLivres(P.time);
+      const j = [...s.jogadores.values()].find((x) => x.vagas.some((v) => livres.includes(v)) && !P.time.some((y) => y.n === x.nome));
+      P.fase = "resposta";
+      const escolhido = r === 2 || !j ? null : { v: j.vagas.find((v) => livres.includes(v)), s: P.atual, n: j.nome };
+      if (escolhido) P.time.push(escolhido);
+      Vit.anotar(P, escolhido);
+      await passo(P, `${rotulo} resposta ${r}`);
+    }
+    await passo(P, `${rotulo} saiu`, "saiu");
+    await passo(P, `${rotulo} fim sem times`, "semTimes");
+    await passo(P, `${rotulo} fim`, "acabou");
+  };
+  const base = (extra) => ({ vitrine: novoId(), criada: Date.now(), trocou: false, time: [], historico: [], tempo: 12345.6, passou: false, ...extra });
+  for (const tipo of ["epoca", "clube", "letra"]) {
+    for (let i = 0; i < 3; i++) {
+      const nova = tipo === "letra" ? R.sortearLetras(Math.random, []) : R.sortear(i % 2 ? "EU" : "BR", Math.random, [], [], tipo === "clube");
+      const rival = R.montarComputador(nova.ids, "dificil", Math.random, "alto");
+      await jogar(base({ modo: "pc", nivel: "dificil", disputa: "alto", ids: nova.ids, reserva: nova.reserva, pacote: i % 2 ? "EU" : "BR", rival }), `${tipo} contra o computador`);
+    }
+  }
+  for (let i = 0; i < 6; i++) {
+    const p = K.partidaDe(`prova:${i}:${Math.random()}`, i * 300);
+    await jogar(base({ modo: "comp", treino: i % 2 === 1, nivel: p.nivel, disputa: p.disputa, pacote: p.pacote, ids: p.ids, reserva: p.reserva, rival: p.rival }), `competitivo ${i}`);
+  }
+});
+
 // ---------- Aviso ----------
 test("aviso: entre duas pessoas vai a todos os grupos quando as duas aceitaram os termos novos", async () => {
   const t = await turmas(), s = await sala(t);

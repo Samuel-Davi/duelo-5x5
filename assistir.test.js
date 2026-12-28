@@ -349,3 +349,45 @@ test("presença: quem segue um jogador grava o j, e leva a torcida que mandou ao
   await p.sair();
   assert.deepEqual(banco.gravados.at(-1), { [`plateia/${G}/${S1}/${chave}`]: null, [`plateia_chaves/${G}/caio`]: null, "torcida/ana/caio": null });
 });
+
+// ---------- Vitrine ----------
+const COD = "c".repeat(22), VIT = `${COD}_s`;
+const vitrine = (extra = {}) => ({ tipo: "nomes", criada: 3, nome: "Ana", rival: { nome: "Zé Prancheta", robo: true, nivel: 60 }, disputa: "alto", comp: "vale", rodadas: [{ s: "fla19", a: { m: "tempo" } }, { s: "san00" }], ...extra });
+const bancoDaVitrine = (v) => falso({ [`assistir/${G}`]: { ana: { sala: VIT, em: 1000 } }, [`vitrine/ana/${COD}`]: v });
+
+test("lista: a partida de vitrine aparece com o robô, o tipo e a rodada", async () => {
+  assert.deepEqual(await lista(bancoDaVitrine(vitrine())).leitor(G)(), [{ sala: VIT, nomes: ["Ana", "Zé Prancheta"], rodada: 2, disputa: "alto", de: [{ uid: "ana" }], comp: true }]);
+  const treino = (await lista(bancoDaVitrine(vitrine({ comp: "treino" }))).leitor(G)())[0];
+  assert.deepEqual([treino.treino, treino.comp], [true, undefined]);
+  const pc = (await lista(bancoDaVitrine(vitrine({ comp: undefined, tipo: "maletas", rodadas: undefined, rival: { nome: "Computador", robo: true } }))).leitor(G)())[0];
+  assert.deepEqual(pc, { sala: VIT, nomes: ["Ana", "Computador"], rodada: 1, disputa: "alto", de: [{ uid: "ana" }], maletas: true });
+});
+
+test("lista: vitrine encerrada, sumida ou torta fica de fora", async () => {
+  for (const v of [vitrine({ fim: "saiu" }), vitrine({ fim: "acabou" }), undefined, { tipo: "outro" }]) assert.deepEqual(await lista(bancoDaVitrine(v)).leitor(G)(), []);
+});
+
+test("plateia da vitrine: o estado arrumado; sumiu depois de vista, a partida acabou", async () => {
+  const banco = bancoDaVitrine(vitrine({ rodadas: { 1: { s: "san00" } } })), olhar = A.plateiaDeVitrine(banco, "ana", COD);
+  let r = await olhar();
+  assert.deepEqual([r.ok, r.estado.rodadas], [true, [null, { s: "san00" }]]);
+  banco.dados[`vitrine/ana/${COD}`] = undefined;
+  assert.deepEqual(await olhar(), { ok: false, rede: false, sumiu: true });
+  banco.dados[`vitrine/ana/${COD}`] = { erro: "rede" };
+  assert.deepEqual(await olhar(), { ok: false, rede: true, sumiu: false });
+  assert.deepEqual(await A.plateiaDeVitrine(bancoDaVitrine(undefined), "ana", COD)(), { ok: false, rede: false, sumiu: false });
+});
+
+test("aviso da vitrine: só com os termos novos, sem lado", async () => {
+  const j = jogador({ sala: VIT, lado: null });
+  await j.olhar("jogando", true, null);
+  assert.deepEqual(j.banco.gravados, [avisos([G, G2], { sala: VIT, em: AGORA })]);
+  assert.equal(await j.t.comGrupos(), true);
+  const velho = jogador({ sala: VIT, lado: null, eu: { termos: 6 } });
+  await velho.olhar("jogando", true, G);
+  assert.deepEqual([velho.banco.gravados, await velho.t.comGrupos()], [[], false]);
+  assert.equal(await jogador({ sala: VIT, eu: { fechada: true } }).t.comGrupos(), false);
+  const sozinho = jogador({ sala: VIT });
+  sozinho.banco.dados["meus_grupos/ana"] = { geral: "dentro" };
+  assert.equal(await sozinho.t.comGrupos(), false);
+});

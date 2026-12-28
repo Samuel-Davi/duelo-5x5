@@ -11,6 +11,7 @@
   const V = raiz.Vivo || (no ? require("./vivo.js") : null);
   const L = raiz.MaletasVivo || (no ? require("./maletas-vivo.js") : null);
   const C = raiz.Chamadas || (no ? require("./chamadas.js") : null);
+  const Vit = raiz.Vitrine || (no ? require("./vitrine.js") : null);
   const { AGORA } = raiz.Banco || (no ? require("./banco.js") : {});
   const { novoId } = raiz.Rede || (no ? require("./rede.js") : {});
   const OLHO = 5000, NA_LISTA = 12, TERMOS = 7;
@@ -58,7 +59,15 @@
         if (!jogo || !jogo.jogadores || !jogo.jogadores.b || L.acabou(jogo)) return null;
         return { nomes: nomesDe(jogo.jogadores), rodada: Math.floor(L.passosDe(jogo).length / 5) + 1, disputa: R.disputaDe(jogo.disputa), maletas: true, criada: jogo.criada };
       }
-      async function verSala(sala) {
+      // Contra robô ou computador: lê a vitrine de quem avisou.
+      async function verVitrine(dono, cod) {
+        const r = await banco.ler(`vitrine/${dono}/${cod}`), e = r.ok && Vit.arrumar(r.valor);
+        if (!e || e.fim) return null;
+        return { nomes: [nome({ nome: e.nome }), nome(e.rival)], rodada: Math.max(1, e.rodadas.length), disputa: R.disputaDe(e.disputa), criada: e.criada,
+          ...(e.tipo === "maletas" ? { maletas: true } : {}), ...(e.comp === "vale" ? { comp: true } : {}), ...(e.comp === "treino" ? { treino: true } : {}) };
+      }
+      async function verSala(sala, dono) {
+        if (Vit.daChave(sala)) return verVitrine(dono, Vit.daChave(sala));
         if (L.daChave(sala)) return verMaletas(sala);
         const v = await banco.ler(`salas/${sala}/vivo`), vivo = v.ok && v.valor;
         if (!vivo || vivo.estado !== "jogando" || !vivo.jogadores) return null;
@@ -67,14 +76,14 @@
       return async () => {
         const r = await banco.ler(`assistir/${gid}`);
         if (!r.ok) return r.tentarDepois ? null : [];
-        const todos = Object.entries(r.valor || {}).filter(([u, s]) => s && R.ID.test(L.daChave(s.sala) || s.sala) && Number.isFinite(s.em) && fresco(`${u} ${s.sala}`, s.em, agora()));
+        const todos = Object.entries(r.valor || {}).filter(([u, s]) => s && R.ID.test(L.daChave(s.sala) || Vit.daChave(s.sala) || s.sala) && Number.isFinite(s.em) && fresco(`${u} ${s.sala}`, s.em, agora()));
         const minhas = new Set([].concat(fora, todos.filter(([u]) => u === uid()).map(([, s]) => s.sala)));
         const salas = [...new Set(todos.map(([, s]) => s.sala))].filter((s) => !minhas.has(s));
         for (const sala of salas) if (!chegada.has(sala)) chegada.set(sala, vistas++);
         salas.sort((a, b) => chegada.get(a) - chegada.get(b));
         const lidas = await Promise.all(salas.map(async (sala) => {
-          const p = await verSala(sala);
-          return p && { sala, ...p, de: todos.filter(([, s]) => s.sala === sala).map(([u, s]) => ({ uid: u, ...(s.lado ? { lado: s.lado } : {}) })) };
+          const avisaram = todos.filter(([, s]) => s.sala === sala), p = await verSala(sala, avisaram[0][0]);
+          return p && { sala, ...p, de: avisaram.map(([u, s]) => ({ uid: u, ...(s.lado ? { lado: s.lado } : {}) })) };
         }));
         return lidas.filter(Boolean).slice(0, NA_LISTA).sort((a, b) => a.criada - b.criada || (a.sala < b.sala ? -1 : 1))
           .map(({ sala, nomes, rodada, disputa, de, criada, ...resto }) => ({ sala, nomes, rodada, disputa, de, ...resto }));
@@ -188,6 +197,12 @@
       },
       parar() { ultimo = -Infinity; emFila(soltar); },
       grupos: () => feitos,
+      // Se há a quem avisar numa partida que só quem aceitou os termos novos pode transmitir.
+      async comGrupos() {
+        const p = pessoa();
+        if (!p || p.fechada || !(p.termos >= TERMOS)) return false;
+        return Boolean(grupos || (await lerGrupos(p.uid))) && grupos.length > 0;
+      },
       pronto: () => fila,
     };
   }
@@ -241,6 +256,17 @@
     };
   }
 
+  // Uma partida de vitrine. `sumiu`: já tinha sido vista e não está mais lá.
+  function plateiaDeVitrine(banco, dono, cod) {
+    let vista = false;
+    return async () => {
+      const r = await banco.ler(`vitrine/${dono}/${cod}`), estado = r.ok && Vit.arrumar(r.valor);
+      if (!estado) return { ok: false, rede: Boolean(!r.ok && r.tentarDepois), sumiu: Boolean(r.ok && vista) };
+      vista = true;
+      return { ok: true, estado };
+    };
+  }
+
   // O mesmo para as maletas: a partida refeita com as jogadas até aqui, com "a" sendo quem criou a sala.
   // O banco só mostra o que há numa maleta depois que ela é aberta, então ninguém assistindo sabe mais do que quem joga.
   function plateiaDeMaletas({ banco, rede }, sala) {
@@ -257,7 +283,7 @@
     };
   }
 
-  const api = { criar, transmitir, contar, plateia, plateiaDeMaletas, OLHO };
+  const api = { criar, transmitir, contar, plateia, plateiaDeMaletas, plateiaDeVitrine, OLHO };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.Assistir = api;
 })(typeof window !== "undefined" ? window : globalThis);

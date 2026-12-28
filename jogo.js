@@ -177,10 +177,28 @@
   const ondeGuardar = (p) => (p.modo === "comp" && !p.treino ? "comp" : "partida");
   const salvar = () => guardar(ondeGuardar(P), P);
 
+  // A partida contra robô ou computador vai para a vitrine, para os grupos assistirem (vitrine.js).
+  let naVitrine = null;
+  const estadoDaVitrine = (p, fim) => window.Vitrine.deNomes(p, { nome: (conta.atual() || {}).nome || "Jogador", fim });
+  function transmitir() {
+    if (!P || !P.vitrine || P.fase === "modo" || !conta.atual()) return null;
+    if (!naVitrine || naVitrine.cod !== P.vitrine || !naVitrine.sinal.aberto()) {
+      if (naVitrine) naVitrine.sinal.parar();
+      const cod = P.vitrine;
+      naVitrine = { cod, sinal: assistir.sinalDeVitrine(cod, () => Boolean(P && P.vitrine === cod)) };
+    }
+    naVitrine.sinal.mudou(estadoDaVitrine(P));
+    return naVitrine.sinal;
+  }
+  // `fim`: "saiu", "acabou" (com os dois times) ou "semTimes".
+  function fecharVitrine(p, fim) {
+    if (naVitrine && naVitrine.cod === p.vitrine) naVitrine.sinal.acabar(estadoDaVitrine(p, fim));
+  }
+
   // `p`: a partida montada por competitivo.js. Já está gravada no banco quando chega aqui.
   // `treino` só existe em partidas guardadas antes da v=27: elas ainda terminam, mas não começam novas.
   function iniciarComp(p) {
-    P = { modo: "comp", versao: p.versao, uid: p.uid, n: p.n, em: p.em, antes: p.antes, nivel: p.nivel, disputa: p.disputa, pacote: p.pacote, ids: p.ids, reserva: p.reserva, rival: p.rival,
+    P = { modo: "comp", vitrine: novoId(), criada: Date.now(), historico: [], versao: p.versao, uid: p.uid, n: p.n, em: p.em, antes: p.antes, nivel: p.nivel, disputa: p.disputa, pacote: p.pacote, ids: p.ids, reserva: p.reserva, rival: p.rival,
       rodada: 0, atual: p.ids[0], trocou: false, fase: "modo", fim: 0, tempo: 0, time: [], ultimo: null, passou: false, contestados: [] };
     salvar();
     telaRodada();
@@ -222,7 +240,8 @@
     if (opcoes.tipo === "maletas") return maletas.comecar(opcoes);
     const nova = opcoes.ids ? { ids: opcoes.ids, reserva: opcoes.reserva } : opcoes.tipo === "letra" ? R.sortearLetras(Math.random, ler("recentes", [])) : R.sortear(opcoes.pacote, Math.random, ler("recentes", []), [], opcoes.tipo === "clube");
     P = { modo: opcoes.modo, disputa: R.disputaDe(opcoes.disputa), pacote: opcoes.pacote, nivel: opcoes.nivel, chave: opcoes.chave, duelo: opcoes.duelo, bd: opcoes.bd, revanche: opcoes.revanche, dia: opcoes.dia, rival: opcoes.rival || null, ids: nova.ids, reserva: nova.reserva,
-      rodada: 0, atual: nova.ids[0], trocou: false, fase: "modo", fim: 0, tempo: 0, time: [], ultimo: null, passou: false, contestados: [] };
+      rodada: 0, atual: nova.ids[0], trocou: false, fase: "modo", fim: 0, tempo: 0, time: [], ultimo: null, passou: false, contestados: [],
+      ...(opcoes.modo === "pc" ? { vitrine: novoId(), criada: Date.now(), historico: [] } : {}) };
     // O computador escala antes da sua primeira resposta, para não se adaptar a ela.
     if (P.modo === "pc") P.rival = R.montarComputador(P.ids, P.nivel, Math.random, P.disputa);
     guardar("recentes", [...P.ids, P.reserva]);
@@ -254,7 +273,8 @@
           linha("camisa", tipo),
           linha("bola", pacote),
           linha("relogio", "20 segundos por sorteio"),
-          P.modo === "criar" ? linha("link", "Você joga primeiro e depois manda o link") : null),
+          P.modo === "criar" ? linha("link", "Você joga primeiro e depois manda o link") : null,
+          P.modo === "pc" || P.modo === "comp" ? assistir.linhaDeAssistir((texto) => linha("grupo", texto)) : null),
         P.modo === "comp" ? h("div", { class: "comp-rival" }, h("b", null, P.rival.nome), h("span", { class: "selo-robo" }, "Robô"), h("span", null, `nível ${P.nivel}`),
           h("p", null, P.treino ? "Treino: não vale troféus." : "Vale troféus: +30 se vencer, −25 se perder.")) : null),
       h("div", { class: "pe" }, comecar)));
@@ -276,11 +296,13 @@
   function telaRodada() {
     if (P.fase === "modo") return telaModo();
     const s = S(P.atual);
-    const painel = h("section", { class: "painel" }), respondeu = P.fase === "resposta";
-    mostrar(h("div", { class: `tela jogada${respondeu ? " respondida" : ""}${respondeu && P.ultimo ? " festa" : ""}` }, Cena.ginasio(),
+    const painel = h("section", { class: "painel" }), respondeu = P.fase === "resposta", plateia = transmitir();
+    const tela = h("div", { class: `tela jogada${respondeu ? " respondida" : ""}${respondeu && P.ultimo ? " festa" : ""}` }, Cena.ginasio(),
       h("header", { class: "topo-jogo" }, h("h1", null, `Rodada ${P.rodada + 1} de ${R.RODADAS}: ${mais(P.disputa)}`), quadrado("fechar", "Sair", sair)),
       h("ol", { class: "escalacao" }, vagasNaTela().map(({ i, v, j }) => h("li", { class: j ? (respondeu && P.ultimo && j.s === P.atual ? "novo" : null) : "vaga" }, h("span", { class: "assento" }, botao(i, veste(j))), h("span", null, j ? j.n : VAGA[v])))),
-      painel));
+      painel);
+    mostrar(tela);
+    if (plateia) plateia.colar(tela);
     if (respondeu) return painelResposta(painel);
     painelJogada(painel, s);
   }
@@ -316,7 +338,7 @@
     let opcoes = [], marcada = 0;
 
     const sorteou = () => {
-      if (P.fase === "girar") { P.fase = "jogando"; P.fim = Date.now() + R.TEMPO; salvar(); }
+      if (P.fase === "girar") { P.fase = "jogando"; P.fim = Date.now() + R.TEMPO; salvar(); transmitir(); }
       avisar(`${rotuloDe(s)}. Você tem 20 segundos.`);
       troca.disabled = P.trocou;
       passar.disabled = false;
@@ -433,6 +455,7 @@
     if (P.fase !== "jogando" || P.trocou) return;
     P.tempo += gasto();
     P.trocou = true;
+    P.trocouEm = P.rodada;
     P.atual = R.reservaPara(P.reserva, P.atual);
     P.fase = "girar";
     salvar();
@@ -448,6 +471,7 @@
     if (item) P.time.push(item);
     P.ultimo = item;
     P.passou = !item && Boolean(passou) && Date.now() < P.fim;
+    window.Vitrine.anotar(P, item);
     salvar();
     if (item) som.acerto(); else if (!passou) som.erro();
     telaRodada();
@@ -485,6 +509,7 @@
     if (P.modo === "comp") {
       if (!confirm(P.treino ? "Sair do treino?" : "Sair agora conta como derrota (−25).")) return;
       const fim = P;
+      fecharVitrine(fim, "saiu");
       P = null;
       if (fim.treino) guardar("partida", null);
       else compTela.desistir(fim, { nome: ler("nome", ""), time: fim.time, tempo: Math.round(fim.tempo) });
@@ -500,6 +525,7 @@
     const vale = P.modo === "desafio" || P.modo === "dia";
     if (!confirm(vale ? "Sair agora? Vale o time que você montou até aqui." : "Sair da partida? O que você jogou até aqui será perdido.")) return;
     if (vale) return terminar();
+    fecharVitrine(P, "saiu");
     P = null;
     guardar("partida", null);
     telaInicio();
@@ -507,12 +533,18 @@
 
   function terminar() {
     const fim = P;
+    // Os times só vão para a vitrine quando o resultado aparece: quem assiste não vê o do robô antes de quem joga.
+    let aoMostrar = null;
+    if (naVitrine && naVitrine.cod === fim.vitrine) {
+      naVitrine.sinal.terminar();
+      aoMostrar = (viu) => fecharVitrine(fim, viu ? "acabou" : "semTimes");
+    }
     P = null;
     guardar(ondeGuardar(fim), null);
     if (fim.contestados.length) guardar("conferir", [...ler("conferir", []), ...fim.contestados].slice(-60));
     const eu = { nome: ler("nome", ""), time: fim.time, tempo: Math.round(fim.tempo), id: meuId() };
     if (eu.time.length) guardar("ultimoTime", eu.time);
-    if (fim.modo === "comp") return telaDuelos({ ...fim, eu, rival: fim.rival, envio: fim.treino ? null : compTela.enviar(fim, { ...eu, nome: conta.atual() ? conta.atual().nome : eu.nome }) }, true);
+    if (fim.modo === "comp") return telaDuelos({ ...fim, aoMostrar, eu, rival: fim.rival, envio: fim.treino ? null : compTela.enviar(fim, { ...eu, nome: conta.atual() ? conta.atual().nome : eu.nome }) }, true);
     if (fim.modo === "dia") return turma.fimDoDia(fim, eu);
     if (fim.modo === "criar") {
       if (fim.revanche && rede.ligada) {
@@ -534,7 +566,7 @@
       }
       return telaDuelos({ ...fim, eu, rival: fim.rival, codigo, reg, resposta: reg && reg.resposta, envio }, true);
     }
-    telaDuelos({ ...fim, eu, rival: fim.rival }, true);
+    telaDuelos({ ...fim, aoMostrar, eu, rival: fim.rival }, true);
   }
 
   // ---------- Duelos ----------
@@ -554,6 +586,8 @@
     const tela = h("div", { class: "tela" });
     if (animado && jogo.modo === "vivo" && eu.time.length) guardar("ultimoTime", eu.time);
     mostrar(tela);
+    // Sair antes de o resultado aparecer também encerra a transmissão.
+    if (jogo.aoMostrar) aoSair.push(() => jogo.aoMostrar(false));
 
     // Um confronto por vez, em tela cheia. Quem não vê a tela ouve tudo no resultado.
     function duelar() {
@@ -624,6 +658,7 @@
       h1.focus({ preventScroll: true });
       if (comFesta) { if (vitoria) som.vitoria(); else som.apito(); }
       avisar(`${titulo}. ${porque}`);
+      if (jogo.aoMostrar) jogo.aoMostrar(true);
     }
 
     if (!animado || calmo.matches) return fechar();
