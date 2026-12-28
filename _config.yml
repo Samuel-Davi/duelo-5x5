@@ -1,0 +1,3 @@
+# GitHub Pages: o que está no repositório mas não vai para o site.
+exclude:
+  - ferramentas/jogadores/

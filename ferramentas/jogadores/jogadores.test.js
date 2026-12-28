@@ -110,3 +110,10 @@ test("elenco colado em tabela: número e posição não viram jogador", () => {
   assert.deepEqual(r.estao.map((x) => x.pedido), ["Diego Alves", "Arrascaeta", "Pedro"]);
   assert.deepEqual([...r.parecidos, ...r.faltam], []);
 });
+
+test("a tela fica fora do site publicado", () => {
+  const raiz = path.join(__dirname, "../..");
+  assert.match(fs.readFileSync(path.join(raiz, "_config.yml"), "utf8"), /^exclude:\n  - ferramentas\/jogadores\/$/m);
+  // Com `.nojekyll` o GitHub Pages ignora o `_config.yml` e publicaria a pasta.
+  assert.ok(!fs.existsSync(path.join(raiz, ".nojekyll")));
+});

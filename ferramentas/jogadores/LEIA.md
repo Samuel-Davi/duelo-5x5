@@ -16,4 +16,4 @@ Os nomes anotados numa partida ("Ele existe, anotar") só aparecem aqui se o jog
 
 Teste: `node --test ferramentas/jogadores/jogadores.test.js`.
 
-O GitHub Pages publica o repositório inteiro: no `main`, esta tela abre em `…/duelo-5x5/ferramentas/jogadores/` para quem souber o endereço. Os dados já são públicos e as anotações não vão junto. Para não publicar a tela, crie um arquivo `_config.yml` na raiz com `exclude: [ferramentas/jogadores]`.
+Esta tela não vai para o site: o `_config.yml` da raiz a tira do GitHub Pages. O código continua visível no repositório público. As anotações nunca vão junto.
