@@ -3,6 +3,20 @@
 .ar-atalho .icone { width: 22px; height: 22px; }
 .ar-atalho:focus-visible { outline: 2px solid var(--cartao); outline-offset: -5px; }
 
+/* O cenário da arena no início. A Várzea é de terra também na quadra. */
+.ar-inicio .torcida .ar-desenho { position: absolute; top: 0; left: 0; width: 100%; height: calc(100% - 6px); transform: none; }
+.ar-inicio .ar-fila { animation: torcer 1.7s ease-in-out infinite alternate; }
+.ar-inicio .ar-fila:nth-of-type(even) { animation-delay: -.8s; }
+.ar-inicio .ar-chega { animation: ar-surgir .4s ease-out; }
+@keyframes ar-surgir { from { opacity: 0; } }
+/* A placa do jogador cobre o alto: no início, a pipa e a camisa dourada descem, e o sol sai. */
+.ar-inicio .ar-sol { display: none; }
+.ar-inicio .ar-pipa { transform: translateY(38px); }
+.ar-inicio .ar-marco { transform: translate(48px, 32px) scale(.7); }
+.ar-inicio .piso, .ar-inicio .piso .faixa { transition: background-color .4s, fill .4s; }
+.ar-inicio.ar-terrao .piso { background: #d2a066; }
+.ar-inicio.ar-terrao .piso .faixa { fill: #dcae74; }
+
 /* O topo fica preso: voltar, troféus e de qual grupo eles são. */
 .tela.ar-tela { padding-top: 0; }
 .ar-topo { position: sticky; z-index: 3; top: 0; padding-top: env(safe-area-inset-top); background: var(--noite); }

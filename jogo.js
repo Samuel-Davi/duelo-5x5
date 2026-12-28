@@ -1041,12 +1041,16 @@
     const jogar = () => (pref.contra === "vivo" ? aoVivo.telaCriar({ pacote: pref.pacote, disputa: pref.disputa, tipo: pref.tipo, fama: pref.fama })
       : pref.contra === "pc" ? iniciar({ modo: "pc", nivel: pref.nivel, ...escolhas() }) : iniciar({ modo: "criar", ...escolhas() }));
     const noGrupo = h("div", { class: "atalho-grupo" });
+    // O fundo é o cenário da arena que o topo escreve. Sem conta, sem grupo ou sem saber ainda, a Várzea.
+    const cenario = Cena.ginasio(marca()), porArena = arenas.noInicio(cenario), inicial = window.Trofeus.ARENAS[0].nome;
+    porArena(inicial);
+    const saberArena = (g) => porArena(g ? g.arena : inicial);
     const saberGrupo = (g) => noGrupo.replaceChildren(...(g && online ? [h("button", { class: "atalho", type: "button", onclick: () => aoVivo.telaCriar({ grupo: g.gid }) }, icone("trofeu"), h("span", null, "Desafiar o grupo"))] : []));
 
     mostrar(h("div", { class: "tela lobby" },
-      h("div", { class: "campo-do-inicio" }, Cena.ginasio(marca()),
+      h("div", { class: "campo-do-inicio" }, cenario,
         h("h1", { class: "so-leitor" }, "Duelo 5x5"),
-        placaDoJogador(retorno, saberGrupo), retorno,
+        placaDoJogador(retorno, (g) => { saberArena(g); saberGrupo(g); }), retorno,
         arenas.botaoDoInicio(),
         naQuadra,
         h("div", { class: "atalhos-do-inicio" }, turma.atalhoDoDia(retorno), noGrupo)),
