@@ -24,3 +24,21 @@ test("com 2000 ou mais, a Lenda é a atual e nada fica bloqueado", () => {
 test("a arena cai junto com os troféus do competitivo", () => {
   assert.deepEqual(resumo(380).slice(0, 3), ["Várzea:atual:0", "Estadual:bloqueada:20", "Nacional:bloqueada:420"]);
 });
+
+test("a festa é só para quem sobe a uma arena ainda não comemorada neste aparelho", () => {
+  const festa = (antes, total, vista) => { const a = A.estreia(antes, total, vista); return a && a.nome; };
+  assert.equal(festa(390, 420), "Estadual");
+  assert.equal(festa(790, 820, 400), "Nacional");
+  assert.equal(festa(1990, 2020), "Lenda");
+  assert.equal(festa(410, 440), null, "já estava nela");
+  assert.equal(festa(390, 420, 400), null, "voltou para uma já comemorada");
+  assert.equal(festa(390, 420, 800), null, "já foi mais alto");
+});
+
+test("cair ou empatar não faz festa, nem com uma por mostrar", () => {
+  for (const total of [385, 410, 400]) assert.equal(A.estreia(410, total, 0), null);
+});
+
+test("quem saiu do resultado antes da festa a vê na próxima vitória", () => {
+  assert.equal(A.estreia(420, 450, 0).nome, "Estadual");
+});

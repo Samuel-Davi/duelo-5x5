@@ -159,7 +159,7 @@
         // Um pedido só: ou some tudo, ou nada muda e a pessoa repete.
         if (!(await banco.gravar(Object.fromEntries(caminhos.map((c) => [c, null])))).ok) throw erro("rede");
         // Antes de user.delete(), que já avisa as telas.
-        for (const k of [...DA_PESSOA, "dono", "nome", "comp", "compPendente", "compEu", "compRelogio", "compConf"]) guardar(k, null);
+        for (const k of [...DA_PESSOA, "dono", "nome", "comp", "compPendente", "compEu", "compRelogio", "compConf", "compArena"]) guardar(k, null);
         for (const k of ["dia", "vivoSala", "maletaSala", "placa"]) if ((ler(k, null) || {}).uid === uid) guardar(k, null);
         guardar("diaPendente", (ler("diaPendente", null) || []).filter((d) => d.uid !== uid));
         await user.delete();

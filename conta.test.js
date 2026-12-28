@@ -244,7 +244,7 @@ test("quem para de ouvir não é mais avisado", async () => {
 const HOJE = Math.floor((Date.now() - 10800000) / 86400000);
 async function comTudo() {
   const comp = { uid: "ana", n: 1 };
-  const m = mundo(), a = m.aparelho({ local: { historico: ["x"], comp, compPendente: comp, compEu: { uid: "ana", t: 30 }, compConf: { ana: {} } } });
+  const m = mundo(), a = m.aparelho({ local: { historico: ["x"], comp, compPendente: comp, compEu: { uid: "ana", t: 30 }, compConf: { ana: {} }, compArena: { ana: 400 } } });
   await a.conta.entrar();
   Object.assign(m.nuvem, { meus_grupos: { ana: { geral: "saiu", ["g".repeat(22)]: "dentro" } }, grupos: { ["g".repeat(22)]: { nome: "Turma", dono: "bia" } }, diario: { ana: { 20811: 1, 20812: 1, 20815: 1 } }, pesquisa_aceite: { ana: { pid: "p".repeat(22), v: 1 } }, plateia_chaves: { ["g".repeat(22)]: { ana: { sala: "s".repeat(22), chave: "k".repeat(22) } } } });
   return { m, a, g: "g".repeat(22) };
@@ -261,7 +261,7 @@ test("apagar pede o login de novo, apaga todos os caminhos em um pedido e depois
   const ordem = m.chamadas.filter((x) => ["reautenticar", "apagarGoogle"].includes(x));
   assert.deepEqual(ordem, ["reautenticar", "apagarGoogle"]);
   assert.equal(a.conta.atual(), null);
-  for (const k of ["conta", "eu", "historico", "dono", "comp", "compPendente", "compEu", "compConf"]) assert.equal(a.local[k], undefined, k);
+  for (const k of ["conta", "eu", "historico", "dono", "comp", "compPendente", "compEu", "compConf", "compArena"]) assert.equal(a.local[k], undefined, k);
 });
 test("dono de grupo é avisado antes de perder qualquer coisa", async () => {
   const { m, a, g } = await comTudo();

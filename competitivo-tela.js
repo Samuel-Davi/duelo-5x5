@@ -11,7 +11,7 @@
   };
   const PERDIDA = "Sua última partida ficou pela metade e contou como derrota.";
 
-  function criar({ h, icone, cabeca, pagina, mostrar, menu, conta, botaoEntrar, aoTrocarConta, quandoSair, limparEndereco, ler, comp, garantirTermos, iniciarComp, continuarComp, jogarComputador, desenho, barraDeTrofeus, busca, abrirSalaComp }) {
+  function criar({ h, icone, cabeca, pagina, mostrar, menu, conta, botaoEntrar, aoTrocarConta, quandoSair, limparEndereco, ler, guardar, som, comp, garantirTermos, iniciarComp, continuarComp, jogarComputador, desenho, estreia, festejar, barraDeTrofeus, busca, abrirSalaComp }) {
     // ---------- Começar ----------
     let ocupado = false;
     // `aviso` recebe o recado quando a partida não começa.
@@ -81,6 +81,23 @@
       const a = T.arenaDe(antes), b = T.arenaDe(total);
       return a === b ? null : `Você ${total > antes ? "subiu" : "caiu"} para a ${b.nome}.`;
     }
+    // Primeira vez em uma arena: festa de tela cheia, depois de a pessoa ver o resultado. "compArena" guarda, por conta, a mais alta já comemorada.
+    function talvezFesta({ antes, total }, caixa) {
+      const eu = conta.atual();
+      if (!eu) return;
+      const vistas = ler("compArena", {}), nova = estreia(antes, total, vistas[eu.uid]), marcar = (de) => guardar("compArena", { ...ler("compArena", {}), [eu.uid]: de });
+      if (!nova) return;
+      // Quem sair antes da festa ainda a vê na próxima vitória.
+      if (vistas[eu.uid] === undefined) marcar(T.arenaDe(antes).de);
+      let fechar = () => clearTimeout(espera);
+      const espera = setTimeout(() => {
+        if (!caixa.isConnected) return;
+        marcar(nova.de);
+        fechar = festejar({ h, icone }, total);
+        som.vitoria();
+      }, 1400);
+      quandoSair(() => fechar());
+    }
     // O quadro de troféus do resultado. `envio` é a promessa de enviar(); num treino guardado de antes da v=27 não há envio.
     function faixaDoFim(envio) {
       const caixa = h("div", { class: "comp-fim", role: "status" });
@@ -95,6 +112,7 @@
         if (!r) return caixa.replaceChildren(h("p", null, "Resultado enviado."));
         if (r.ok) {
           const troca = trocaDeArena(r.antes, r.total);
+          talvezFesta(r, caixa);
           return caixa.replaceChildren(h("p", { class: "comp-placar" }, r.total === r.antes ? null : h("b", null, sinal(r.total - r.antes)), " ", icone("trofeu"), h("span", null, `${r.total} troféus`)),
             troca ? h("p", { class: "comp-arena" }, troca) : "");
         }

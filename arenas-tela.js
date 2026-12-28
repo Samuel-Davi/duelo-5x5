@@ -11,6 +11,12 @@
     return T.ARENAS.map((a) => ({ ...a, estado: a === atual ? "atual" : a.de < atual.de ? "alcancada" : "bloqueada", faltam: a.de > atual.de ? a.de - trofeus : 0 }));
   }
 
+  // A arena para comemorar no fim de uma partida, ou null. `vista`: a faixa mais alta já comemorada neste aparelho.
+  function estreia(antes, total, vista = T.arenaDe(antes).de) {
+    const arena = T.arenaDe(total);
+    return total > antes && arena.de > vista ? arena : null;
+  }
+
   // ---------- Desenhos, em uma caixa de 320 x 130 ----------
   function s(tag, props, ...filhos) {
     const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -121,6 +127,15 @@
   };
   const desenho = (nome) => s("svg", { class: "ar-desenho", viewBox: "0 0 320 130", preserveAspectRatio: "xMidYMid slice", "aria-hidden": "true", focusable: "false" }, CENAS[nome]());
 
+  // Só o céu, a torcida e as placas, sem o gramado e com céu de sobra em cima, para caixas altas como a do celular.
+  function comCeu(nome) {
+    const cena = desenho(nome);
+    cena.setAttribute("viewBox", "0 -40 320 136");
+    cena.setAttribute("preserveAspectRatio", "xMidYMax slice");
+    cena.prepend(r(0, -200, 320, 201, cena.firstChild.getAttribute("fill")));
+    return cena;
+  }
+
   // O fundo do início é o cenário da arena, no lugar da torcida do ginásio; a mureta e a quadra continuam.
   // Devolve como trocar de arena. A caixa não muda de tamanho, então nada pula quando a arena chega do banco.
   function noInicio(ginasio) {
@@ -130,11 +145,7 @@
     return (nome) => {
       if (nome === atual) return;
       atual = nome;
-      // Só o céu, a torcida e as placas (o gramado fica por conta da quadra), com céu de sobra em cima para o celular.
-      const cena = desenho(nome);
-      cena.setAttribute("viewBox", "0 -40 320 136");
-      cena.setAttribute("preserveAspectRatio", "xMidYMax slice");
-      cena.prepend(r(0, -200, 320, 201, cena.firstChild.getAttribute("fill")));
+      const cena = comCeu(nome);
       ginasio.classList.toggle("ar-terrao", nome === T.ARENAS[0].nome);
       // Já na tela, a arena nova aparece por cima da antiga, sem piscar.
       if (!caixa.isConnected) return caixa.replaceChildren(cena);
@@ -150,6 +161,30 @@
 
   const quantos = (n) => (n === 1 ? "1 troféu" : `${n} troféus`);
   const faltam = (n) => `${n === 1 ? "Falta" : "Faltam"} ${quantos(n)}`;
+
+  // ---------- Festa de quem chega a uma arena nova ----------
+  // Em tela cheia, por cima do resultado: a arena nova sobe na frente da anterior. Devolve como fechar.
+  function festejar({ h, icone }, total) {
+    const i = T.ARENAS.indexOf(T.arenaDe(total)), arena = T.ARENAS[i], prox = T.ARENAS[i + 1], sorte = sorteio(41);
+    const nova = comCeu(arena.nome);
+    nova.classList.add("ar-sobe");
+    const papel = vezes(44, () => {
+      const p = h("i");
+      for (const [k, v] of [["left", `${Math.round(sorte() * 100)}%`], ["background", sortear(sorte, prox ? CORES : OUROS)], ["animationDelay", `${(0.7 + sorte() * 1.4).toFixed(2)}s`], ["animationDuration", `${(1.9 + sorte() * 1.4).toFixed(2)}s`]]) p.style[k] = v;
+      return p;
+    });
+    const janela = h("dialog", { class: "ar-festa", "aria-labelledby": "ar-festa-nome", "aria-describedby": "ar-festa-total", onclose: () => janela.remove() },
+      h("div", { class: "ar-festa-cena", "aria-hidden": "true" }, comCeu(T.ARENAS[i - 1].nome), nova),
+      h("div", { class: "ar-festa-dados" },
+        h("h2", { id: "ar-festa-nome" }, h("span", null, prox ? "Você chegou à" : "Você chegou à arena mais alta"), " ", h("b", null, `Arena ${arena.nome}`)),
+        h("p", { class: "comp-total", id: "ar-festa-total" }, icone("trofeu"), String(total), h("span", { class: "so-leitor" }, " troféus")),
+        prox ? h("p", null, `Próxima: ${prox.nome}, em ${prox.de}`) : null,
+        h("button", { class: "acao", type: "button", onclick: () => janela.close() }, "Continuar")),
+      h("div", { class: "ar-papel", "aria-hidden": "true" }, papel));
+    document.body.append(janela);
+    janela.showModal();
+    return () => janela.close();
+  }
 
   // ---------- Tela ----------
   function criar({ h, icone, cabeca, pagina, mostrar, avisar, quandoSair, limparEndereco, telaInicio, conta, botaoEntrar, aoTrocarConta, competitivo, telaCompetir, barraDeTrofeus }) {
@@ -211,7 +246,7 @@
     return { tela, botaoDoInicio, noInicio };
   }
 
-  const api = { caminho, desenho, criar };
+  const api = { caminho, estreia, desenho, festejar, criar };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.ArenasTela = api;
 })(typeof window !== "undefined" ? window : globalThis);
