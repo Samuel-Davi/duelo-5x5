@@ -17,7 +17,26 @@
 .assistindo-antes h3 { font: 800 1.4rem/1 var(--titulo); }
 .assistindo-antes > div { display: grid; gap: 6px; }
 
-/* O olho no topo de quem joga: quantas pessoas estão assistindo. */
-.plateia-olho { display: inline-flex; flex: none; align-items: center; gap: 4px; margin-left: auto; padding-inline: 4px; font: 800 1.2rem/1 var(--titulo); }
-.plateia-olho[hidden] { display: none; }
+/* Os botões de torcer: ficam à mão no pé da tela enquanto a partida corre. */
+.torcer { position: sticky; bottom: 0; z-index: 2; display: grid; gap: 8px; text-align: center; }
+.torcer[hidden] { display: none; }
+.torcer-quem { font: 800 1.35rem/1.1 var(--titulo); overflow-wrap: anywhere; }
+.torcer .escolha span { overflow-wrap: anywhere; }
+.torcidas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+@media (max-width: 359px) { .torcidas { grid-template-columns: 1fr 1fr; } }
+.torcidas button { min-width: 0; min-height: 48px; padding: 6px 2px; border: 0; background: var(--laranja); clip-path: var(--corte); color: var(--noite); font: 800 1.2rem/1.1 var(--titulo); }
+.torcidas button:focus-visible { outline: 3px solid var(--tinta); outline-offset: -8px; }
+.torcidas button[aria-disabled="true"] { opacity: .55; cursor: default; }
+.torcer [role="status"]:empty { display: none; }
+
+/* No topo de quem joga: o olho com quantas pessoas estão assistindo e a torcida ao lado dele. */
+.plateia { position: relative; display: inline-flex; flex: none; align-items: center; margin-left: auto; min-height: 30px; }
+.plateia[hidden], .plateia-olho[hidden], .torcida-balao[hidden] { display: none; }
+.plateia-olho { display: inline-flex; flex: none; align-items: center; gap: 4px; padding-inline: 4px; font: 800 1.2rem/1 var(--titulo); }
+/* Por cima do título, sem empurrar nada. O nome longo encurta; a torcida aparece sempre inteira. */
+.torcida-balao { position: absolute; top: 50%; right: 100%; z-index: 3; display: flex; max-width: min(240px, 54vw); padding: 6px 10px; background: var(--cartao); color: var(--noite); font: 600 1.15rem/1.1 var(--titulo); white-space: nowrap; transform: translateY(-50%); pointer-events: none; }
+.torcida-nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.torcida-grito { flex: none; font-weight: 800; }
+@media (prefers-reduced-motion: no-preference) { .torcida-balao { animation: torcida-entra .2s ease-out; } }
+@keyframes torcida-entra { from { opacity: 0; } }
 .plateia-olho .icone { width: 22px; height: 22px; }

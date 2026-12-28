@@ -14,7 +14,9 @@
   const Vit = raiz.Vitrine || (no ? require("./vitrine.js") : null);
   const { AGORA } = raiz.Banco || (no ? require("./banco.js") : {});
   const { novoId } = raiz.Rede || (no ? require("./rede.js") : {});
-  const OLHO = 5000, NA_LISTA = 12, TERMOS = 7;
+  const OLHO = 5000, NA_LISTA = 12, TERMOS = 7, NA_FILA = 3, DESCANSO = 5000, CHEGAR = 10000;
+  // As quatro torcidas: o código que vai ao banco e a frase da tela. Sem texto livre.
+  const TORCIDAS = { palmas: "Palmas", vai: "Vai!", golaco: "Golaço!", calma: "Calma" };
 
   const comecadas = (vivo) => {
     const rodadas = vivo.rodadas || [];
@@ -90,25 +92,42 @@
       };
     }
     // Entrada de quem assiste na plateia. `marcar` a cada Chamadas.SINAL enquanto olha; sem isso ela deixa de contar.
-    // `j`: o jogador que esta pessoa acompanha. É o aviso dele no grupo que abre a partida para ela.
+    // `j`: o jogador que esta pessoa acompanha. É o aviso dele no grupo que abre a partida para ela, e é para ele que ela torce.
     function presenca(gid, sala, j = null) {
       const u = uid(), minha = `plateia_chaves/${gid}/${u}`, chave = novoId(), sinalDe = (s, c) => `plateia/${gid}/${s}/${c}`;
-      let dentro = false, saiu = false;
+      let dentro = false, saiu = false, alvo = j, meuNome = null, mandouEm = -Infinity;
+      async function entrar() {
+        if (!u || saiu) return;
+        const sinal = { [sinalDe(sala, chave)]: AGORA };
+        if (dentro && (await banco.gravar(sinal)).ok) return;
+        const antes = await banco.ler(minha);
+        if (!antes.ok) return;
+        // O sinal que ficou de outra vez sai no mesmo pedido: o banco não aceita dois. A torcida para o jogador anterior também.
+        const v = antes.valor, velho = v && v.chave !== chave ? { [sinalDe(v.sala, v.chave)]: null } : {};
+        if (v && v.j && v.j !== alvo) velho[`torcida/${v.j}/${u}`] = null;
+        dentro = (await banco.gravar({ ...velho, [minha]: { sala, chave, ...(alvo ? { j: alvo } : {}) }, ...sinal })).ok;
+      }
       return {
-        marcar: () => emFila(async () => {
-          if (!u || saiu) return;
-          const sinal = { [sinalDe(sala, chave)]: AGORA };
-          if (dentro && (await banco.gravar(sinal)).ok) return;
-          const antes = await banco.ler(minha);
-          if (!antes.ok) return;
-          // O sinal que ficou de outra vez sai no mesmo pedido: o banco não aceita dois. A torcida para o jogador anterior também.
-          const v = antes.valor, velho = v && v.chave !== chave ? { [sinalDe(v.sala, v.chave)]: null } : {};
-          if (v && v.j && v.j !== j) velho[`torcida/${v.j}/${u}`] = null;
-          dentro = (await banco.gravar({ ...velho, [minha]: { sala, chave, ...(j ? { j } : {}) }, ...sinal })).ok;
+        marcar: () => emFila(entrar),
+        seguir(novo) { if (novo !== alvo) { alvo = novo; dentro = false; } },
+        mandar: (r) => emFila(async () => {
+          if (!Object.hasOwn(TORCIDAS, r) || !alvo || saiu) return { ok: false };
+          if (!dentro) await entrar();
+          if (!meuNome) { const lido = await banco.ler(`membros/${gid}/${u}/nome`); meuNome = lido.ok && lido.valor; }
+          if (!dentro || !meuNome) return { ok: false };
+          const ok = (await banco.gravar({ [`torcida/${alvo}/${u}`]: { r, nome: meuNome, g: gid, sala, em: AGORA } })).ok;
+          if (ok) mandouEm = agora();
+          return { ok };
         }),
         sair() {
           saiu = true;
-          return emFila(async () => { if (dentro) { dentro = false; await banco.gravar({ [sinalDe(sala, chave)]: null, [minha]: null, ...(j ? { [`torcida/${j}/${u}`]: null } : {}) }); } });
+          return emFila(async () => {
+            if (!dentro) return;
+            dentro = false;
+            // Quem acabou de torcer só sai da contagem: apagar agora não deixaria a torcida chegar.
+            const tudo = agora() - mandouEm >= CHEGAR;
+            await banco.gravar({ [sinalDe(sala, chave)]: null, ...(tudo ? { [minha]: null, ...(alvo ? { [`torcida/${alvo}/${u}`]: null } : {}) } : {}) });
+          });
         },
       };
     }
@@ -127,7 +146,7 @@
   // O jogador avisa os grupos dele enquanto a partida corre. Pode chamar `olhar` a toda hora: ele mesmo espaça as gravações.
   // `pessoa()` -> { uid, termos, fechada }. Sem os termos novos, avisa só o grupo da sala, como antes.
   function transmitir({ banco, pessoa, sala, lado = null, relogio = () => Date.now() }) {
-    let grupos = null, feitos = [], soSala = false, desistiu = false, ultimo = -Infinity, fila = Promise.resolve();
+    let grupos = null, feitos = [], soSala = false, desistiu = false, limpou = false, ultimo = -Infinity, fila = Promise.resolve();
     const emFila = (f) => (fila = fila.then(f).catch(() => {}));
     const avisosDe = (uid, lista, valor) => Object.fromEntries(lista.map((g) => [`assistir/${g}/${uid}`, valor]));
 
@@ -151,9 +170,10 @@
       if (!grupos && !(await lerGrupos(p.uid))) return;
       const dados = { sala, em: AGORA, ...(novos && lado ? { lado } : {}) };
       const alvo = () => (novos && !soSala ? grupos : grupos.filter((g) => g === daSala));
+      // O primeiro aviso leva junto a torcida que sobrou de outra partida.
       const tentar = async (lista) => {
-        const r = await banco.gravar(avisosDe(p.uid, lista, dados));
-        if (r.ok) feitos = lista;
+        const r = await banco.gravar({ ...avisosDe(p.uid, lista, dados), ...(novos && !limpou ? { [`torcida/${p.uid}`]: null } : {}) });
+        if (r.ok) { feitos = lista; limpou = true; }
         return r;
       };
       if (!alvo().length) return;
@@ -204,6 +224,40 @@
         return Boolean(grupos || (await lerGrupos(p.uid))) && grupos.length > 0;
       },
       pronto: () => fila,
+    };
+  }
+
+  // O jogador recebe a torcida. Chamar `olhar` a toda hora: lê a cada 5 s. `proxima` entrega uma de cada vez, das 3 mais novas;
+  // `resumo` diz quem torceu desde a última vez.
+  function receber({ banco, uid, sala, relogio = () => Date.now() }) {
+    const vistas = new Map(), quem = new Map();
+    let fila = [], ultimo = -Infinity, lendo = false;
+    return {
+      async olhar() {
+        const u = uid();
+        if (!u || lendo || relogio() - ultimo < OLHO) return;
+        ultimo = relogio();
+        lendo = true;
+        const r = await banco.ler(`torcida/${u}`);
+        lendo = false;
+        if (!r.ok) return;
+        const novas = Object.entries(r.valor || {}).filter(([de, t]) => t && t.sala === sala && Object.hasOwn(TORCIDAS, t.r) && Number.isFinite(t.em)
+          // Menos de 5 s depois da anterior da mesma pessoa é repetição (apagar e gravar de novo).
+          && !(t.em - vistas.get(de) < DESCANSO)).sort((a, b) => a[1].em - b[1].em);
+        for (const [de, t] of novas) {
+          vistas.set(de, t.em);
+          quem.set(de, nome(t));
+          fila.push({ nome: nome(t), frase: TORCIDAS[t.r] });
+        }
+        fila = fila.slice(-NA_FILA);
+      },
+      proxima: () => fila.shift() || null,
+      resumo() {
+        const nomes = [...quem.values()];
+        quem.clear();
+        if (!nomes.length) return "";
+        return nomes.length === 1 ? `${nomes[0]} torceu por você` : `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)} torceram por você`;
+      },
     };
   }
 
@@ -283,7 +337,7 @@
     };
   }
 
-  const api = { criar, transmitir, contar, plateia, plateiaDeMaletas, plateiaDeVitrine, OLHO };
+  const api = { TORCIDAS, criar, transmitir, receber, contar, plateia, plateiaDeMaletas, plateiaDeVitrine, OLHO };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.Assistir = api;
 })(typeof window !== "undefined" ? window : globalThis);

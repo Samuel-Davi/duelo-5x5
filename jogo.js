@@ -314,7 +314,11 @@
       painel);
     mostrar(tela);
     if (plateia) plateia.colar(tela);
-    if (respondeu) return painelResposta(painel);
+    if (respondeu) {
+      painelResposta(painel);
+      if (plateia) plateia.fimDaRodada();
+      return;
+    }
     painelJogada(painel, s);
   }
 
@@ -1384,7 +1388,7 @@
   const jogarComputador = () => { const p = preferencias(); iniciar({ modo: "pc", nivel: p.nivel, pacote: p.pacote, disputa: disputaDaPartida(p), tipo: p.tipo, fama: p.fama }); };
   const compTela = window.CompetitivoTela.criar({ h, icone, cabeca, pagina, mostrar, menu, conta, botaoEntrar, aoTrocarConta, quandoSair: (f) => aoSair.push(f), limparEndereco, ler, guardar, som, comp: competitivo, garantirTermos, iniciarComp, continuarComp, jogarComputador,
     desenho: window.ArenasTela.desenho, estreia: window.ArenasTela.estreia, festejar: window.ArenasTela.festejar, barraDeTrofeus: (...x) => aoVivo.barraDeTrofeus(...x), busca: () => aoVivo.busca, abrirSalaComp: (sala, lado) => aoVivo.irParaSala(sala, lado) });
-  const assistir = window.AssistirTela.criar({ h, cabeca, pagina, botao, vestir, veste, mostrar, avisar, quandoSair: (f) => aoSair.push(f), aCada, ler, telaDuelos, conta, banco, bancoUrl: window.DUELO_BANCO, rotuloDe, vence, VAGA, desenharMaletas: (...x) => maletas.desenharMaletas(...x) });
+  const assistir = window.AssistirTela.criar({ h, cabeca, pagina, botao, vestir, veste, mostrar, avisar, quandoSair: (f) => aoSair.push(f), aCada, ler, telaDuelos, conta, banco, bancoUrl: window.DUELO_BANCO, rotuloDe, vence, VAGA, desenharMaletas: (...x) => maletas.desenharMaletas(...x), garantirTermos });
   const turma = window.GruposTela.criar({ h, numero, cabeca, pagina, vazio, telaDeEntrada, Cena, medalha, barraDeTrofeus: (...x) => aoVivo.barraDeTrofeus(...x), mostrar, avisar, quandoSair: (f) => aoSair.push(f), ler, guardar, escolha, iniciar, retomar, telaInicio, limparEndereco, compartilhar, linkDe, quemDava, contestados,
     quadraDe: (time) => Quadra.desenhar(h, naQuadra(R.escalar(time)), { compacta: true, forca: true, botao }), conta, banco, botaoEntrar, aoTrocarConta, garantirTermos, menu, icone, trofeus, jogarAoVivo: (gid) => aoVivo.telaCriar({ grupo: gid }), avisarDesafios: (...x) => aoVivo.avisarDesafios(...x), avisarPartidas: assistir.partidas });
   const aoVivo = window.VivoTela.criar({ h, camisaDaCasa, vestir, botao, cabeca, pagina, entrada, Cena, icone, som, calmo, ICONES_DE, mostrar, avisar, quandoSair: (f) => aoSair.push(f), depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl: window.DUELO_BANCO, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS, PACOTES, DISPUTAS, EXPLICACAO, rotuloDe, deOnde, veste, semVelho, VAGA, CAMISA, mais, vence, vagasDe, anotar, trofeus, meusGrupos: turma.meus, telaTrofeus: turma.telaTrofeus, abrirMaletas: (sala) => maletasVivo.abrirSeFor(sala), maletas: () => maletasVivo, sinalDaPartida: assistir.sinal, linhaDeAssistir: assistir.linhaDeAssistir, competitivo, compTela: () => compTela });

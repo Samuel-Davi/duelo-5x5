@@ -4,9 +4,9 @@
 (function (raiz) {
   "use strict";
   const R = raiz.Regras, V = raiz.Vivo, A = raiz.Assistir, M = raiz.Maletas, L = raiz.MaletasVivo, C = raiz.Chamadas, Vit = raiz.Vitrine;
-  const OLHAR = 2000, LISTA = 5000, PARADA = 90000;
+  const OLHAR = 2000, LISTA = 5000, PARADA = 90000, DESCANSO = 5000, TORCIDA_NA_TELA = 3000;
 
-  function criar({ h, cabeca, pagina, botao, vestir, veste, mostrar, avisar, quandoSair, aCada, ler, telaDuelos, conta, banco, bancoUrl, rotuloDe, vence, VAGA, desenharMaletas }) {
+  function criar({ h, cabeca, pagina, botao, vestir, veste, mostrar, avisar, quandoSair, aCada, ler, telaDuelos, conta, banco, bancoUrl, rotuloDe, vence, VAGA, desenharMaletas, garantirTermos }) {
     const cliente = V.criar({ banco, pessoa: conta.atual, url: bancoUrl });
     const lista = A.criar({ banco, pessoa: conta.atual, agora: cliente.agoraServidor });
     const rede = L.criar({ banco, pessoa: conta.atual, vivo: cliente });
@@ -62,24 +62,61 @@
       });
     }
 
+    // Os botões de quem assiste. `amigos`: por quem dá para torcer neste grupo, com o nome que está na tela.
+    function caixaDeTorcida(amigos, mandar) {
+      let alvo = amigos.length === 1 ? amigos[0].uid : null, descansando = false;
+      const recado = h("p", { role: "status" });
+      const botoes = Object.entries(A.TORCIDAS).map(([cod, frase]) => h("button", { type: "button", onclick: () => torcer(cod) }, frase));
+      // `aria-disabled` e não `disabled`: o foco de quem usa o teclado fica no botão enquanto ele descansa.
+      const travar = () => { for (const b of botoes) b.setAttribute("aria-disabled", String(descansando || !alvo)); };
+      async function torcer(cod) {
+        if (descansando || !alvo) return;
+        if (!(await garantirTermos())) return;
+        descansando = true;
+        travar();
+        recado.textContent = "";
+        const { ok } = await mandar(alvo, cod);
+        recado.textContent = ok ? "Enviado" : "Não foi agora. Tente de novo.";
+        const soltar = () => { descansando = false; travar(); };
+        if (!ok) return soltar();
+        setTimeout(() => { soltar(); recado.textContent = ""; }, DESCANSO);
+      }
+      const quem = amigos.length === 1 ? h("p", { class: "torcer-quem" }, `Torcendo por ${amigos[0].nome}`)
+        : h("fieldset", { class: "escolha" }, h("legend", null, "Por quem você torce?"), h("div", null, amigos.map((a) =>
+          h("label", null, h("input", { type: "radio", name: "torcer", value: a.uid, onchange: () => { alvo = a.uid; travar(); } }), h("span", null, a.nome)))));
+      travar();
+      const caixa = h("section", { class: "bloco torcer", "aria-label": "Torcer" }, quem, h("div", { class: "torcidas" }, botoes), recado);
+      caixa.hidden = true;
+      return caixa;
+    }
+
     // `gid`: o grupo por onde se assiste. `partida`: a linha da lista, com quem do grupo avisou que joga ali.
     function assistir(gid, partida, voltar) {
       const { sala } = partida, segue = (partida.de.find((d) => d.lado) || partida.de[0]).uid;
       const mala = L.daChave(sala), vit = Vit.daChave(sala);
       const olhar = vit ? A.plateiaDeVitrine(banco, segue, vit) : mala ? A.plateiaDeMaletas({ banco, rede }, mala) : A.plateia(cliente, sala);
       const area = h("div", { class: "pilha assistindo" }, h("p", { role: "status" }, "Abrindo a partida..."));
-      let pintado = "", mudou = Date.now(), parou = false, rodadaFalada = 0, presente = null, marcado = 0;
-      mostrar(pagina(cabeca("Assistindo", voltar, "Grupo"), area));
+      let pintado = "", mudou = Date.now(), parou = false, rodadaFalada = 0, presente = null, marcado = 0, seguindo = segue;
+      // Só dá para torcer por quem avisou o lado (quem já aceitou os termos novos); contra robô ou computador, por quem joga.
+      const amigos = partida.de.filter((d) => vit || d.lado).map((d) => ({ uid: d.uid, nome: partida.nomes[d.lado === "b" ? 1 : 0] }));
+      const torcida = amigos.length ? caixaDeTorcida(amigos, async (alvo, cod) => {
+        seguindo = alvo;
+        estarNaPlateia();
+        presente.seguir(alvo);
+        return presente.mandar(cod);
+      }) : null;
+      const haTorcida = (sim) => { if (torcida) torcida.hidden = !sim; };
+      mostrar(pagina(cabeca("Assistindo", voltar, "Grupo"), area, torcida));
 
       // Conta na plateia só com a partida correndo; sem renovar (tela escondida, aparelho fechado), sai sozinha.
       const sairDaPlateia = () => { if (presente) presente.sair(); presente = null; };
       const estarNaPlateia = () => {
-        if (!presente) { presente = lista.presenca(gid, sala, segue); marcado = 0; }
+        if (!presente) { presente = lista.presenca(gid, sala, seguindo); marcado = 0; }
         if (Date.now() - marcado >= C.SINAL) { marcado = Date.now(); presente.marcar(); }
       };
       quandoSair(sairDaPlateia);
 
-      const aviso = (texto, ...resto) => { pintado = ""; area.replaceChildren(h("p", { role: "status" }, texto), ...resto); };
+      const aviso = (texto, ...resto) => { pintado = ""; haTorcida(false); area.replaceChildren(h("p", { role: "status" }, texto), ...resto); };
       const voltarAoGrupo = () => btn("acao", "Voltar ao grupo", voltar);
 
       async function mostrarResultado(aqui) {
@@ -255,6 +292,7 @@
             return resultadoDaVitrine(e);
           }
           estarNaPlateia();
+          haTorcida(true);
           const chave = JSON.stringify([e.rodadas, e.maletas]);
           if (chave !== pintado) { (e.tipo === "maletas" ? pintarMaletasDaVitrine : pintarNomesDaVitrine)(e); pintado = chave; mudou = Date.now(); }
           else if (Date.now() - mudou > PARADA && !(await aindaAvisa()) && aqui()) acabar("A partida parou. Quem jogava saiu.");
@@ -262,6 +300,7 @@
         }
         const correndo = mala ? !visto.fim && Boolean(visto.jogo.jogadores.b) : visto.vivo.estado === "jogando";
         if (correndo) estarNaPlateia(); else sairDaPlateia();
+        haTorcida(correndo);
         if (visto.fim) return resultadoDeMaletas(visto);
         if (!mala && visto.vivo.estado === "fim") return mostrarResultado(aqui);
         const chave = mala ? `${visto.feitas}` : JSON.stringify([visto.vivo.rodadas, visto.ids, Object.keys(visto.lances)]);
@@ -275,16 +314,35 @@
       });
     }
 
-    // O olho no topo de quem joga: quantas pessoas estão assistindo.
+    // O que fica no topo de quem joga: o olho com quantas pessoas assistem e, ao lado, a torcida que chega.
     function olho() {
       const numero = h("span", { "aria-hidden": "true" }), texto = h("span", { class: "so-leitor" });
-      const caixa = h("span", { class: "plateia-olho" }, raiz.Cena.icone("olho"), numero, texto);
-      let havia = 0;
-      caixa.hidden = true;
+      const marca = h("span", { class: "plateia-olho" }, raiz.Cena.icone("olho"), numero, texto);
+      // Só para os olhos: o leitor de tela não interrompe a resposta, e ouve o resumo no fim da rodada.
+      const quemTorce = h("span", { class: "torcida-nome" }), grito = h("b", { class: "torcida-grito" });
+      const balao = h("span", { class: "torcida-balao", "aria-hidden": "true" }, quemTorce, grito);
+      const caixa = h("span", { class: "plateia" }, balao, marca);
+      let havia = 0, mostrando = false;
+      const ajustar = () => { caixa.hidden = marca.hidden && balao.hidden; };
+      marca.hidden = balao.hidden = true;
+      ajustar();
+      // Uma de cada vez, por 3 segundos.
+      function reagir(proxima) {
+        const r = !mostrando && proxima();
+        if (!r) return;
+        mostrando = true;
+        quemTorce.textContent = r.nome;
+        grito.textContent = `: ${r.frase}`;
+        balao.hidden = false;
+        ajustar();
+        setTimeout(() => { mostrando = false; balao.hidden = true; ajustar(); reagir(proxima); }, TORCIDA_NA_TELA);
+      }
       return {
+        reagir,
         mostrar(n) {
           const frase = n === 1 ? "1 pessoa assistindo" : `${n} pessoas assistindo`;
-          caixa.hidden = !n;
+          marca.hidden = !n;
+          ajustar();
           numero.textContent = n || "";
           texto.textContent = n ? frase : "";
           if (n && !havia) avisar(frase);
@@ -298,14 +356,30 @@
     // Para as telas de quem joga: avisa os grupos de que esta partida está correndo e mostra o olho com quantos assistem.
     function sinal(sala, lado) {
       const marca = olho(), aviso = A.transmitir({ banco, pessoa: conta.atual, sala, lado }), olhos = A.contar(lista, sala, aviso.grupos, marca.mostrar);
+      const torcida = ouvirTorcida(sala, aviso, marca);
       return {
         olhar(vivo, visivel) {
           if (!vivo) return;
           aviso.olhar(vivo.estado, visivel, vivo.grupo);
           olhos.olhar(vivo.estado, visivel);
+          if (vivo.estado === "jogando" && visivel) torcida.olhar();
         },
         parar() { aviso.parar(); olhos.parar(); },
         colar: marca.colar,
+        fimDaRodada: torcida.fimDaRodada,
+      };
+    }
+
+    // A torcida que chega para quem joga. Só se pergunta por ela quando há algum grupo para assistir.
+    function ouvirTorcida(sala, aviso, marca) {
+      const recebe = A.receber({ banco, uid: () => (conta.atual() || {}).uid, sala });
+      return {
+        olhar() { if (aviso.grupos().length) recebe.olhar().then(() => marca.reagir(recebe.proxima)).catch(() => {}); },
+        // Chamar depois do recado do fim da rodada: o resumo entra junto dele, para o leitor de tela.
+        fimDaRodada() {
+          const quem = recebe.resumo();
+          if (quem) avisar(`${document.getElementById("aviso").textContent} ${quem}.`.trim());
+        },
       };
     }
 
@@ -313,7 +387,7 @@
     function sinalDeVitrine(cod, aindaJoga) {
       const sala = Vit.chave(cod), marca = olho();
       const aviso = A.transmitir({ banco, pessoa: conta.atual, sala }), olhos = A.contar(lista, sala, aviso.grupos, marca.mostrar);
-      const gravador = Vit.criar({ banco, pessoa: conta.atual, pode: aviso.comGrupos });
+      const gravador = Vit.criar({ banco, pessoa: conta.atual, pode: aviso.comGrupos }), torcida = ouvirTorcida(sala, aviso, marca);
       let terminando = false, aberto = true, insistiu = Date.now();
       const desligar = () => { aberto = false; clearInterval(relogio); };
       const parar = () => { if (!aberto) return; desligar(); aviso.parar(); olhos.parar(); };
@@ -326,6 +400,7 @@
         if (!gravador.confirmado(cod)) return;
         aviso.olhar("jogando", true);
         olhos.olhar("jogando", true);
+        torcida.olhar();
       }, 1000);
       return {
         aberto: () => aberto,
@@ -341,6 +416,7 @@
         },
         parar,
         colar: marca.colar,
+        fimDaRodada: torcida.fimDaRodada,
       };
     }
 

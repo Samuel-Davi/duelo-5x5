@@ -779,6 +779,7 @@
           const euTxt = conf[lado].item ? conf[lado].item.n : "vaga vazia";
           const eleTxt = conf[rival].item ? conf[rival].item.n : "vaga vazia";
           avisar(`Fim da rodada ${r + 1}. Você: ${euTxt}. ${estado.jogadores[rival].nome}: ${eleTxt}.`);
+          plateia.fimDaRodada();
         }
 
         pintarTela("duelando revelando",

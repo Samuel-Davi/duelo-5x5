@@ -213,7 +213,7 @@
             partida: () => vista,
             agir: (acao, k) => jogar(acao === "ficar" ? -1 : k, lado),
             vezDele() {},
-            revelou() { seguirEm = agora() + 8000; },
+            revelou() { seguirEm = agora() + 8000; plateia.fimDaRodada(); },
             proxima() { seguirEm = null; M.proxima(vista); },
             sair, terminar,
           });

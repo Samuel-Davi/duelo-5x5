@@ -263,12 +263,12 @@ test("aviso: a todos os grupos num pedido só, sem o geral, a cada 15 s e com a 
   await j.olhar("jogando", false);
   assert.deepEqual(j.banco.gravados, []);
   await j.olhar();
-  assert.deepEqual(j.banco.gravados, [avisos([G, G2], { sala: S1, em: AGORA, lado: "a" })]);
+  assert.deepEqual(j.banco.gravados, [{ ...avisos([G, G2], { sala: S1, em: AGORA, lado: "a" }), "torcida/ana": null }]);
   assert.deepEqual(j.t.grupos(), [G, G2]);
   j.passar(Chamadas.SINAL - 1); await j.olhar();
   assert.equal(j.banco.gravados.length, 1);
   j.passar(1); await j.olhar();
-  assert.equal(j.banco.gravados.length, 2);
+  assert.deepEqual(j.banco.gravados[1], avisos([G, G2], { sala: S1, em: AGORA, lado: "a" }), "a sobra só é apagada no começo");
   assert.equal(j.banco.lidos.filter((c) => c === "meus_grupos/ana").length, 1);
 });
 
@@ -300,14 +300,14 @@ test("aviso: um grupo recusado não derruba os outros", async () => {
   let leituras = 0;
   j.banco.ler = async (c) => (c === "meus_grupos/ana" && ++leituras > 1 ? { ok: true, valor: { [G]: "dentro" } } : antes(c));
   await j.olhar();
-  assert.deepEqual(j.banco.gravados, [avisos([G], { sala: S1, em: AGORA, lado: "a" })]);
+  assert.deepEqual(j.banco.gravados, [{ ...avisos([G], { sala: S1, em: AGORA, lado: "a" }), "torcida/ana": null }]);
 });
 
 test("aviso: adversário sem aparecer (recusado em tudo que não é o grupo da sala) cai para o grupo da sala; recusado ali, desiste calado", async () => {
   const j = jogador();
   j.recusados.add(G2);
   await j.olhar();
-  assert.deepEqual(j.banco.gravados, [avisos([G], { sala: S1, em: AGORA, lado: "a" })]);
+  assert.deepEqual(j.banco.gravados, [{ ...avisos([G], { sala: S1, em: AGORA, lado: "a" }), "torcida/ana": null }]);
   j.passar(); await j.olhar();
   assert.deepEqual(j.banco.gravados[1], avisos([G], { sala: S1, em: AGORA, lado: "a" }));
   j.recusados.add(G);
@@ -381,7 +381,7 @@ test("plateia da vitrine: o estado arrumado; sumiu depois de vista, a partida ac
 test("aviso da vitrine: só com os termos novos, sem lado", async () => {
   const j = jogador({ sala: VIT, lado: null });
   await j.olhar("jogando", true, null);
-  assert.deepEqual(j.banco.gravados, [avisos([G, G2], { sala: VIT, em: AGORA })]);
+  assert.deepEqual(j.banco.gravados, [{ ...avisos([G, G2], { sala: VIT, em: AGORA }), "torcida/ana": null }]);
   assert.equal(await j.t.comGrupos(), true);
   const velho = jogador({ sala: VIT, lado: null, eu: { termos: 6 } });
   await velho.olhar("jogando", true, G);
@@ -390,4 +390,80 @@ test("aviso da vitrine: só com os termos novos, sem lado", async () => {
   const sozinho = jogador({ sala: VIT });
   sozinho.banco.dados["meus_grupos/ana"] = { geral: "dentro" };
   assert.equal(await sozinho.t.comGrupos(), false);
+});
+
+// ---------- A torcida ----------
+const dado = (m) => Object.entries(m).find(([c]) => c.startsWith("torcida/") && m[c]);
+
+test("torcer: entra na plateia seguindo o jogador e manda uma das quatro, com o nome do grupo", async () => {
+  const banco = falso({ [`membros/${G}/caio/nome`]: "Caio" }), p = lista(banco).presenca(G, S1, "ana");
+  assert.deepEqual(await p.mandar("palmas"), { ok: true });
+  const { chave } = banco.gravados[0][`plateia_chaves/${G}/caio`];
+  assert.deepEqual(banco.gravados[0][`plateia_chaves/${G}/caio`], { sala: S1, chave, j: "ana" });
+  assert.deepEqual(banco.gravados[1], { "torcida/ana/caio": { r: "palmas", nome: "Caio", g: G, sala: S1, em: AGORA } });
+  assert.equal((await p.mandar("vaia")).ok, false, "fora das quatro nem vai ao banco");
+  assert.equal(banco.gravados.length, 2);
+  banco.gravar = async (m) => { banco.gravados.push(m); return { ok: false, tentarDepois: true }; };
+  assert.deepEqual(await p.mandar("vai"), { ok: false });
+});
+
+test("torcer: trocar de jogador apaga a torcida do anterior no mesmo pedido", async () => {
+  const banco = falso({ [`membros/${G}/caio/nome`]: "Caio" }), p = lista(banco).presenca(G, S1, "ana");
+  await p.mandar("palmas");
+  const { chave } = banco.gravados[0][`plateia_chaves/${G}/caio`];
+  banco.dados[`plateia_chaves/${G}/caio`] = { sala: S1, chave, j: "ana" };
+  p.seguir("bia");
+  await p.mandar("calma");
+  assert.deepEqual(banco.gravados[2], { "torcida/ana/caio": null, [`plateia_chaves/${G}/caio`]: { sala: S1, chave, j: "bia" }, [`plateia/${G}/${S1}/${chave}`]: AGORA });
+  assert.equal(dado(banco.gravados[3])[0], "torcida/bia/caio");
+});
+
+test("torcer: quem sai logo depois deixa a torcida chegar; mais tarde sai tudo", async () => {
+  let agora = 100000;
+  const banco = falso({ [`membros/${G}/caio/nome`]: "Caio" }), p = lista(banco, () => agora).presenca(G, S1, "ana");
+  await p.mandar("palmas");
+  const { chave } = banco.gravados[0][`plateia_chaves/${G}/caio`];
+  agora += 3000;
+  await p.sair();
+  assert.deepEqual(banco.gravados.at(-1), { [`plateia/${G}/${S1}/${chave}`]: null });
+  const q = lista(banco, () => agora).presenca(G, S1, "ana");
+  await q.mandar("vai");
+  agora += 11000;
+  await q.sair();
+  assert.equal(banco.gravados.at(-1)["torcida/ana/caio"], null);
+  assert.equal(banco.gravados.at(-1)[`plateia_chaves/${G}/caio`], null);
+});
+
+const de = (nome, r, em, sala = S1) => ({ r, nome, g: G, sala, em });
+test("receber: uma de cada vez, as 3 mais novas, sem repetidas, de outra sala ou desconhecidas", async () => {
+  let agora = 0;
+  const banco = falso({ "torcida/ana": { bia: de("Bia", "vai", 1000), caio: de("Caio", "palmas", 2000), velho: de("Zeca", "palmas", 1, S2), mau: de("Mau", "vaia", 3000) } });
+  const r = A.receber({ banco, uid: () => "ana", sala: S1, relogio: () => agora });
+  await r.olhar();
+  assert.deepEqual([r.proxima(), r.proxima(), r.proxima()], [{ nome: "Bia", frase: "Vai!" }, { nome: "Caio", frase: "Palmas" }, null]);
+  agora += A.OLHO - 1; await r.olhar();
+  assert.equal(banco.lidos.length, 1, "lê a cada 5 s");
+  agora += 1; await r.olhar();
+  assert.equal(r.proxima(), null, "a mesma torcida não repete");
+  // Apagou e gravou de novo antes dos 5 s: não vale.
+  banco.dados["torcida/ana"] = { bia: de("Bia", "golaco", 3000) };
+  agora += A.OLHO; await r.olhar();
+  assert.equal(r.proxima(), null);
+  banco.dados["torcida/ana"] = { a: de("A", "vai", 9001), b: de("B", "vai", 9002), c: de("C", "vai", 9003), d: de("D", "vai", 9004) };
+  agora += A.OLHO; await r.olhar();
+  assert.deepEqual([r.proxima().nome, r.proxima().nome, r.proxima().nome, r.proxima()], ["B", "C", "D", null]);
+});
+
+test("receber: o resumo da rodada diz quem torceu, uma vez", async () => {
+  let agora = 0;
+  const banco = falso(), r = A.receber({ banco, uid: () => "ana", sala: S1, relogio: () => agora });
+  const chega = async (x) => { banco.dados["torcida/ana"] = x; agora += A.OLHO; await r.olhar(); };
+  assert.equal(r.resumo(), "");
+  await chega({ bia: de("Bia", "vai", 1000) });
+  assert.equal(r.resumo(), "Bia torceu por você");
+  assert.equal(r.resumo(), "");
+  await chega({ bia: de("Bia", "vai", 9000), caio: de("Caio", "calma", 9500) });
+  assert.equal(r.resumo(), "Bia e Caio torceram por você");
+  await chega({ bia: de("Bia", "vai", 20000), caio: de("Caio", "calma", 20001), d: de("Duda", "vai", 20002), e: de("Edu", "vai", 20003) });
+  assert.equal(r.resumo(), "Bia, Caio, Duda e Edu torceram por você", "o resumo conta todos, mesmo quem não coube na fila");
 });

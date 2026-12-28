@@ -71,6 +71,7 @@
         const p = m, cod = p && p.vitrine;
         const sinal = p && vitrine.mostrar(p, () => Boolean(m && m.vitrine === cod));
         if (sinal) sinal.colar(document.querySelector(".tela-maletas"));
+        return sinal;
       };
       const jogou = (quem, acao, k) => { salvar(); tela.jogou(quem, acao, k); transmitir(); };
       const tela = mesaDeJogo({
@@ -80,7 +81,12 @@
           if ({ vaga: M.escolherVaga, abrir: M.abrir, trocar: M.trocar, ficar: M.ficar }[acao](m, "a", k)) jogou("a", acao, k);
         },
         vezDele: () => depois(PAUSA, () => { const acao = M.computador(m), r = m.rodadas.at(-1); jogou("b", acao, r.b.at(-1)); }),
-        revelou() { m.reveladas = m.rodadas.length; salvar(); transmitir(); },
+        revelou() {
+          m.reveladas = m.rodadas.length;
+          salvar();
+          const plateia = transmitir();
+          if (plateia) plateia.fimDaRodada();
+        },
         proxima() { M.proxima(m); salvar(); transmitir(); },
         sair, terminar,
       });
