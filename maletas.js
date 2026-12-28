@@ -4,19 +4,64 @@
   const R = raiz.Regras || (typeof require === "function" ? require("./regras.js") : null);
   // No navegador, temas.js cria a constante na página.
   const LISTA = typeof TEMAS !== "undefined" ? TEMAS : require("./temas.js").TEMAS;
+  const VISITAS = typeof CONHECIDOS !== "undefined" ? CONHECIDOS : require("./conhecidos.js").CONHECIDOS;
   const POR_RODADA = 5;
   const outro = (q) => (q === "a" ? "b" : "a");
 
+  // Nível de conhecimento: que parte da gente do tema pode sair nas maletas.
+  const FAMAS = {
+    famosos: { rotulo: "Famosos", texto: "Só os mais conhecidos" },
+    todos: { rotulo: "Variados", texto: "Conhecidos e menos conhecidos" },
+    raros: { rotulo: "Raros", texto: "Só os menos conhecidos" },
+  };
+  const famaDe = (f) => (typeof f === "string" && Object.hasOwn(FAMAS, f) ? f : "todos");
+  const visitas = new Map(Object.entries(VISITAS).flatMap(([s, l]) => l.split(", ").map((x) => { const i = x.lastIndexOf(" "); return [`${s}|${x.slice(0, i)}`, Number(x.slice(i + 1))]; })));
+  // Dois em cada cinco de cada posição, e nunca menos que MINIMO: sem folga, as maletas sairiam sempre iguais.
+  // A ordem não pode depender do aparelho: ao vivo os dois montam as mesmas maletas.
+  const PARTE = 0.4, MINIMO = { GOL: 6, DEF: 9, MEI: 16, ATA: 9 };
+  // Quantos cada posição precisa ter: cinco maletas por vaga do time.
+  const PRECISA = R.FORMACAO.reduce((o, v) => ({ ...o, [v]: (o[v] || 0) + POR_RODADA }), {});
+  // Quem joga em duas posições pode ser gasto na outra. Com folga, cinco maletas nunca viram quatro, seja qual for o sorteio.
+  function semFolga(gente) {
+    const da = (v) => gente.filter((x) => x.j.vagas.includes(v));
+    return Object.keys(PRECISA).filter((v) => da(v).length - Object.keys(PRECISA).reduce((n, u) => n + (u === v ? 0 : Math.min(PRECISA[u], da(v).filter((x) => x.j.vagas.includes(u)).length)), 0) < PRECISA[v]);
+  }
+  function recortar(gente, fama) {
+    if (fama === "todos") return gente;
+    const nome = (x) => `${x.s}|${x.n}`, conta = (x) => visitas.get(nome(x)) || 0, sinal = fama === "famosos" ? 1 : -1;
+    const ordem = gente.slice().sort((x, y) => sinal * (conta(y) - conta(x)) || (nome(x) < nome(y) ? -1 : 1)), ficam = new Set();
+    const da = (v) => ordem.filter((x) => x.j.vagas.includes(v));
+    for (const v of Object.keys(MINIMO)) da(v).slice(0, Math.max(MINIMO[v], Math.ceil(da(v).length * PARTE))).forEach((x) => ficam.add(x));
+    for (;;) {
+      const mais = semFolga([...ficam]).map((v) => da(v).find((x) => !ficam.has(x))).filter(Boolean);
+      if (!mais.length) return gente.filter((x) => ficam.has(x));
+      ficam.add(mais[0]);
+    }
+  }
+
   // Cada tema com a sua gente: [{ s: clube, n: nome, j: ficha em Regras.clubes }].
-  const temas = new Map(LISTA.map((t) => [t.id, { id: t.id, titulo: t.titulo, gente: Object.entries(t.quem).flatMap(([s, nomes]) => nomes.split(", ").map((n) => {
+  const inteiros = LISTA.map((t) => ({ id: t.id, titulo: t.titulo, gente: Object.entries(t.quem).flatMap(([s, nomes]) => nomes.split(", ").map((n) => {
     const j = R.clubes.get(s)?.jogadores.get(n);
     if (!j) throw new Error(`Tema ${t.id}: ${n} não está em ${s}`);
     return { s, n, j };
-  })) }]));
+  })) }));
+  // Um tema por nível: "messifamososb", "messitodosb" e "messirarosb". Assim a partida guarda tema e nível em um campo só.
+  // A letra é a edição das listas. Ao vivo as maletas são refeitas a partir delas: mudou temas.js ou conhecidos.js, suba a letra,
+  // senão uma partida já jogada apareceria com outros jogadores.
+  const EDICAO = "b";
+  const temas = new Map(inteiros.flatMap((t) => Object.keys(FAMAS).map((fama) => {
+    const id = t.id + fama + EDICAO;
+    return [id, { id, base: t.id, fama, titulo: t.titulo, gente: recortar(t.gente, fama) }];
+  })));
+  const antigo = (id) => { const e = /(?:famosos|todos|raros)([a-z])$/.exec(id); return !e || e[1] < EDICAO; };
 
-  function sortearTema(rng = Math.random, recentes = []) {
-    const ids = [...temas.keys()], novos = ids.filter((id) => !recentes.includes(id)), l = novos.length ? novos : ids;
-    return l[Math.floor(rng() * l.length)];
+  // Contra o computador os nomes ficam guardados na partida: uma de antes dos níveis pode seguir.
+  const renovar = (id) => (temas.has(`${id}todos${EDICAO}`) ? `${id}todos${EDICAO}` : id);
+
+  // `recentes`: temas que saíram há pouco, pela `base`.
+  function sortearTema(rng = Math.random, recentes = [], fama = "todos") {
+    const todos = [...temas.values()].filter((t) => t.fama === famaDe(fama)), novos = todos.filter((t) => !recentes.includes(t.base)), l = novos.length ? novos : todos;
+    return l[Math.floor(rng() * l.length)].id;
   }
 
   // Cinco maletas para cada vaga do time, sem ninguém repetido na partida. Primeiro as vagas com menos gente.
@@ -126,7 +171,7 @@
     } catch { return false; }
   }
 
-  const api = { POR_RODADA, temas, sortearTema, criar, rodada, encher, vez, comeca, vagasQueFaltam, escolherVaga, abrir, trocar, ficar, proxima, jogador, time, computador, valida };
+  const api = { POR_RODADA, FAMAS, famaDe, visitas, semFolga, temas, antigo, renovar, sortearTema, criar, rodada, encher, vez, comeca, vagasQueFaltam, escolherVaga, abrir, trocar, ficar, proxima, jogador, time, computador, valida };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.Maletas = api;
 })(typeof window !== "undefined" ? window : globalThis);

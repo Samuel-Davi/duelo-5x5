@@ -1,7 +1,7 @@
 // Telas do Duelo 5x5. As regras ficam em regras.js e a base em dados.js.
 (function () {
   "use strict";
-  const R = window.Regras, C = window.Confronto, Quadra = window.Quadra, Imagem = window.Imagem, Camisa = window.Camisa, Cena = window.Cena, icone = window.Cena.icone;
+  const R = window.Regras, M = window.Maletas, C = window.Confronto, Quadra = window.Quadra, Imagem = window.Imagem, Camisa = window.Camisa, Cena = window.Cena, icone = window.Cena.icone;
   const { novoId, lerResposta, lerRevanche, chaveDe } = window.Rede;
   const mesa = document.getElementById("mesa"), barra = document.getElementById("menu"), raizDaPagina = document.documentElement;
   const avisar = (t) => { document.getElementById("aviso").textContent = t; };
@@ -588,7 +588,7 @@
   function acoesFinais(jogo, meio) {
     const itens = [];
     if (jogo.maletas && jogo.modo === "pc") {
-      itens.push(h("button", { class: "acao", type: "button", onclick: () => maletas.comecar({ nivel: jogo.nivel, disputa: jogo.disputa }) }, "Jogar de novo"));
+      itens.push(h("button", { class: "acao", type: "button", onclick: () => maletas.comecar({ nivel: jogo.nivel, disputa: jogo.disputa, fama: (M.temas.get(jogo.maletas.tema) || {}).fama }) }, "Jogar de novo"));
     } else if (jogo.modo === "pc") {
       itens.push(h("button", { class: "acao", type: "button", onclick: () => iniciar({ modo: "pc", nivel: jogo.nivel, ...igual(jogo) }) }, "Jogar de novo"),
         h("button", { class: "acao segunda", type: "button", onclick: () => telaMeuTime(jogo, jogo.eu) }, "Desafiar um amigo com este time"));
@@ -897,7 +897,7 @@
       h("li", null, "Vale quem jogou pelo clube em qualquer momento daquela época. Só vale jogador da lista. Errar custa 5 segundos; se não lembrar, dá para passar e deixar a vaga vazia."),
       h("li", null, "Em “Só o clube” não há época: vale qualquer jogador da história do clube, com a nota da melhor fase dele ali."),
       h("li", null, "Em “Letra inicial” vem uma letra e uma posição, como R e defensor. Vale jogador de qualquer clube, pelo nome que aparece na nossa lista, com a nota da melhor fase dele."),
-      h("li", null, "Em “Maletas” são cinco maletas por rodada, todas com jogadores da mesma posição e do mesmo tema. Um escolhe a posição e abre uma, depois o outro abre outra, e na rodada seguinte a ordem se inverte. Depois que os dois abrirem, cada um pode trocar de maleta uma vez por rodada, primeiro quem começou. Ao vivo há tempo para cada jogada: se ele acabar, o jogo escolhe por você."),
+      h("li", null, "Em “Maletas” são cinco maletas por rodada, todas com jogadores da mesma posição e do mesmo tema. Em “Mudar” dá para escolher jogadores famosos, variados ou raros, pelas visitas de cada um na Wikipédia em português. Um escolhe a posição e abre uma, depois o outro abre outra, e na rodada seguinte a ordem se inverte. Depois que os dois abrirem, cada um pode trocar de maleta uma vez por rodada, primeiro quem começou. Ao vivo há tempo para cada jogada: se ele acabar, o jogo escolhe por você."),
       h("li", null, "Craque tem nota alta. Nome que pouca gente lembra ganha 4 ou 8 pontos de bônus."),
       h("li", null, "Vence quem ganhar mais duelos por posição. Vaga vazia perde. Empate se decide na força somada e depois no tempo."),
       h("li", null, "No mais alto, no mais baixo e no mais velho, a nota não conta e não há bônus. Vale a altura, ou a idade no último ano da época."),
@@ -916,6 +916,7 @@
     if (!PACOTES[pref.pacote]) pref.pacote = "BR";
     if (!NIVEIS[pref.nivel]) pref.nivel = "normal";
     pref.disputa = R.disputaDe(pref.disputa);
+    pref.fama = M.famaDe(pref.fama);
     if (semVelho(pref.tipo) && pref.disputa === "velho") pref.disputa = "forca";
     return pref;
   }
@@ -931,13 +932,15 @@
       sorteios.replaceChildren(...(DE_CLUBE[pref.tipo] ? [escolha("Sorteios", "pacote", PACOTES, pref.pacote, mudar("pacote"))] : []));
       sorteios.hidden = !DE_CLUBE[pref.tipo];
       nivel.hidden = pref.contra !== "pc";
+      fama.hidden = pref.tipo !== "maletas";
       sobre.textContent = SOBRE_O_TIPO[pref.tipo];
     };
     const nivel = h("div", null, escolha("Nível do computador", "nivel", NIVEIS, pref.nivel, mudar("nivel")));
+    const fama = h("div", null, escolha("Jogadores nas maletas", "fama", Object.fromEntries(Object.entries(M.FAMAS).map(([k, f]) => [k, f.rotulo])), pref.fama, mudar("fama")));
     pintarDisputas();
     const folha = h("dialog", { class: "folha", "aria-label": "Regras da partida", onclose: () => folha.remove(), onclick: (e) => { if (e.target === folha) folha.close(); } },
       h("div", { class: "folha-dentro" }, h("div", { class: "modos" }, escolha("Modo de jogo", "tipo", TIPOS, pref.tipo, (v) => { mudar("tipo")(v); pintarDisputas(); }, ICONES_DE.tipo), sobre),
-        disputas, sorteios, nivel,
+        disputas, sorteios, fama, nivel,
         h("button", { class: "acao", type: "button", onclick: () => folha.close() }, "Pronto")));
     aoSair.push(() => folha.remove());
     document.body.append(folha);
@@ -1005,7 +1008,7 @@
     const regra = h("b"), detalhe = h("small");
     const pintarRegra = () => {
       regra.textContent = TIPOS[pref.tipo];
-      detalhe.textContent = [vence(pref.disputa), DE_CLUBE[pref.tipo] ? PACOTES[pref.pacote] : null, pref.contra === "pc" ? `nível ${NIVEIS[pref.nivel].toLowerCase()}` : null].filter(Boolean).join(", ");
+      detalhe.textContent = [vence(pref.disputa), DE_CLUBE[pref.tipo] ? PACOTES[pref.pacote] : pref.tipo === "maletas" ? `jogadores ${M.FAMAS[pref.fama].rotulo.toLowerCase()}` : null, pref.contra === "pc" ? `nível ${NIVEIS[pref.nivel].toLowerCase()}` : null].filter(Boolean).join(", ");
     };
     // Nem todo modo serve para todo adversário: vale o que a pessoa escolheu por último, e o outro acompanha.
     if (!CONTRA_DE[pref.tipo].includes(pref.contra)) pref.tipo = "epoca";
@@ -1034,8 +1037,8 @@
       pintarQuadra();
     };
     pintarRegra();
-    const escolhas = () => ({ pacote: pref.pacote, disputa: disputaDaPartida(pref), tipo: pref.tipo });
-    const jogar = () => (pref.contra === "vivo" && pref.tipo === "maletas" ? maletasVivo.telaCriar({ disputa: disputaDaPartida(pref) }) : pref.contra === "vivo" ? aoVivo.telaCriar({ pacote: pref.pacote, disputa: pref.disputa, tipo: pref.tipo })
+    const escolhas = () => ({ pacote: pref.pacote, disputa: disputaDaPartida(pref), tipo: pref.tipo, fama: pref.fama });
+    const jogar = () => (pref.contra === "vivo" && pref.tipo === "maletas" ? maletasVivo.telaCriar({ disputa: disputaDaPartida(pref), fama: pref.fama }) : pref.contra === "vivo" ? aoVivo.telaCriar({ pacote: pref.pacote, disputa: pref.disputa, tipo: pref.tipo })
       : pref.contra === "pc" ? iniciar({ modo: "pc", nivel: pref.nivel, ...escolhas() }) : iniciar({ modo: "criar", ...escolhas() }));
     const noGrupo = h("div", { class: "atalho-grupo" });
     const saberGrupo = (g) => noGrupo.replaceChildren(...(g && online ? [h("button", { class: "atalho", type: "button", onclick: () => aoVivo.telaCriar({ grupo: g.gid }) }, icone("trofeu"), h("span", null, "Desafiar o grupo"))] : []));

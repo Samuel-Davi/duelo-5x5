@@ -71,17 +71,20 @@
 .em-campo .peca { position: relative; color: var(--tinta); }
 .em-campo li > span:last-child { position: relative; max-width: 108px; padding: 1px 6px 2px; overflow: hidden; background: var(--noite); font: 600 1rem/1.1 var(--titulo); text-overflow: ellipsis; white-space: nowrap; }
 .vaga-0 { --x: 50%; --y: 99%; --t: 60px; }
-.vaga-1 { --x: 50%; --y: 68%; --t: 54px; }
-.vaga-2 { --x: 20%; --y: 78%; --t: 54px; }
-.vaga-3 { --x: 80%; --y: 78%; --t: 54px; }
-.vaga-4 { --x: 50%; --y: 36%; --t: 48px; }
+.vaga-1 { --x: 50%; --y: 73%; --t: 54px; }
+.vaga-2 { --x: 21%; --y: 57%; --t: 54px; }
+.vaga-3 { --x: 79%; --y: 57%; --t: 54px; }
+.vaga-4 { --x: 50%; --y: 37%; --t: 48px; }
 .estreia { position: absolute; top: calc(var(--arquibancada) + 24px); bottom: 8px; left: 0; right: 0; display: grid; grid-template-rows: auto 1fr auto; justify-items: center; align-items: center; gap: 4px; padding: 14px 92px 0; color: var(--tinta); text-align: center; --t: min(34vw, 128px); }
 .estreia .pergunta { font-size: 1.75rem; line-height: .95; }
 .estreia .legenda { width: max-content; max-width: 92vw; padding: 3px 10px 4px; background: var(--noite); color: var(--papel-claro); font: 600 1.15rem/1.1 var(--titulo); }
 
 /* Quadra baixa (tela pequena ou com avisos embaixo): só as camisas, menores. */
 .em-campo, .estreia { container-type: size; }
-@container (max-height: 215px) {
+@container (max-height: 300px) {
+  .em-campo li { --t: 40px; }
+}
+@container (max-height: 265px) {
   .em-campo li { --t: min(42px, 26cqh); }
   .em-campo li > span:last-child { display: none; }
   .em-campo li::before { bottom: -3px; }

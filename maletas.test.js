@@ -8,11 +8,12 @@ function sorte(semente) {
   let x = semente;
   return () => (x = (x * 16807) % 2147483647) / 2147483647;
 }
-const nova = (n, mais = {}) => M.criar({ tema: "messi", disputa: "forca", nivel: "normal", rng: sorte(n), ...mais });
+const nova = (n, mais = {}) => M.criar({ tema: "messitodosb", disputa: "forca", nivel: "normal", rng: sorte(n), ...mais });
 
 test("temas: ids e títulos únicos, e gente de sobra em cada posição", () => {
-  assert.ok(M.temas.size >= 30);
-  assert.equal(new Set([...M.temas.values()].map((t) => t.titulo)).size, M.temas.size);
+  assert.ok(M.temas.size >= 30 * 3);
+  // Cada título aparece uma vez por nível.
+  assert.equal(new Set([...M.temas.values()].map((t) => t.titulo)).size * 3, M.temas.size);
   for (const t of M.temas.values()) {
     for (const [v, n] of Object.entries({ GOL: 5, DEF: 7, MEI: 12, ATA: 7 })) assert.ok(t.gente.filter((x) => x.j.vagas.includes(v)).length >= n, `${t.id}: ${v}`);
     const quem = t.gente.map(({ s, j }) => (PESSOAS[j.de.s] || {})[j.de.n]);
@@ -22,7 +23,7 @@ test("temas: ids e títulos únicos, e gente de sobra em cada posição", () => 
   }
 });
 test("temas: ninguém é companheiro de si mesmo, e a lista bate com fatos conhecidos", () => {
-  const tem = (t, n) => M.temas.get(t).gente.some((x) => x.n === n);
+  const tem = (t, n) => M.temas.get(t + "todosb").gente.some((x) => x.n === n);
   assert.ok(!tem("messi", "Messi"));
   assert.ok(!tem("cristiano", "Cristiano Ronaldo"));
   for (const n of ["Xavi", "Iniesta", "Neymar", "Mbappé", "Ronaldinho Gaúcho", "Di María", "Henry"]) assert.ok(tem("messi", n), n);
@@ -30,6 +31,43 @@ test("temas: ninguém é companheiro de si mesmo, e a lista bate com fatos conhe
   for (const n of ["Rivaldo", "Romário", "Figo", "Lewandowski", "Cavani", "Raphinha", "Kluivert"]) assert.ok(!tem("messi", n), n);
   for (const n of ["Zidane", "Beckham", "Figo", "Mbappé"]) assert.ok(!tem("cristiano", n), n);
   for (const n of ["Kaká", "Rooney", "Marcelo", "Buffon", "Modrić"]) assert.ok(tem("cristiano", n), n);
+});
+test("companheiros só de quem jogou junto: casos que já saíram errados", () => {
+  const tem = (t, n) => M.temas.get(t + "todosb").gente.some((x) => x.n === n);
+  // Cano saiu do Vasco em 2021; Coutinho só voltou em 2024. Nedvěd chegou à Juventus quando Zidane saiu.
+  for (const [t, n] of [["coutinho", "Germán Cano"], ["zidane", "Nedvěd"], ["romario", "Bebeto"]]) assert.ok(!tem(t, n), `${t}: ${n}`);
+  for (const n of ["Luis Suárez", "Messi", "Salah", "Gerrard", "Vegetti"]) assert.ok(tem("coutinho", n), n);
+});
+test("níveis: os famosos são mais conhecidos que os raros, e o tema de sempre continua valendo", () => {
+  assert.deepEqual(Object.keys(M.FAMAS), ["famosos", "todos", "raros"]);
+  const conta = (x) => M.visitas.get(`${x.s}|${x.n}`) || 0, media = (l) => l.reduce((a, x) => a + conta(x), 0) / l.length;
+  assert.ok([...M.temas.values()].every((t) => t.gente.every((x) => M.visitas.has(`${x.s}|${x.n}`))), "conhecidos.js desatualizado: rode ferramentas/temas/fama.js");
+  for (const t of M.temas.values()) {
+    // É o formato que as regras do banco aceitam em `tema`.
+    assert.match(t.id, /^[a-z]{1,20}$/);
+    if (t.fama !== "todos") continue;
+    const famosos = M.temas.get(t.base + "famososb"), raros = M.temas.get(t.base + "rarosb");
+    assert.equal(t.id, t.base + "todosb");
+    assert.ok(media(famosos.gente) > 1.5 * media(raros.gente), t.id);
+    assert.ok([famosos, raros].every((n) => n.titulo === t.titulo && n.gente.length < t.gente.length && n.gente.every((x) => t.gente.includes(x))), t.id);
+  }
+  const no = (id, n) => M.temas.get(id).gente.some((x) => x.n === n);
+  assert.ok(no("messifamososb", "Neymar") && !no("messirarosb", "Neymar"));
+});
+test("sortear tema: respeita o nível e evita os que saíram há pouco", () => {
+  const bases = [...M.temas.values()].filter((t) => t.fama === "todos").map((t) => t.base);
+  for (const f of Object.keys(M.FAMAS)) for (let n = 1; n < 60; n++) assert.equal(M.temas.get(M.sortearTema(sorte(n * 7919), [], f)).fama, f);
+  assert.equal(M.temas.get(M.sortearTema(sorte(3), [], "inventado")).fama, "todos");
+  assert.equal(M.sortearTema(sorte(3), bases.slice(1), "raros"), bases[0] + "rarosb");
+});
+test("cinco maletas por rodada sempre: há folga em cada posição de todo tema e nível", () => {
+  for (const t of M.temas.values()) assert.deepEqual(M.semFolga(t.gente), [], t.id);
+});
+test("listas mudaram? suba a EDICAO em maletas.js e atualize a soma, senão partidas ao vivo antigas mostram outros jogadores", () => {
+  const soma = require("node:crypto").createHash("sha256").update(JSON.stringify([...M.temas.values()].map((t) => [t.id, t.gente.map((x) => [x.s, x.n, x.j.vagas])]))).digest("hex").slice(0, 16);
+  assert.equal(soma, "4103594d6f41691e");
+  assert.ok(["messi", "messifamososa", "marcelinho"].every(M.antigo) && !M.antigo("messirarosb") && !M.antigo("messirarosc"));
+  assert.equal(M.renovar("messi"), "messitodosb");
 });
 test("cada tema enche 25 maletas sem repetir ninguém, cada uma na sua posição", () => {
   for (const id of M.temas.keys()) for (let n = 1; n <= 40; n++) {

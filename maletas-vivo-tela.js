@@ -9,15 +9,15 @@
     const irParaInicio = () => { limparEndereco(); telaInicio(); };
     const tela = (...x) => mostrar(h("div", { class: "tela sala" }, ...entrada(...x)));
     const linha = (i, texto) => h("li", null, icone(i), h("span", null, texto));
-    const titulo = (jogo) => M.temas.get(jogo.tema).titulo;
+    const titulo = (jogo) => M.temas.get(jogo.tema).titulo, fama = (jogo) => M.temas.get(jogo.tema).fama, quais = (jogo) => M.FAMAS[fama(jogo)].texto;
     const SEM_REDE = "Sem conexão agora. Confira a internet e tente de novo.", SEM_TERMOS = "Para jogar ao vivo é preciso aceitar os termos atuais.";
-    const quadro = (jogo, ...mais) => h("div", { class: "quadro-modo compacto" }, h("h2", null, titulo(jogo)), h("p", null, "É quem pode estar dentro das maletas."), ...mais);
+    const quadro = (jogo, ...mais) => h("div", { class: "quadro-modo compacto" }, h("h2", null, titulo(jogo)), h("p", null, `É quem pode estar dentro das maletas. ${quais(jogo)}.`), ...mais);
     const detalhes = (jogo) => h("ul", { class: "modo-detalhes" },
       linha("trofeu", `${vence(jogo.disputa)}. ${EXPLICACAO[jogo.disputa]}`),
       linha("maleta", "Cinco maletas por rodada, todas da mesma posição"),
       linha("mudar", "Uma troca por rodada, depois que os dois abrirem"),
       linha("relogio", `${L.TEMPO.resto / 1000} segundos por jogada`));
-    const textoConvite = (jogo) => `Duelo 5x5 ao vivo, no modo Maletas. Tema: ${titulo(jogo)}. ${vence(jogo.disputa)}. Entra na sala para jogar comigo:`;
+    const textoConvite = (jogo) => `Duelo 5x5 ao vivo, no modo Maletas. Tema: ${titulo(jogo)}. ${quais(jogo)}. ${vence(jogo.disputa)}. Entra na sala para jogar comigo:`;
     const irParaSala = (sala, ...resto) => { history.replaceState(null, "", linkDe("m", sala)); naSala(sala, ...resto); };
 
     function telaErro(tit, mensagem, repetir) {
@@ -26,12 +26,12 @@
     }
 
     // ---------- Criar ----------
-    function temaNovo() {
-      const antes = ler("temas", []), recentes = Array.isArray(antes) ? antes : [], id = M.sortearTema(Math.random, recentes);
-      guardar("temas", [id, ...recentes].slice(0, 12));
+    function temaNovo(nivel) {
+      const antes = ler("temas", []), recentes = Array.isArray(antes) ? antes : [], id = M.sortearTema(Math.random, recentes, nivel);
+      guardar("temas", [M.temas.get(id).base, ...recentes].slice(0, 12));
       return id;
     }
-    function telaCriar({ disputa, tema = temaNovo() }) {
+    function telaCriar({ disputa, fama: nivel, tema = temaNovo(nivel) }) {
       limparEndereco();
       const jogo = { disputa, tema }, retorno = h("p", { role: "status" }), eu = conta.atual();
       const criarBtn = btn("acao grande", "Criar sala", async () => {
@@ -43,10 +43,10 @@
         retorno.textContent = r.motivo === "termos" ? SEM_TERMOS : r.motivo === "rede" ? SEM_REDE : "Não deu para criar a sala agora. Tente de novo.";
       });
       tela({ placa: "Ao vivo", titulo: "Maletas ao vivo", lados: ["Você", null], voltar: irParaInicio, rotulo: "Início" },
-        [quadro(jogo, h("button", { class: "leve", type: "button", onclick: () => telaCriar({ disputa }) }, "Sortear outro tema")), detalhes(jogo),
+        [quadro(jogo, h("button", { class: "leve", type: "button", onclick: () => telaCriar({ disputa, fama: nivel }) }, "Sortear outro tema")), detalhes(jogo),
           eu ? null : h("p", null, conta.ligada ? "Entre com o Google para criar uma sala." : "Abra o jogo pelo site para jogar ao vivo.")],
         [retorno, eu ? criarBtn : conta.ligada ? botaoEntrar("acao grande", "Entrar com o Google", retorno) : null]);
-      aoTrocarConta(() => telaCriar(jogo));
+      aoTrocarConta(() => telaCriar({ ...jogo, fama: nivel }));
     }
 
     // ---------- Abrir pelo link (#m=<sala>) ----------
@@ -59,7 +59,9 @@
       if (!aqui) return;
       if (!r.ok && r.tentarDepois) return semRede();
       const jogo = r.valor;
-      if (!jogo) { if ((ler("maletaSala", null) || {}).sala === sala) guardar("maletaSala", null); return telaErro("Sala não encontrada", "Esta sala não existe ou o link veio incompleto."); }
+      const esquecer = () => { if ((ler("maletaSala", null) || {}).sala === sala) guardar("maletaSala", null); };
+      if (!jogo) { esquecer(); return telaErro("Sala não encontrada", "Esta sala não existe ou o link veio incompleto."); }
+      if (typeof jogo.tema === "string" && M.antigo(jogo.tema)) { esquecer(); return telaErro("Esta partida não abre mais", "As listas de jogadores das maletas foram refeitas depois dela. O resultado continua no seu retrospecto."); }
       if (!L.conhecida(jogo)) return telaErro("Recarregue o jogo", "Esta sala foi criada em uma versão mais nova do jogo. Recarregue a página e abra o link de novo.");
       const { a, b } = jogo.jogadores, eu = conta.atual(), retorno = h("p", { role: "status" });
       const convite = (pe, ...corpo) => tela({ placa: "Ao vivo", titulo: b ? `${a.nome} x ${b.nome}` : `${a.nome} chamou você para as maletas`, lados: [a.nome, b ? b.nome : "Você"], voltar: irParaInicio }, [quadro(jogo), detalhes(jogo), ...corpo], [retorno, pe]);
@@ -257,7 +259,7 @@
         if ((ler("maletaSala", null) || {}).sala === sala) guardar("maletaSala", null);
         anotar({ duelo: sala, resposta: sala, papel: lado, eu, rival, disputa: jogo.disputa });
         limparEndereco();
-        telaDuelos({ modo: "vivo", maletas: m, disputa: jogo.disputa, ids: [], eu, rival, acoes: () => [areaRevanche(sala, lado, rival.nome, jogo.disputa)] }, !revendo);
+        telaDuelos({ modo: "vivo", maletas: m, disputa: jogo.disputa, ids: [], eu, rival, acoes: () => [areaRevanche(sala, lado, rival.nome, jogo.disputa, fama(jogo))] }, !revendo);
       }
 
       quandoSair(encerrar);
@@ -268,13 +270,13 @@
     }
 
     // Um botão só: pede a revanche, ou aceita a que o rival já pediu.
-    function areaRevanche(sala, lado, nome, disputa) {
+    function areaRevanche(sala, lado, nome, disputa, nivel) {
       const retorno = h("p", { role: "status" }), nota = h("p", null, `Mesma disputa, tema novo. O pedido aparece para ${nome} nesta mesma tela.`);
       let aqui = true, quem = null;
       const pedir = btn("acao", "Pedir revanche", async () => {
         pedir.disabled = true;
         retorno.textContent = "Só um instante...";
-        const r = (await garantirTermos()) ? await rede.pedirRevanche(sala, lado, { disputa, tema: temaNovo() }) : { ok: false, motivo: "termos" };
+        const r = (await garantirTermos()) ? await rede.pedirRevanche(sala, lado, { disputa, tema: temaNovo(nivel) }) : { ok: false, motivo: "termos" };
         if (!aqui) return;
         if (r.ok) return irParaSala(r.sala, r.lado, null, r.lado === "a" ? nome : null);
         pedir.disabled = false;
@@ -289,7 +291,7 @@
         if (por !== lado) avisar(`${nome} quer revanche.`);
       });
       quandoSair(() => { aqui = false; sub.fechar(); });
-      return h("div", { class: "pilha" }, pedir, nota, retorno, btn("acao segunda", "Criar outra sala", () => telaCriar({ disputa })));
+      return h("div", { class: "pilha" }, pedir, nota, retorno, btn("acao segunda", "Criar outra sala", () => telaCriar({ disputa, fama: nivel })));
     }
 
     // Atalho da tela inicial para a partida de onde a pessoa saiu.

@@ -24,12 +24,12 @@ async function pessoa(uid) {
   return L.criar({ banco, pessoa: eu, vivo: V.criar({ banco, pessoa: eu, url: BANCO }) });
 }
 const segredos = () => Object.fromEntries(Array.from({ length: 25 }, (_, n) => n).filter((n) => n % 5).map((n) => [n, novoId()]));
-const criacao = (s, uid, mais = {}) => ({ [`malas/${s}/donos/a`]: uid, [`malas/${s}/segredos/a`]: segredos(), [`malas/${s}/jogo`]: { criada: AGORA, tema: "messi", disputa: "forca", primeiro: "a", jogadores: { a: { nome: "Ana", em: AGORA } }, ...mais } });
+const criacao = (s, uid, mais = {}) => ({ [`malas/${s}/donos/a`]: uid, [`malas/${s}/segredos/a`]: segredos(), [`malas/${s}/jogo`]: { criada: AGORA, tema: "messitodosb", disputa: "forca", primeiro: "a", jogadores: { a: { nome: "Ana", em: AGORA } }, ...mais } });
 const jogada = (n, v, q) => ({ n, v, por: q, em: AGORA });
 // Sala com os dois dentro e, se pedido, com as primeiras jogadas feitas. Quem começa é "a".
 async function mesa(x, jogadas = []) {
   const [ua, ub] = [`${x}a`, `${x}b`], [a, b] = [await pessoa(ua), await pessoa(ub)];
-  const { sala: s } = await a.criarSala({ tema: "messi", disputa: "forca", primeiro: "a" });
+  const { sala: s } = await a.criarSala({ tema: "messitodosb", disputa: "forca", primeiro: "a" });
   assert.ok((await b.entrarSala(s)).ok);
   const passo = (n, v, q, uid = q === "a" ? ua : ub) => por(uid, `malas/${s}/jogo/passos/${n}`, jogada(n, v, q));
   for (const [n, v] of jogadas.entries()) await passa(passo(n, v, L.quemJoga("a", n)), `preparo ${n}`);
@@ -56,7 +56,7 @@ test("sala: só nasce completa, com o dono certo e opções que existem", async 
 });
 test("entrar: uma vaga só, nunca o próprio dono, e nada pela metade", async () => {
   const a = await pessoa("mal2a"), b = await pessoa("mal2b"), c = await pessoa("mal2c");
-  const { sala: s } = await a.criarSala({ tema: "messi", disputa: "alto" });
+  const { sala: s } = await a.criarSala({ tema: "messitodosb", disputa: "alto" });
   await recusa(por("mal2b", `malas/${s}/donos/b`, "mal2b"), "só o dono");
   await recusa(por("mal2b", `malas/${s}/jogo/jogadores/b`, { nome: "Bia", em: AGORA }), "só o nome");
   await recusa(por("mal2a", `malas/${s}/jogo/passos/0`, jogada(0, 0, "a")), "jogar sozinho");
@@ -123,8 +123,8 @@ test("tempo: só dá para jogar pelo outro depois do limite", async () => {
   await passa(passo(5, 1, "a"));
 });
 test("partida completa pelos dois clientes, revanche e a mesma sala se os dois pedirem", async () => {
-  const [a, b] = [await pessoa("mal6a"), await pessoa("mal6b")], { sala: s } = await a.criarSala({ tema: "ronaldinho", disputa: "antigo" });
-  assert.deepEqual(await a.pedirRevanche(s, "a", { tema: "messi", disputa: "forca" }), { ok: false, motivo: "recusado" });
+  const [a, b] = [await pessoa("mal6a"), await pessoa("mal6b")], { sala: s } = await a.criarSala({ tema: "ronaldinhotodosb", disputa: "antigo" });
+  assert.deepEqual(await a.pedirRevanche(s, "a", { tema: "messitodosb", disputa: "forca" }), { ok: false, motivo: "recusado" });
   assert.ok((await b.entrarSala(s)).ok);
   const seg = {};
   let jogo;
@@ -140,7 +140,7 @@ test("partida completa pelos dois clientes, revanche e a mesma sala se os dois p
   const fim = L.montar(s, jogo, seg, "a");
   assert.equal(M.vez(fim).acao, "fim");
   assert.equal(fim.maletas.flat().filter(Boolean).length, 25);
-  const [ra, rb] = await Promise.all([a.pedirRevanche(s, "a", { tema: "messi", disputa: "forca" }), b.pedirRevanche(s, "b", { tema: "messi", disputa: "forca" })]);
+  const [ra, rb] = await Promise.all([a.pedirRevanche(s, "a", { tema: "messitodosb", disputa: "forca" }), b.pedirRevanche(s, "b", { tema: "messitodosb", disputa: "forca" })]);
   assert.ok(ra.ok && rb.ok, JSON.stringify([ra, rb]));
   assert.equal(ra.sala, rb.sala);
   assert.notEqual(ra.lado, rb.lado);

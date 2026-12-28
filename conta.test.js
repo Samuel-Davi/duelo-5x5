@@ -8,7 +8,7 @@ const { novoId } = require("./rede.js");
 
 const CONFIG = { apiKey: "chave", authDomain: "x.test", projectId: "demo-duelo" };
 const codigo = (c) => Object.assign(new Error(`Firebase: ana@exemplo.com (${c})`), { code: c });
-const volta = () => new Promise((r) => setTimeout(r, 5));
+const volta = () => new Promise((r) => setTimeout(r, 25));
 
 // Aparelho (armazenamento), Google e banco falsos. O mesmo Google e o mesmo banco servem a vários aparelhos.
 function mundo() {

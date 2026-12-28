@@ -11,14 +11,14 @@
     const tema = () => M.temas.get(m.tema);
 
     // ---------- Antes da partida ----------
-    function comecar({ nivel, disputa }) {
+    function comecar({ nivel, disputa, fama }) {
       guardar("partida", null);
-      nova({ nivel, disputa });
+      nova({ nivel, disputa, fama });
       telaTema();
     }
-    function nova({ nivel, disputa }) {
-      const recentes = ler("temas", []), id = M.sortearTema(Math.random, Array.isArray(recentes) ? recentes : []);
-      guardar("temas", [id, ...(Array.isArray(recentes) ? recentes : [])].slice(0, 12));
+    function nova({ nivel, disputa, fama }) {
+      const recentes = ler("temas", []), id = M.sortearTema(Math.random, Array.isArray(recentes) ? recentes : [], fama);
+      guardar("temas", [M.temas.get(id).base, ...(Array.isArray(recentes) ? recentes : [])].slice(0, 12));
       m = M.criar({ tema: id, nivel, disputa });
       m.aberta = false;
       salvar();
@@ -30,15 +30,15 @@
       mostrar(h("section", { class: "tela tela-modo", "aria-labelledby": "tema-titulo" }, Cena.ginasio(),
         h("header", { class: "topo-jogo" }, quadrado("fechar", "Sair", sair), marca(), botaoDeSom()),
         h("div", { class: "modo-corpo" },
-          h("div", { class: "quadro-modo" }, titulo, h("p", null, "É quem pode estar dentro das maletas."),
-            h("button", { class: "leve", type: "button", onclick: () => { nova(m); telaTema(); } }, "Sortear outro tema")),
+          h("div", { class: "quadro-modo" }, titulo, h("p", null, `É quem pode estar dentro das maletas. ${M.FAMAS[tema().fama].texto}.`),
+            h("button", { class: "leve", type: "button", onclick: () => { nova({ ...m, fama: tema().fama }); telaTema(); } }, "Sortear outro tema")),
           h("ul", { class: "modo-detalhes" },
             linha("trofeu", `${vence(m.disputa)}. ${EXPLICACAO[m.disputa]}`),
             linha("maleta", "Cinco maletas por rodada, todas da mesma posição"),
             linha("mudar", "Uma troca por rodada, depois que os dois abrirem"),
             linha("pc", `Computador no nível ${NIVEIS[m.nivel].toLowerCase()}`))),
         h("div", { class: "pe" }, jogar)));
-      avisar(`Tema: ${tema().titulo}. ${vence(m.disputa)}.`);
+      avisar(`Tema: ${tema().titulo}. ${M.FAMAS[tema().fama].texto}. ${vence(m.disputa)}.`);
       jogar.focus({ preventScroll: true });
     }
 
@@ -214,6 +214,7 @@
     // Volta para a partida guardada, se houver. Devolve se voltou.
     function retomar() {
       const guardada = ler("maletas", null);
+      if (guardada) guardada.tema = M.renovar(guardada.tema);
       if (!M.valida(guardada)) return false;
       m = guardada;
       if (m.aberta) telaPartida(); else telaTema();

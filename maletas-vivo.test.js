@@ -7,7 +7,7 @@ const L = require("./maletas-vivo.js");
 const segredos = (x) => Object.fromEntries(Array.from({ length: 25 }, (_, n) => [n, { a: `${x}a${n}`, b: `${x}b${n}` }]));
 const sala = (n) => `sala${n}`.padEnd(22, "0");
 // Joga uma partida inteira com escolhas quaisquer, como as duas telas fariam.
-function partida(x, tema = "messi") {
+function partida(x, tema = "messitodosb") {
   const jogo = { criada: 1, tema, disputa: "forca", primeiro: x % 2 ? "a" : "b", jogadores: { a: { nome: "Ana", em: 1 }, b: { nome: "Bia", em: 2 } }, passos: [] }, seg = segredos(x);
   let i = 0;
   const rng = () => { const v = Math.sin(x * 131 + i++) * 1e4; return v - Math.floor(v); };
