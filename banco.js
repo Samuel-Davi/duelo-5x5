@@ -26,9 +26,11 @@
       try {
         const chave = await token(false);
         let r = await uma(caminho, consulta, opcoes, chave);
-        if (r.status === 401 && chave) r = await uma(caminho, consulta, opcoes, await token(true));
+        // 401 também é a resposta das regras quando recusam. Aí o token está bom: renovar e repetir não adianta.
+        const semPermissao = () => r.valor && r.valor.error === "Permission denied";
+        if (r.status === 401 && chave && !semPermissao()) r = await uma(caminho, consulta, opcoes, await token(true));
         if (r.status < 300) return r.valor === undefined ? depois : { ok: true, valor: r.valor };
-        const negado = r.status === 401 && (!r.valor || r.valor.error === "Permission denied");
+        const negado = r.status === 401 && (!r.valor || semPermissao());
         return negado || (r.status >= 400 && r.status < 500 && ![401, 402, 408, 429].includes(r.status)) ? nunca : depois;
       } catch { return depois; }
     }

@@ -57,13 +57,15 @@ test("visitante chama sem token", async () => {
   assert.deepEqual(await b.gravar({ x: 1 }), { ok: false, tentarDepois: false });
   assert.equal(f.pedidos.length, 1, "sem token não há o que renovar");
 });
-test("401 renova o token e repete uma única vez", async () => {
+test("token vencido é renovado e o pedido repetido uma única vez; recusa das regras não", async () => {
   const f = falso(VENCIDO, [200, {}]), t = fixo(SEGREDO), b = B.criar({ url: "https://x.test", buscar: f.buscar, token: t.token });
   assert.deepEqual(await b.gravar({ x: 1 }), { ok: true });
   assert.deepEqual(t.usos, [false, true]);
   const g = falso(NEGADO), u = fixo(SEGREDO), c = B.criar({ url: "https://x.test", buscar: g.buscar, token: u.token });
   assert.deepEqual(await c.gravar({ x: 1 }), { ok: false, tentarDepois: false });
-  assert.equal(g.pedidos.length, 2);
+  // O banco responde 401 também quando as regras recusam: o token está bom, e repetir só duplica o erro.
+  assert.equal(g.pedidos.length, 1);
+  assert.deepEqual(u.usos, [false]);
   // Token ainda vencido depois de renovar: o dado fica na fila.
   assert.deepEqual(await B.criar({ url: "https://x.test", buscar: falso(VENCIDO).buscar, token: fixo(SEGREDO).token }).gravar({ x: 1 }), { ok: false, tentarDepois: true });
 });

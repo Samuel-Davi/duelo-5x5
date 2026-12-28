@@ -206,7 +206,8 @@
       const rival = V.outroLado(lado);
       let estado = inicial;
       const segredos = {}, sorteios = [], lances = {}, travas = {}, meuExtra = {}, meuLance = {}, contestados = [];
-      let telaAtual = "", rodadaEmTela = -1, faseEmTela = "", encerrando = false, iniciandoRodada = -1, naSala = true, desconectado = false;
+      let telaAtual = "", rodadaEmTela = -1, faseEmTela = "", naSala = true, desconectado = false;
+      const conduzir = vivo.conduzir(salaId, lado);
       const apitou = new Set(), buscouSeg = new Set(), buscouRev = new Set(), buscouMeu = new Set();
 
       // Rever uma partida antiga não pode tomar o lugar da sala em andamento.
@@ -364,14 +365,8 @@
         if (V.rodadaEncerrada(info, agora)) {
           if (faseEmTela !== "revelacao" || rodadaEmTela !== r) atualizar();
           garantirRevelacao(r);
-          // Inicia próxima rodada automaticamente após o intervalo de 4 s.
-          if (r + 1 < V.RODADAS && V.podeIniciarRodada(estado, r + 1, agora) && iniciandoRodada !== r + 1) {
-            iniciandoRodada = r + 1;
-            vivo.iniciarRodada(salaId, r + 1).finally(() => { if (iniciandoRodada === r + 1) iniciandoRodada = -1; });
-          } else if (r === V.RODADAS - 1 && !encerrando && agora >= V.fimDaRodada(info) + V.INTERVALO) {
-            encerrando = true;
-            vivo.encerrar(salaId).finally(() => { encerrando = false; });
-          }
+          // Inicia a próxima rodada após o intervalo de 4 s, ou encerra a partida.
+          conduzir(estado, r, agora);
         }
       });
 
@@ -938,6 +933,8 @@
       const { uid } = conta.atual(), p = { uid, gid, sala };
       semPendente(sala);
       guardar("trofeuPendente", [...ler("trofeuPendente", []), p].slice(-20));
+      // Os dois registram a mesma partida: quem entrou depois dá tempo ao outro. Fechou a tela agora, fica pendente.
+      if (lado === "b") await new Promise((pronto) => setTimeout(pronto, V.FOLGA));
       await registrarTrofeus(p);
       const { pessoas, mudou } = await trofeus.abrir(gid, T.temporada(em)), m = mudou.get(sala);
       return m && { vale: m.vale, mudou: m[lado], agora: m.vale ? m.depois[lado] : (pessoas.get(uid) || { trofeus: 0 }).trofeus, subiu: m.subiu[lado], arena: T.arenaDe((pessoas.get(uid) || { pico: 0 }).pico).nome };

@@ -66,3 +66,22 @@ test("retrospecto da partida ao vivo: conta uma vez, e quem sumiu perde", () => 
   assert.deepEqual(Object.keys(enviar), [`${id("s")}_${id("s")}`]);
   assert.equal(C.juntar([], enviar).lista.length, 1);
 });
+
+test("quem registra depois do outro não tenta gravar o que já está lá", async () => {
+  const gravou = [], sala = { donos: { a: "ana", b: "bia" }, vivo: { rodadas: [{ inicio: t0 }] } };
+  let registrada = null;
+  const banco = {
+    ler: async (caminho) => ({ ok: true, valor: caminho.startsWith("salas/") ? sala : registrada }),
+    gravar: async (mapa) => {
+      gravou.push(mapa);
+      if (registrada) return { ok: false, tentarDepois: false };
+      registrada = Object.values(mapa)[0];
+      return { ok: true };
+    },
+  };
+  const t = T.criar({ banco });
+  await t.registrar("g", "s");
+  await t.registrar("g", "s");
+  assert.equal(gravou.length, 1);
+  assert.deepEqual(registrada, { a: "ana", b: "bia", em: t0 });
+});
