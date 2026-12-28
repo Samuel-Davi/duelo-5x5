@@ -560,7 +560,7 @@
       const quemEra = antes && (antes.v === "a" ? nomeEu : rival.nome), [mais, menos] = antes ? [...antes.p].sort((x, y) => y - x) : [];
       const titulo = antes ? (antes.v === "-" ? "Empate total" : mais === menos ? `${quemEra} venceu no desempate` : `${quemEra} venceu por ${mais} a ${menos}`) : !r.vencedor ? "Empate total" : r.motivo === "abandono" ? `${quem} venceu` : r.motivo === "duelos" ? `${quem} venceu por ${contagem}` : `${quem} venceu no desempate`;
       const porque = antes ? `${outra(disputa) ? "Os dados" : "As notas"} mudaram depois deste duelo, e vale o resultado do dia. Com ${outra(disputa) ? "os" : "as"} de hoje, ${!r.vencedor ? "daria empate" : `${quem === "Você" ? "você" : quem} venceria ${r.motivo === "duelos" ? `por ${contagem}` : "no desempate"}`}.` : { duelos: `${medida[0].toUpperCase()}${medida.slice(1)}: ${r.somaTexto.a} contra ${r.somaTexto.b}.`, soma: `Duelos iguais, ${contagem}. Decidiu a ${medida}: ${r.somaTexto.a} contra ${r.somaTexto.b}.`,
-        vagas: `Duelos iguais, ${contagem}. Venceu quem deixou menos vagas vazias.`, tempo: `Duelos e ${outra(disputa) ? "médias" : "força"} iguais. Decidiu o tempo: ${seg(eu.tempo)} contra ${seg(rival.tempo)}.`, abandono: `${r.vencedor === "a" ? rival.nome : "Você"} deixou de responder por duas rodadas seguidas.`,
+        vagas: `Duelos iguais, ${contagem}. Venceu quem deixou menos vagas vazias.`, tempo: `Duelos e ${outra(disputa) ? "médias" : "força"} iguais. Decidiu o tempo: ${seg(eu.tempo)} contra ${seg(rival.tempo)}.`, abandono: `${r.vencedor === "a" ? rival.nome : nomeEu} deixou de responder por duas rodadas seguidas.`,
         empate: `Duelos${semTempo ? " e" : ","} ${outra(disputa) ? "médias" : "força"}${semTempo ? "" : " e tempo"} iguais. Isso quase nunca acontece.` }[r.motivo];
       const v = antes ? antes.v : r.vencedor, vitoria = v === "a" || (neutro && v === "b");
       const time = R.escalar(neutro && v === "b" ? rival.time : eu.time, disputa).map((j, i) => botao(i, veste(j)));
@@ -592,7 +592,7 @@
     } else if (jogo.modo === "pc") {
       itens.push(h("button", { class: "acao", type: "button", onclick: () => iniciar({ modo: "pc", nivel: jogo.nivel, ...igual(jogo) }) }, "Jogar de novo"),
         h("button", { class: "acao segunda", type: "button", onclick: () => telaMeuTime(jogo, jogo.eu) }, "Desafiar um amigo com este time"));
-    } else if (jogo.modo === "vivo") {
+    } else if (jogo.modo === "vivo" || jogo.modo === "assistindo") {
       itens.push(...jogo.acoes());
     } else if (jogo.reg) {
       itens.push(areaOnline(jogo), convidarParaConta(jogo.reg.duelo));
@@ -1099,7 +1099,7 @@
 
   // ---------- Conta (opcional) ----------
   // Ao mudar os termos, subir a versão: quem já tem conta aceita de novo antes de usar o que mudou (garantirTermos).
-  const TERMOS_V = 4;
+  const TERMOS_V = 5;
   // Só troca de pessoa ou de nome redesenha a tela. O aceite de termos novos não: apagaria o que está em andamento nela.
   const aoTrocarConta = (f) => {
     const quem = (eu) => (eu ? `${eu.uid} ${eu.nome}` : "");
@@ -1193,7 +1193,7 @@
       } }, "Aceitar e continuar");
       const janela = h("dialog", { class: "aceite", "aria-labelledby": "titulo-termos", onclose: () => { janela.remove(); pronto(aceitou); } }, h("div", { class: "pilha" },
         h("h2", { id: "titulo-termos" }, "Os termos mudaram"),
-        h("p", null, "Agora as partidas ao vivo podem valer troféus em um grupo, e entram no retrospecto dos dois jogadores. Quem é do grupo vê seus troféus, suas vitórias e derrotas e as escolhas dessas partidas. Quem tem o link de uma sala ao vivo vê seu nome no jogo, suas escolhas e o resultado."),
+        h("p", null, "Agora quem é do grupo pode assistir, enquanto acontecem, às partidas ao vivo criadas para ele. Elas valem troféus e entram no retrospecto dos dois jogadores. Quem é do grupo vê seus troféus, suas vitórias e derrotas e as escolhas dessas partidas. Quem tem o link de uma sala ao vivo vê seu nome no jogo, suas escolhas e o resultado."),
         h("label", { class: "caixa-aceite" }, aceito, h("span", null, "Aceito os novos ", fora("termos.html", "Termos"), " e a ", fora("privacidade.html", "Política de Privacidade"), ".")),
         erro, aceitar, h("button", { class: "leve", type: "button", onclick: () => janela.close() }, "Agora não")));
       document.body.append(janela);
@@ -1281,9 +1281,10 @@
     });
   };
   const trofeus = window.Trofeus.criar({ banco, ler, guardar });
+  const assistir = window.AssistirTela.criar({ h, cabeca, pagina, botao, vestir, veste, mostrar, avisar, quandoSair: (f) => aoSair.push(f), aCada, ler, telaDuelos, conta, banco, bancoUrl: window.DUELO_BANCO, rotuloDe, vence });
   const turma = window.GruposTela.criar({ h, numero, cabeca, pagina, vazio, telaDeEntrada, Cena, medalha, barraDeTrofeus: (...x) => aoVivo.barraDeTrofeus(...x), mostrar, avisar, quandoSair: (f) => aoSair.push(f), ler, guardar, escolha, iniciar, retomar, telaInicio, limparEndereco, compartilhar, linkDe, quemDava, contestados,
-    quadraDe: (time) => Quadra.desenhar(h, naQuadra(R.escalar(time)), { compacta: true, forca: true, botao }), conta, banco, botaoEntrar, aoTrocarConta, garantirTermos, menu, icone, trofeus, jogarAoVivo: (gid) => aoVivo.telaCriar({ grupo: gid }), telaArenas: (gid) => arenas.tela(gid), avisarDesafios: (...x) => aoVivo.avisarDesafios(...x) });
-  const aoVivo = window.VivoTela.criar({ h, camisaDaCasa, vestir, botao, cabeca, pagina, entrada, Cena, icone, som, calmo, ICONES_DE, mostrar, avisar, quandoSair: (f) => aoSair.push(f), depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl: window.DUELO_BANCO, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS, PACOTES, DISPUTAS, EXPLICACAO, rotuloDe, deOnde, veste, semVelho, VAGA, CAMISA, mais, vence, vagasDe, anotar, trofeus, meusGrupos: turma.meus, telaTrofeus: turma.telaTrofeus, abrirMaletas: (sala) => maletasVivo.abrirSeFor(sala), maletas: () => maletasVivo });
+    quadraDe: (time) => Quadra.desenhar(h, naQuadra(R.escalar(time)), { compacta: true, forca: true, botao }), conta, banco, botaoEntrar, aoTrocarConta, garantirTermos, menu, icone, trofeus, jogarAoVivo: (gid) => aoVivo.telaCriar({ grupo: gid }), telaArenas: (gid) => arenas.tela(gid), avisarDesafios: (...x) => aoVivo.avisarDesafios(...x), avisarPartidas: assistir.partidas });
+  const aoVivo = window.VivoTela.criar({ h, camisaDaCasa, vestir, botao, cabeca, pagina, entrada, Cena, icone, som, calmo, ICONES_DE, mostrar, avisar, quandoSair: (f) => aoSair.push(f), depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl: window.DUELO_BANCO, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS, PACOTES, DISPUTAS, EXPLICACAO, rotuloDe, deOnde, veste, semVelho, VAGA, CAMISA, mais, vence, vagasDe, anotar, trofeus, meusGrupos: turma.meus, telaTrofeus: turma.telaTrofeus, abrirMaletas: (sala) => maletasVivo.abrirSeFor(sala), maletas: () => maletasVivo, sinalDaPartida: assistir.sinal });
 
   const arenas = window.ArenasTela.criar({ h, icone, cabeca, pagina, mostrar, avisar, quandoSair: (f) => aoSair.push(f), limparEndereco, telaInicio, conta, botaoEntrar, aoTrocarConta, trofeus, meusGrupos: turma.meus, telaGrupos: turma.telaGrupos, telaTrofeus: turma.telaTrofeus, barraDeTrofeus: aoVivo.barraDeTrofeus });
 

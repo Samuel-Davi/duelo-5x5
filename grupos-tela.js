@@ -6,7 +6,7 @@
   const segundos = (ms) => `${Math.round(ms / 1000)} s`;
   const plural = (n, um, muitos) => `${n} ${n === 1 ? um : muitos}`;
 
-  function criar({ h, numero, cabeca, pagina, vazio, telaDeEntrada, Cena, medalha, barraDeTrofeus, mostrar, avisar, quandoSair, ler, guardar, escolha, iniciar, retomar, telaInicio, limparEndereco, compartilhar, linkDe, quadraDe, quemDava, contestados, conta, banco, botaoEntrar, aoTrocarConta, garantirTermos, menu, icone, trofeus, jogarAoVivo, avisarDesafios, telaArenas }) {
+  function criar({ h, numero, cabeca, pagina, vazio, telaDeEntrada, Cena, medalha, barraDeTrofeus, mostrar, avisar, quandoSair, ler, guardar, escolha, iniciar, retomar, telaInicio, limparEndereco, compartilhar, linkDe, quadraDe, quemDava, contestados, conta, banco, botaoEntrar, aoTrocarConta, garantirTermos, menu, icone, trofeus, jogarAoVivo, avisarDesafios, avisarPartidas, telaArenas }) {
     const grupos = Grupos.criar(banco, conta.atual);
     const hoje = () => Dia.numero(Date.now());
     const uid = () => (conta.atual() || {}).uid || null;
@@ -205,7 +205,7 @@
         return { g, atual: await trofeus.abrir(gid, mes), antes: await trofeus.abrir(gid, anterior) };
       }, ({ g, atual, antes }) => {
         const lista = T.classificar(atual.pessoas, g.membros), [campeao] = T.classificar(antes.pessoas, g.membros);
-        const desafios = h("div");
+        const desafios = h("div"), partidas = h("div");
         const dias = Math.ceil((mes.fim - agora) / 86400000), nomeDe = (m) => m.nome[0].toUpperCase() + m.nome.slice(1);
         const placa = passado ? `${nomeDe(mes)} já terminou` : `Troféus de ${mes.nome}. ${dias === 1 ? "Termina hoje" : `Faltam ${dias} dias`}`;
         const eu = lista.find((x) => x.uid === uid()), i = eu ? T.ARENAS.findIndex((a) => a.nome === eu.arena) : -1, prox = i >= 0 && T.ARENAS[i + 1];
@@ -215,7 +215,7 @@
           eu && !passado ? h("section", { class: "bloco minha-arena" }, icone("trofeu"), h("div", null, h("b", null, `Arena ${eu.arena}`), barraDeTrofeus({ mudou: 0, agora: eu.trofeus, arena: eu.arena }),
             h("p", null, prox ? `Com ${prox.de} troféus você chega à arena ${prox.nome}.` : "Você está na arena mais alta."), botao("leve", "Ver todas as arenas", () => telaArenas(gid)))) : null,
           eu || passado ? null : botao("acao segunda", "Ver as arenas", () => telaArenas(gid)),
-          desafios,
+          desafios, partidas,
           passado ? null : botao("acao grande", "Desafiar o grupo", () => jogarAoVivo(gid)),
           escolha("Temporada", "temporada", { atual: "Este mês", passada: "Mês passado" }, passado ? "passada" : "atual", (v) => telaTrofeus(gid, v === "passada", "temporada")),
           campeao && campeao.trofeus ? h("p", { class: "nota-local" }, `${nomeDe(anterior)} ficou com ${campeao.nome}: ${plural(campeao.trofeus, "troféu", "troféus")}.`) : null,
@@ -228,6 +228,7 @@
             h("li", null, `Arenas: ${T.ARENAS.map((a) => `${a.nome} (${a.de})`).join(", ")}.`)))));
         focarEm(focar);
         avisarDesafios(desafios, { grupos: [g], titulo: "Esperando adversário", ms: 5000 });
+        avisarPartidas(partidas, gid, () => telaTrofeus(gid));
         aoTrocarConta(telaGrupos);
       }, telaGrupos, "Grupos");
     }
@@ -239,7 +240,7 @@
       const atualizar = () => telaGrupo(gid, passada);
       return carregar(geral ? "Ranking geral" : "Grupo", async () => { await reenviar(); return grupos.abrir(gid, semana); }, (g) => {
         const eu = uid(), nomes = Dia.nomes(g.membros), lista = Dia.classificar(g.placar, g.membros), dono = g.dono === eu, feito = feitoHoje();
-        const retorno = h("p", { role: "status" }), retornoDia = h("p", { role: "status" }), desafios = h("div"), retornoTimes = h("p", { role: "status" }), times = h("div", { class: "pilha" });
+        const retorno = h("p", { role: "status" }), retornoDia = h("p", { role: "status" }), desafios = h("div"), partidas = h("div"), retornoTimes = h("p", { role: "status" }), times = h("div", { class: "pilha" });
         const verTimes = acaoNoBanco("acao segunda", "Ver times de hoje", retornoTimes, async () => { 
           // O placar é lido de novo, e depois dos times: quem jogou com esta tela aberta não pode aparecer como "não confere".
           const enviados = await grupos.times(gid, hoje()), agora = await grupos.abrir(gid, semana);
@@ -254,7 +255,7 @@
         mostrar(pagina(cabeca(g.nome, telaGrupos, "Grupos"), geral ? null : abas(gid, "dia"),
           lista.length ? classificacao(lista, (x) => [`${plural(x.dias, "dia", "dias")}, ${segundos(x.tempo)}`, x.pontos, "pontos"], placa)
             : vazio(passada ? "Ninguém jogou na semana passada." : feito ? "Ninguém jogou esta semana. Seu próximo desafio já entra aqui." : "Ninguém jogou esta semana. Comece você.", placa),
-          geral ? h("p", null, `Não dá para impedir trapaça, então leve na esportiva. Mostra até ${Grupos.NO_GERAL} pessoas.`) : desafios,
+          geral ? h("p", null, `Não dá para impedir trapaça, então leve na esportiva. Mostra até ${Grupos.NO_GERAL} pessoas.`) : [desafios, partidas],
           passada || feito ? null : [acaoNoBanco("acao grande", "Jogar o desafio de hoje", retornoDia, comecar), retornoDia],
           escolha("Semana", "semana", { atual: "Esta semana", passada: "Semana passada" }, passada ? "passada" : "atual", (v) => telaGrupo(gid, v === "passada", "semana")),
           h("p", null, `Contam os ${Dia.MELHORES} melhores dias da semana. No empate, vence o menor tempo.`),
@@ -267,6 +268,7 @@
           retorno));
         focarEm(focar);
         if (!geral) avisarDesafios(desafios, { grupos: [g], ms: 5000 });
+        if (!geral) avisarPartidas(partidas, gid, () => telaGrupo(gid));
         aoTrocarConta(telaGrupos);
       }, telaGrupos, "Grupos");
     }

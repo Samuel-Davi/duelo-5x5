@@ -150,7 +150,7 @@
         const caminhos = [...["usuarios", "historico", "votos", "diario", "pesquisa_aceite"].map((x) => `${x}/${uid}`), ...dentro.map((g) => `membros/${g}/${uid}`)];
         if (R.ID.test(aceite.pid)) caminhos.push(`pesquisa/${aceite.pid}`);
         for (const g of Object.keys(grupos)) {
-          caminhos.push(`meus_grupos/${uid}/${g}`, `chamadas/${g}/${uid}`);
+          caminhos.push(`meus_grupos/${uid}/${g}`, `chamadas/${g}/${uid}`, `assistir/${g}/${uid}`);
           for (const d of jogados) caminhos.push(`times/${g}/${d}/${uid}`, `placar/${g}/${Math.floor((d + 3) / 7)}/${uid}`);
         }
         // Um pedido só: ou some tudo, ou nada muda e a pessoa repete.
