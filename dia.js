@@ -54,7 +54,7 @@
     return lista;
   }
 
-  const api = { numero, semana, sorteio, pontos, nomes, classificar, MELHORES, ESTREIA };
+  const api = { numero, semana, gerador, sorteio, pontos, nomes, classificar, MELHORES, ESTREIA };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.Dia = api;
 })(typeof window !== "undefined" ? window : globalThis);
