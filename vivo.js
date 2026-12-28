@@ -12,6 +12,9 @@
   const EXTRA = 5000;
   const MARGEM = 1500;
   const INTERVALO = 4000;
+  // O que o relógio grava sozinho (rodada seguinte e fim) os dois aparelhos podem gravar, e só o primeiro entra.
+  const FOLGA = 1500;    // quem entrou depois espera isso pelo aviso antes de gravar no lugar do outro
+  const INSISTIR = 1000; // espera depois de uma gravação que falhou
   const RODADAS = R.RODADAS;
   const LIMITE_BASE = GIRO + TEMPO + MARGEM;
   const LIMITE_EXTRA = GIRO + TEMPO + EXTRA + MARGEM;
@@ -453,6 +456,25 @@
       return { ok: false, motivo: "recusado" };
     }
 
+    // O que o relógio da partida grava sozinho. Chamar a cada batida, com a rodada atual `r` e o horário do banco.
+    // Deu certo: não grava de novo, mesmo que o aviso da sala demore a chegar. Falhou: insiste depois de `INSISTIR`.
+    function conduzir(salaId, lado) {
+      const livreEm = new Map(), espera = lado === "a" ? 0 : FOLGA;
+      const umaVez = (chave, agora, gravar) => {
+        if (agora < (livreEm.get(chave) || 0)) return;
+        livreEm.set(chave, Infinity);
+        gravar().then((res) => { if (!res.ok) livreEm.set(chave, agora + INSISTIR); });
+      };
+      return (estado, r, agora) => {
+        const info = estado.rodadas[r];
+        if (r + 1 < RODADAS) {
+          if (podeIniciarRodada(estado, r + 1, agora - espera)) umaVez(r + 1, agora, () => iniciarRodada(salaId, r + 1));
+        } else if (rodadaEncerrada(info, agora) && agora >= fimDaRodada(info) + INTERVALO + espera) {
+          umaVez("fim", agora, () => encerrar(salaId));
+        }
+      };
+    }
+
     // Abre 1 único EventSource em /salas/{salaId}/vivo.json (sem token na URL, compatível com plateia).
     // `caminho`: o que acompanhar. As maletas ao vivo usam o mesmo cliente em outro lugar do banco.
     function acompanhar(salaId, aoMudar, aoErro, caminho = `salas/${salaId}/vivo`) {
@@ -496,13 +518,13 @@
     return {
       criarSala, entrarSala, identificarLado, sincronizarRelogio, iniciarRodada,
       lerVivo, lerSegredos, lerMeuExtra, lerMeuLance, lerRevelacao, lerResultado, lerPar, revancheAberta, pedirRevanche,
-      responder, passar, encerrar, acompanhar, gravarComRelogio,
+      responder, passar, encerrar, conduzir, acompanhar, gravarComRelogio,
       agoraServidor, desvio: () => desvio, sincronizado: () => sincronizado,
     };
   }
 
   const api = {
-    GIRO, TEMPO, EXTRA, MARGEM, INTERVALO, RODADAS, LIMITE_BASE, LIMITE_EXTRA,
+    GIRO, TEMPO, EXTRA, MARGEM, INTERVALO, FOLGA, RODADAS, LIMITE_BASE, LIMITE_EXTRA,
     sementeDe, proximoNumero, outroLado, tipoDaSala, sorteiosAte, sorteioDaRodada, temExtra, limiteDe, fimDaRodada, rodadaEncerrada,
     podeIniciarRodada, tempoPessoal, rivalSumiu, salaLembrada, conferirLance, conferirRodada, montarTimes, julgar,
     aplicarEvento, criar,

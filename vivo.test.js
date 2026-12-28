@@ -384,3 +384,37 @@ test("nome com posição escrita vai ao banco sem parênteses e volta como a mes
   assert.equal(lance.n, "Pinga defensor");
   assert.deepEqual(V.conferirLance("a", "P-MEI", { ...lance, em: 1 }, trava, []).item, { v: "MEI", s: "P-MEI", n: "Pinga (defensor)" });
 });
+
+test("o relógio grava a rodada seguinte e o fim uma vez só, e o outro aparelho só se o aviso não chegar", async () => {
+  const pedidos = [];
+  let resposta = { ok: true, valor: {} };
+  const aparelho = (lado) => {
+    const banco = { gravarValor: async (m) => { pedidos.push(lado); return resposta; }, gravar: async () => { pedidos.push(lado); return resposta; }, ler: async () => ({ ok: true, valor: null }) };
+    return V.criar({ banco, pessoa: () => ({ uid: lado, nome: lado }) }).conduzir("s".repeat(22), lado);
+  };
+  const respondida = (inicio) => ({ inicio, pronto: { a: inicio + 1000, b: inicio + 1000 } });
+  // O estado não muda entre uma batida e outra: é o aviso da sala que ainda não chegou.
+  const bater = async (relogio, estado, r, de, ate) => {
+    for (let agora = de; agora <= ate; agora += 100) { relogio(estado, r, agora); await new Promise(setImmediate); }
+  };
+  const uma = { estado: "jogando", rodadas: [respondida(0)] }, liberada = 1000 + V.INTERVALO;
+  const a = aparelho("a"), b = aparelho("b");
+  await bater(a, uma, 0, 0, liberada - 100);
+  assert.deepEqual(pedidos, [], "antes do intervalo ninguém grava");
+  await bater(a, uma, 0, liberada, liberada + 3000);
+  assert.deepEqual(pedidos.splice(0), ["a"], "quem criou a sala grava, e não repete");
+  await bater(b, uma, 0, liberada, liberada + V.FOLGA - 100);
+  assert.deepEqual(pedidos, [], "o outro dá tempo de o aviso chegar");
+  await bater(b, uma, 0, liberada + V.FOLGA, liberada + 5000);
+  assert.deepEqual(pedidos.splice(0), ["b"], "quem criou a sala sumiu: o outro grava, uma vez");
+
+  const cinco = { estado: "jogando", rodadas: [0, 1, 2, 3, 4].map((i) => respondida(i * 10000)) }, acabou = 41000 + V.INTERVALO;
+  await bater(a, cinco, 4, acabou, acabou + 3000);
+  await bater(b, cinco, 4, acabou, acabou + V.FOLGA - 100);
+  assert.deepEqual(pedidos.splice(0), ["a"]);
+
+  // Recusado ou sem internet: insiste, mas não a cada batida do relógio.
+  resposta = { ok: false, tentarDepois: true };
+  await bater(aparelho("a"), uma, 0, liberada, liberada + 2500);
+  assert.equal(pedidos.length, 3);
+});

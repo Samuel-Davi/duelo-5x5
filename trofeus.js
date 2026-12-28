@@ -74,7 +74,10 @@
   function criar({ banco, ler, guardar }) {
     // Registra a partida que acabou. Tanto faz qual dos dois registra, e repetir não conta de novo.
     async function registrar(gid, sala) {
-      const caminho = `trofeus/${gid}/${sala}`, s = await banco.ler(`salas/${sala}`);
+      const caminho = `trofeus/${gid}/${sala}`, antes = await banco.ler(caminho);
+      // O outro jogador já registrou: gravar de novo só daria uma recusa.
+      if (antes.ok && antes.valor) return;
+      const s = await banco.ler(`salas/${sala}`);
       if (!s.ok) throw erro(s.tentarDepois ? "rede" : "fora");
       const { donos, vivo } = s.valor;
       const r = await banco.gravar({ [caminho]: { a: donos.a, b: donos.b, em: vivo.rodadas[0].inicio } });
