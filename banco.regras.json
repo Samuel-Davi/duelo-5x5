@@ -13,6 +13,19 @@
         }
       }
     },
+    "assistir": {
+      "$gid": {
+        ".read": "auth != null && root.child('membros').child($gid).child(auth.uid).exists()",
+        ".write": "auth != null && !newData.exists() && root.child('grupos').child($gid).child('dono').val() == auth.uid && !newData.parent().parent().child('grupos').child($gid).exists()",
+        "$uid": {
+          ".write": "auth != null && ((auth.uid == $uid && (!newData.exists() || root.child('membros').child($gid).child($uid).exists())) || (!newData.exists() && root.child('grupos').child($gid).child('dono').val() == auth.uid))",
+          ".validate": "newData.hasChildren(['sala', 'em']) && root.child('salas').child(newData.child('sala').val()).child('vivo').child('grupo').val() == $gid && root.child('salas').child(newData.child('sala').val()).child('vivo').child('estado').val() == 'jogando' && (root.child('salas').child(newData.child('sala').val()).child('donos').child('a').val() == $uid || root.child('salas').child(newData.child('sala').val()).child('donos').child('b').val() == $uid)",
+          "sala": { ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{22}$/)" },
+          "em": { ".validate": "newData.val() == now" },
+          "$outro": { ".validate": false }
+        }
+      }
+    },
     "usuarios": {
       "$uid": {
         ".read": "auth != null && auth.uid == $uid",

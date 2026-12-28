@@ -3,7 +3,7 @@
   "use strict";
   const R = raiz.Regras, V = raiz.Vivo, T = raiz.Trofeus, Chamadas = raiz.Chamadas;
 
-  function criar({ h, camisaDaCasa, vestir, botao, cabeca, pagina, entrada, Cena, icone, som, calmo, ICONES_DE, mostrar, avisar, quandoSair, depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS, PACOTES, DISPUTAS, EXPLICACAO, rotuloDe, deOnde, veste, semVelho, VAGA, CAMISA, mais, vence, vagasDe, anotar, trofeus, meusGrupos, telaTrofeus, abrirMaletas }) {
+  function criar({ h, camisaDaCasa, vestir, botao, cabeca, pagina, entrada, Cena, icone, som, calmo, ICONES_DE, mostrar, avisar, quandoSair, depois, aCada, ler, guardar, escolha, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl, botaoEntrar, aoTrocarConta, garantirTermos, TIPOS, PACOTES, DISPUTAS, EXPLICACAO, rotuloDe, deOnde, veste, semVelho, VAGA, CAMISA, mais, vence, vagasDe, anotar, trofeus, meusGrupos, telaTrofeus, abrirMaletas, sinalDaPartida }) {
     const vivo = V.criar({ banco, pessoa: conta.atual, url: bancoUrl });
     const chamadas = Chamadas.criar({ banco, pessoa: conta.atual, agora: vivo.agoraServidor });
     const btn = (classe, texto, onclick) => h("button", { class: classe, type: "button", onclick }, texto);
@@ -26,7 +26,8 @@
       linha(V.tipoDaSala(sala) === "letra" ? "letra" : "camisa", TRAZ[V.tipoDaSala(sala)]),
       linha("bola", deQuem(sala)),
       linha("relogio", "20 segundos por sorteio"),
-      sala.grupo ? linha("trofeu", "Vale troféus no grupo") : null);
+      sala.grupo ? linha("trofeu", "Vale troféus no grupo") : null,
+      sala.grupo ? linha("grupo", "Quem é do grupo pode assistir") : null);
     const irParaSala = (sala, ...resto) => { history.replaceState(null, "", linkDe("v", sala)); entrarNaSala(sala, ...resto); };
 
     const lerPena = (sala, r) => {
@@ -231,6 +232,7 @@
         desconectado = false;
         avisoRede("");
         estado = novo;
+        avisarGrupo();
         atualizar();
       }, (motivo) => {
         desconectado = true;
@@ -262,6 +264,8 @@
         aberta = false;
         if (estado && estado.grupo) chamadas.retirar(estado.grupo);
       };
+      // Enquanto a partida do grupo corre com a tela à vista, o grupo sabe que dá para assistir.
+      const plateia = sinalDaPartida(salaId), avisarGrupo = () => plateia.olhar(estado, !document.hidden);
       // A tela não pode apagar enquanto a pessoa espera ou joga. Nem todo navegador deixa.
       let acesa = null;
       const manterAcesa = async () => {
@@ -292,6 +296,7 @@
         naSala = false;
         sub.fechar();
         pararDeChamar();
+        plateia.parar();
         if (acesa) acesa.release().catch(() => {});
         document.removeEventListener("visibilitychange", aoVoltar);
         removeEventListener("online", aoVoltar);
@@ -302,6 +307,7 @@
       resincronizar();
       manterAcesa();
       if (aberta) aCada(Chamadas.SINAL, chamarGrupo);
+      aCada(1000, avisarGrupo);
 
       const opcoes = () => ({ pacote: estado.pacote, clube: Boolean(estado.clube) });
       const rodadaAtualIndice = () => {

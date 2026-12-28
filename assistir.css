@@ -1,0 +1,13 @@
+/* Assistir uma partida do grupo. A lista usa o mesmo desenho dos desafios; a camisa, o da máquina de sorteio. */
+.assistindo-quem { font: 800 1.9rem/1.05 var(--titulo); overflow-wrap: anywhere; text-align: center; }
+.assistindo-rodada { text-align: center; }
+.assistindo .maquina { margin: 0; padding: 8px; text-align: center; }
+.assistindo .maquina p { padding-top: 6px; color: var(--papel-claro); font: 800 1.35rem/1.1 var(--titulo); }
+.assistindo-lados { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; padding: 0; list-style: none; --t: 56px; }
+.assistindo-lados li { display: grid; justify-items: center; align-content: start; gap: 4px; min-width: 0; padding: 10px 8px; background: var(--papel-claro); color: var(--tinta); clip-path: var(--corte); text-align: center; overflow-wrap: anywhere; }
+.assistindo-lados .dono { font: 600 1.1rem/1.1 var(--titulo); }
+.assistindo-lados strong { font: 800 1.4rem/1.05 var(--titulo); }
+.assistindo-lados b { font: 800 2rem/1 var(--titulo); }
+.assistindo-antes { display: grid; gap: 10px; }
+.assistindo-antes h3 { font: 800 1.4rem/1 var(--titulo); }
+.assistindo-antes > div { display: grid; gap: 6px; }

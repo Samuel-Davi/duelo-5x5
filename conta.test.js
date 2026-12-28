@@ -255,7 +255,7 @@ test("apagar pede o login de novo, apaga todos os caminhos em um pedido e depois
   assert.equal(mapas.length, 1);
   assert.ok(Object.values(mapas[0]).every((v) => v === null));
   const c = Object.keys(mapas[0]);
-  for (const x of ["usuarios/ana", "historico/ana", "votos/ana", "diario/ana", "pesquisa_aceite/ana", `pesquisa/${"p".repeat(22)}`, `membros/${g}/ana`, `meus_grupos/ana/${g}`, "meus_grupos/ana/geral", `chamadas/${g}/ana`,
+  for (const x of ["usuarios/ana", "historico/ana", "votos/ana", "diario/ana", "pesquisa_aceite/ana", `pesquisa/${"p".repeat(22)}`, `membros/${g}/ana`, `meus_grupos/ana/${g}`, "meus_grupos/ana/geral", `chamadas/${g}/ana`, `assistir/${g}/ana`,
     ...[g, "geral"].flatMap((q) => [`placar/${q}/2973/ana`, `placar/${q}/2974/ana`, `times/${q}/20811/ana`, `times/${q}/20815/ana`, `times/${q}/${HOJE}/ana`])]) assert.ok(c.includes(x), x);
   const ordem = m.chamadas.filter((x) => ["reautenticar", "apagarGoogle"].includes(x));
   assert.deepEqual(ordem, ["reautenticar", "apagarGoogle"]);
