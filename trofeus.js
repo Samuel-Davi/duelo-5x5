@@ -133,7 +133,7 @@
     return { registrar, abrir };
   }
 
-  const api = { VITORIA, DERROTA, AJUSTE, POR_DIA, ARENAS, arenaDe, temporada, calcular, classificar, criar };
+  const api = { VITORIA, DERROTA, AJUSTE, POR_DIA, ARENAS, arenaDe, temporada, calcular, classificar, marcaDaBase, criar };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.Trofeus = api;
 })(typeof window !== "undefined" ? window : globalThis);

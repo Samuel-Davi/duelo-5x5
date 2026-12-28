@@ -1,7 +1,10 @@
 // Ataques às regras do modo competitivo no emulador real do Firebase Realtime Database.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { pedir, admin } = require("./apoio.js");
+const { BANCO, NS, token, pedir, admin } = require("./apoio.js");
+const Banco = require("../banco.js");
+const R = require("../regras.js");
+const T = require("../trofeus.js");
 const Dia = require("../dia.js");
 const K = require("../competitivo.js");
 const { novoId } = require("../rede.js");
@@ -228,6 +231,46 @@ test("quem está bloqueado não entra no ranking", async () => {
   await passa(terminar(uid, "v"));
   await admin.por(`bloqueados/${uid}`, true);
   await recusa(por(uid, `compRanking/${uid}`, { nome: "Ana", t: 30 }), "bloqueado");
+});
+
+// ---------- O jogo de verdade contra as regras de verdade ----------
+function aparelho(uid, desvio = 0) {
+  const local = new Map();
+  const ler = (k, padrao) => (local.has(k) ? JSON.parse(local.get(k)) : padrao);
+  const guardar = (k, v) => { if (v === null) local.delete(k); else local.set(k, JSON.stringify(v)); };
+  const banco = Banco.criar({ url: BANCO, buscar: (u, o) => fetch(`${u}${u.includes("?") ? "&" : "?"}ns=${NS}`, o), token: async () => token(uid) });
+  return { ler, guardar, ...K.criar({ banco, pessoa: () => ({ uid, nome: "Ana" }), ler, guardar, marca: T.marcaDaBase, agora: () => Date.now() + desvio }) };
+}
+const jogar = (p) => { const x = R.montarComputador(p.ids, "dificil", Math.random, p.disputa); return K.registroDe(p, { nome: "Ana", time: x.time, tempo: x.tempo }); };
+
+test("o jogo começa e termina partidas, dentro e fora do ranking, até o limite do dia", async () => {
+  const uid = await conta(), a = aparelho(uid);
+  for (let i = 1; i <= 10; i++) {
+    const r = await a.comecar();
+    assert.equal(r.ok, true, `${i}: ${JSON.stringify(r)}`);
+    const fim = await a.terminar(jogar(r.partida));
+    assert.equal(fim.ok, true, `${i}: ${JSON.stringify(fim)}`);
+    assert.equal((await lerComp(uid)).eu.t, fim.total);
+    if (i === 3) await passa(por(uid, `compRanking/${uid}`, { nome: "Ana", t: fim.total }));
+    if (i > 3) assert.equal(await admin.ler(`compRanking/${uid}/t`), fim.total);
+  }
+  // Chaves numéricas voltam como lista, com buracos.
+  assert.equal(Object.values((await lerComp(uid)).p).filter(Boolean).length, 10);
+  assert.deepEqual(await a.comecar(), { ok: false, motivo: "limite" });
+});
+
+test("o jogo com o relógio um dia errado ainda grava a partida", async () => {
+  const uid = await conta(), r = await aparelho(uid, 86400000).comecar();
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal((await lerComp(uid)).eu.dia, hoje());
+});
+
+test("o segundo aparelho começa e o primeiro fica com a derrota", async () => {
+  const uid = await conta(), a = aparelho(uid), b = aparelho(uid);
+  const primeira = (await a.comecar()).partida;
+  await b.comecar();
+  assert.deepEqual(await a.terminar(jogar(primeira)), { ok: false, motivo: "outra" });
+  assert.equal((await lerComp(uid)).eu.d, 2);
 });
 
 test.after(() => admin.limpar());

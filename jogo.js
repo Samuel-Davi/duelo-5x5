@@ -173,9 +173,35 @@
 
   // ---------- Partida ----------
   let P = null;
-  const salvar = () => guardar("partida", P);
+  // A partida que vale troféus tem o próprio lugar: começar outro modo não a apaga.
+  const ondeGuardar = (p) => (p.modo === "comp" && !p.treino ? "comp" : "partida");
+  const salvar = () => guardar(ondeGuardar(P), P);
+
+  // `p`: a partida montada por competitivo.js. Já está gravada no banco quando chega aqui.
+  function iniciarComp(p) {
+    P = { modo: "comp", treino: Boolean(p.treino), uid: p.uid, n: p.n, em: p.em, antes: p.antes, nivel: p.nivel, disputa: p.disputa, pacote: p.pacote, ids: p.ids, reserva: p.reserva, rival: p.rival,
+      rodada: 0, atual: p.ids[0], trocou: false, fase: "modo", fim: 0, tempo: 0, time: [], ultimo: null, passou: false, contestados: [] };
+    salvar();
+    telaRodada();
+  }
+  function continuarComp({ salvo, partida }) {
+    if (salvo.fase === "comecando") return iniciarComp(partida);
+    if (!partidaValida(salvo)) { guardar("comp", null); return telaInicio(); }
+    P = salvo;
+    telaRodada();
+  }
+  // Ao abrir ou voltar a ter conta e internet. Só mexe na tela se a pessoa está no início.
+  async function retomarComp() {
+    if (P || !conta.atual() || !ler("comp", null)) return;
+    const volta = await competitivo.retomar();
+    if (P || !document.querySelector(".tela.lobby")) return;
+    if (volta.tipo === "continuar") continuarComp(volta);
+    else if (volta.tipo === "perdida") { const r = document.querySelector(".recado-do-jogo"); if (r) r.textContent = compTela.PERDIDA; }
+  }
 
   function iniciar(opcoes) {
+    const comp = ler("comp", null);
+    if (comp && conta.atual() && comp.uid === conta.atual().uid && competitivo.servidor() < comp.em + window.Competitivo.PRAZO && !confirm("Você tem uma partida que vale troféus pela metade. Ela conta como derrota se os 10 minutos acabarem. Começar outra mesmo assim?")) return;
     // O desafio do dia vale uma vez só: outra partida por cima não pode fazer a tentativa sumir.
     const aberta = partidaSalva();
     if (aberta && aberta.modo === "dia") {
@@ -218,7 +244,9 @@
           linha("camisa", tipo),
           linha("bola", pacote),
           linha("relogio", "20 segundos por sorteio"),
-          P.modo === "criar" ? linha("link", "Você joga primeiro e depois manda o link") : null)),
+          P.modo === "criar" ? linha("link", "Você joga primeiro e depois manda o link") : null),
+        P.modo === "comp" ? h("div", { class: "comp-rival" }, h("b", null, P.rival.nome), h("span", { class: "selo-robo" }, "Robô"), h("span", null, `nível ${P.nivel}`),
+          h("p", null, P.treino ? "Treino: não vale troféus." : "Vale troféus: +30 se vencer, −25 se perder.")) : null),
       h("div", { class: "pe" }, comecar)));
     avisar(`${titulo}. ${fraseModo} ${tipo}. ${pacote}. 20 segundos por sorteio.`);
     comecar.focus({ preventScroll: true });
@@ -444,6 +472,14 @@
   }
 
   function sair() {
+    if (P.modo === "comp") {
+      if (!confirm(P.treino ? "Sair do treino?" : "Sair agora conta como derrota (−25).")) return;
+      const fim = P;
+      P = null;
+      if (fim.treino) guardar("partida", null);
+      else compTela.desistir(fim, { nome: ler("nome", ""), time: fim.time, tempo: Math.round(fim.tempo) });
+      return telaInicio();
+    }
     // Antes de "Começar" nenhum sorteio foi visto: sair não gasta a tentativa. O desafio do dia fica guardado, já marcado como começado.
     if (P.fase === "modo") {
       if (P.modo !== "dia") guardar("partida", null);
@@ -462,10 +498,11 @@
   function terminar() {
     const fim = P;
     P = null;
-    guardar("partida", null);
+    guardar(ondeGuardar(fim), null);
     if (fim.contestados.length) guardar("conferir", [...ler("conferir", []), ...fim.contestados].slice(-60));
     const eu = { nome: ler("nome", ""), time: fim.time, tempo: Math.round(fim.tempo), id: meuId() };
     if (eu.time.length) guardar("ultimoTime", eu.time);
+    if (fim.modo === "comp") return telaDuelos({ ...fim, eu, rival: fim.rival, envio: fim.treino ? null : compTela.enviar(fim, { ...eu, nome: conta.atual() ? conta.atual().nome : eu.nome }) }, true);
     if (fim.modo === "dia") return turma.fimDoDia(fim, eu);
     if (fim.modo === "criar") {
       if (fim.revanche && rede.ligada) {
@@ -592,6 +629,9 @@
     } else if (jogo.modo === "pc") {
       itens.push(h("button", { class: "acao", type: "button", onclick: () => iniciar({ modo: "pc", nivel: jogo.nivel, ...igual(jogo) }) }, "Jogar de novo"),
         h("button", { class: "acao segunda", type: "button", onclick: () => telaMeuTime(jogo, jogo.eu) }, "Desafiar um amigo com este time"));
+    } else if (jogo.modo === "comp") {
+      const aviso = h("p", { class: "recado", role: "alert" });
+      itens.push(compTela.faixaDoFim(jogo.envio), h("button", { class: "acao", type: "button", onclick: () => (jogo.treino ? compTela.treinar(jogo.antes) : compTela.jogar((t) => (aviso.textContent = t))) }, "Jogar outra"), aviso);
     } else if (jogo.modo === "vivo" || jogo.modo === "assistindo") {
       itens.push(...jogo.acoes());
     } else if (jogo.reg) {
@@ -1240,10 +1280,10 @@
     aoTrocarConta((agora) => { if (!agora || agora.uid !== eu.uid) telaInicio(); });
   }
 
+  const partidaValida = (p) => Boolean(p && Array.isArray(p.ids) && p.ids.every(S) && S(p.atual) && Array.isArray(p.time) && p.time.every((j) => S(j.s) && (j.x || S(j.s).jogadores.has(j.n))) && ["modo", "girar", "jogando", "resposta"].includes(p.fase));
   function partidaSalva() {
     const p = ler("partida", null);
-    const ok = p && Array.isArray(p.ids) && p.ids.every(S) && S(p.atual) && Array.isArray(p.time) && p.time.every((j) => S(j.s) && (j.x || S(j.s).jogadores.has(j.n))) && ["modo", "girar", "jogando", "resposta"].includes(p.fase);
-    return ok ? p : null;
+    return partidaValida(p) ? p : null;
   }
 
   function abrir() {
@@ -1285,6 +1325,8 @@
     });
   };
   const trofeus = window.Trofeus.criar({ banco, ler, guardar });
+  const competitivo = window.Competitivo.criar({ banco, pessoa: () => conta.atual(), ler, guardar, marca: window.Trofeus.marcaDaBase });
+  const compTela = window.CompetitivoTela.criar({ h, icone, comp: competitivo, garantirTermos, iniciarComp, continuarComp });
   const assistir = window.AssistirTela.criar({ h, cabeca, pagina, botao, vestir, veste, mostrar, avisar, quandoSair: (f) => aoSair.push(f), aCada, ler, telaDuelos, conta, banco, bancoUrl: window.DUELO_BANCO, rotuloDe, vence, VAGA, desenharMaletas: (...x) => maletas.desenharMaletas(...x) });
   const turma = window.GruposTela.criar({ h, numero, cabeca, pagina, vazio, telaDeEntrada, Cena, medalha, barraDeTrofeus: (...x) => aoVivo.barraDeTrofeus(...x), mostrar, avisar, quandoSair: (f) => aoSair.push(f), ler, guardar, escolha, iniciar, retomar, telaInicio, limparEndereco, compartilhar, linkDe, quemDava, contestados,
     quadraDe: (time) => Quadra.desenhar(h, naQuadra(R.escalar(time)), { compacta: true, forca: true, botao }), conta, banco, botaoEntrar, aoTrocarConta, garantirTermos, menu, icone, trofeus, jogarAoVivo: (gid) => aoVivo.telaCriar({ grupo: gid }), telaArenas: (gid) => arenas.tela(gid), avisarDesafios: (...x) => aoVivo.avisarDesafios(...x), avisarPartidas: assistir.partidas });
@@ -1295,7 +1337,7 @@
   const maletas = window.MaletasTela.criar({ h, botao, icone, Cena, Camisa, VAGA, NIVEIS, EXPLICACAO, som, mostrar, avisar, depois, ler, guardar, quadrado, marca, botaoDeSom, vence, mais, telaInicio, telaDuelos });
   const maletasVivo = window.MaletasVivoTela.criar({ h, icone, som, entrada, escolha, aoVivo, mostrar, avisar, quandoSair: (f) => aoSair.push(f), aCada, ler, guardar, telaInicio, telaDuelos, limparEndereco, compartilhar, linkDe, conta, banco, bancoUrl: window.DUELO_BANCO, botaoEntrar, aoTrocarConta, garantirTermos, vence, EXPLICACAO, anotar, mesaDeJogo: maletas.mesaDeJogo, sinalDaPartida: assistir.sinal });
 
-  const emDia = () => { rede.reenviar(); sincronizar(); turma.reenviar(); aoVivo.reenviar(); };
+  const emDia = () => { rede.reenviar(); sincronizar(); turma.reenviar(); aoVivo.reenviar(); competitivo.reenviar().then(retomarComp, () => {}); };
   conta.aoMudar(emDia);
   emDia();
   addEventListener("online", emDia);
