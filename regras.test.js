@@ -47,6 +47,18 @@ test("busca: acento, apelido, nome completo e erro de digitação", () => {
 test("busca: todo jogador da base é encontrado pelo próprio nome", () => {
   for (const nome of R.NOMES) assert.equal(R.buscar(nome)[0], nome, nome);
 });
+test("busca: Luis e Luiz dão no mesmo, e quem tem todas as palavras vem primeiro", () => {
+  for (const tipo of ["epoca", "clube", "letra"]) for (const q of ["luiz h", "luis h", "Luís H", "luis henrique", "henrique luis"]) assert.equal(R.buscar(q, 5, tipo)[0], "Luiz Henrique", `${tipo} ${q}`);
+  assert.equal(R.buscar("luiz fabiano")[0], "Luis Fabiano");
+  assert.ok(R.buscar("luis").every((n) => /^Lu[ií]s /.test(n)));
+  // Entre os nomes com todas as palavras, nenhum fica atrás de quem só tem uma parte delas.
+  const tem = R.buscar("paulo h", 40).map((n) => R.normalizar(n).split(" ")).map((p) => p.includes("paulo") && p.some((x) => x[0] === "h"));
+  assert.deepEqual(tem, tem.slice().sort((a, b) => b - a));
+  // Uma letra solta não abre a lista.
+  assert.deepEqual(R.buscar("a b"), []);
+  // Só a busca muda: a chave da pessoa, que vai para o banco, continua com a grafia do nome.
+  assert.equal(R.chavePessoa("Luis Fabiano", R.sorteios.keys().next().value).split("__")[0], "luis_fabiano");
+});
 
 test("resposta: certa, clube errado, vaga ocupada, repetido e duas vagas", () => {
   assert.deepEqual(R.avaliar([], "san10", "Neymar").vagas.slice().sort(), ["ATA", "MEI"]);

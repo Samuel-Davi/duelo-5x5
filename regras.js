@@ -111,8 +111,10 @@
   function indexar(mapa) {
     const unicos = new Map();
     for (const s of mapa.values()) for (const nome of s.jogadores.keys()) if (!unicos.has(normalizar(nome))) unicos.set(normalizar(nome), nome);
-    return [...unicos].map(([chave, nome]) => ({ nome, chave, partes: chave.split(" ") }));
+    return [...unicos].map(([chave, nome]) => ({ nome, chave, som: comoSoa(chave), partes: comoSoa(chave).split(" "), escritas: chave.split(" ") }));
   }
+  // Só para a busca: quem digita não sabe se o nome é com S ou com Z. O nome guardado e a chave da pessoa não mudam.
+  function comoSoa(chave) { return chave.replace(/\bluis\b/g, "luiz"); }
   const INDICE_EPOCAS = indexar(sorteios), INDICE_CLUBES = indexar(clubes);
   const NOMES = INDICE_EPOCAS.map((x) => x.nome);
 
@@ -137,30 +139,41 @@
       // Nomes curtos, como "Jô", só aparecem quando digitados por inteiro. Nas letras a lista abre mais tarde: com três ela já daria a resposta.
       return INDICE.filter((x) => x.chave === q).map((x) => x.nome);
     }
-    const termos = q.split(" ");
+    const som = comoSoa(q), escritos = q.split(" ");
+    // As palavras maiores escolhem primeiro a parte do nome, e cada parte só serve a uma palavra.
+    const termos = som.split(" ").sort((a, b) => b.length - a.length), inicial = termos[0].length >= 3;
     const achados = [];
     for (const x of INDICE) {
-      let pontos = 0, certos = 0;
+      let pontos = 0, certos = 0, forte = false;
+      const livres = x.partes.slice();
       if (x.nome === apelido) pontos += 1000;
-      if (x.chave === q) pontos += 500;
-      else if (x.chave.startsWith(q)) pontos += 200;
+      if (x.som === som) pontos += 500;
+      else if (x.som.startsWith(som)) pontos += 200;
       for (const t of termos) {
-        let p = 0;
-        for (const parte of x.partes) {
-          if (parte === t) p = Math.max(p, 40 + t.length);
-          else if (t.length >= 2 && parte.startsWith(t)) p = Math.max(p, 25);
-          else if (t.length >= 5 && (quaseIgual(parte, t) || quaseIgual(parte.slice(0, t.length), t))) p = Math.max(p, 12);
-        }
-        if (p) certos++;
+        let p = 0, qual = -1;
+        livres.forEach((parte, i) => {
+          const v = parte === t ? 40 + t.length
+            : t.length >= 2 && parte.startsWith(t) ? 25
+              : t.length >= 5 && (quaseIgual(parte, t) || quaseIgual(parte.slice(0, t.length), t)) ? 12
+                // Uma letra só, como em "Luiz H", vale como começo quando há outra palavra para firmar a busca.
+                : t.length === 1 && inicial && parte.startsWith(t) ? 5 : 0;
+          if (v > p) { p = v; qual = i; }
+        });
+        if (!p) continue;
+        certos++;
         pontos += p;
+        livres.splice(qual, 1);
+        // "Andrés Iniesta" precisa achar "Iniesta"; "de" sozinho não pode achar todo mundo.
+        if (t.length >= 3) forte = true;
       }
-      // "Andrés Iniesta" precisa achar "Iniesta"; "de" sozinho não pode achar todo mundo.
-      const forte = termos.some((t) => t.length >= 3 && x.partes.some((p) => p === t || p.startsWith(t) || (t.length >= 5 && quaseIgual(p, t))));
-      if (pontos >= 1000 || certos === termos.length || (certos && forte)) {
-        achados.push({ nome: x.nome, pontos: pontos + (certos === termos.length ? 100 : 0) - x.chave.length / 100 });
+      const todas = certos === termos.length || x.nome === apelido;
+      if (todas || forte) {
+        // Entre nomes que soam igual, vem antes o escrito como a pessoa digitou.
+        achados.push({ nome: x.nome, todas, pontos: pontos + escritos.filter((t) => x.escritas.includes(t)).length - x.chave.length / 100 });
       }
     }
-    achados.sort((a, b) => b.pontos - a.pontos || a.nome.localeCompare(b.nome));
+    // Primeiro quem tem todas as palavras digitadas; só depois quem tem uma parte delas.
+    achados.sort((a, b) => b.todas - a.todas || b.pontos - a.pontos || a.nome.localeCompare(b.nome));
     return achados.slice(0, limite).map((x) => x.nome);
   }
 
