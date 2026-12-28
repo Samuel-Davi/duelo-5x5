@@ -26,6 +26,38 @@
         }
       }
     },
+    "plateia": {
+      "$gid": {
+        ".write": "auth != null && !newData.exists() && root.child('grupos').child($gid).child('dono').val() == auth.uid && !newData.parent().parent().child('grupos').child($gid).exists()",
+        "$sala": {
+          ".read": "auth != null && ($sala.endsWith('_m') ? (root.child('malas').child($sala.replace('_m', '')).child('donos').child('a').val() == auth.uid || root.child('malas').child($sala.replace('_m', '')).child('donos').child('b').val() == auth.uid) : (root.child('salas').child($sala).child('donos').child('a').val() == auth.uid || root.child('salas').child($sala).child('donos').child('b').val() == auth.uid))",
+          ".write": "auth != null && !newData.exists() && ($sala.endsWith('_m') ? (root.child('malas').child($sala.replace('_m', '')).child('donos').child('a').val() == auth.uid || root.child('malas').child($sala.replace('_m', '')).child('donos').child('b').val() == auth.uid) : (root.child('salas').child($sala).child('donos').child('a').val() == auth.uid || root.child('salas').child($sala).child('donos').child('b').val() == auth.uid))",
+          "$chave": {
+            ".write": "auth != null && (newData.exists() ? (root.child('membros').child($gid).child(auth.uid).exists() && newData.parent().parent().parent().parent().child('plateia_chaves').child($gid).child(auth.uid).child('chave').val() == $chave && newData.parent().parent().parent().parent().child('plateia_chaves').child($gid).child(auth.uid).child('sala').val() == $sala) : (root.child('plateia_chaves').child($gid).child(auth.uid).child('chave').val() == $chave && root.child('plateia_chaves').child($gid).child(auth.uid).child('sala').val() == $sala))",
+            ".validate": "$chave.matches(/^[a-z0-9]{22}$/) && newData.val() == now && ($sala.endsWith('_m') ? (root.child('malas').child($sala.replace('_m', '')).child('jogo').child('grupo').val() == $gid && root.child('malas').child($sala.replace('_m', '')).child('jogo').child('jogadores').child('b').exists() && !root.child('malas').child($sala.replace('_m', '')).child('jogo').child('passos').child('24').exists()) : (root.child('salas').child($sala).child('vivo').child('grupo').val() == $gid && root.child('salas').child($sala).child('vivo').child('estado').val() == 'jogando')) && !($sala.endsWith('_m') ? (root.child('malas').child($sala.replace('_m', '')).child('donos').child('a').val() == auth.uid || root.child('malas').child($sala.replace('_m', '')).child('donos').child('b').val() == auth.uid) : (root.child('salas').child($sala).child('donos').child('a').val() == auth.uid || root.child('salas').child($sala).child('donos').child('b').val() == auth.uid))"
+          }
+        }
+      }
+    },
+    "plateia_chaves": {
+      "$gid": {
+        ".write": "auth != null && !newData.exists() && root.child('grupos').child($gid).child('dono').val() == auth.uid && !newData.parent().parent().child('grupos').child($gid).exists()",
+        "$uid": {
+          ".read": "auth != null && auth.uid == $uid",
+          ".write": "auth != null && ((auth.uid == $uid && (newData.exists() ? (root.child('membros').child($gid).child($uid).exists() && (!data.exists() || (data.child('sala').val() == newData.child('sala').val() && data.child('chave').val() == newData.child('chave').val()) || !newData.parent().parent().parent().child('plateia').child($gid).child(data.child('sala').val()).child(data.child('chave').val()).exists())) : (!data.exists() || !newData.parent().parent().parent().child('membros').child($gid).child($uid).exists() || !newData.parent().parent().parent().child('plateia').child($gid).child(data.child('sala').val()).child(data.child('chave').val()).exists()))) || (auth.uid != $uid && !newData.exists() && root.child('grupos').child($gid).child('dono').val() == auth.uid))",
+          ".validate": "newData.hasChildren(['sala', 'chave'])",
+          "sala": {
+            ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{22}(_m)?$/)"
+          },
+          "chave": {
+            ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{22}$/)"
+          },
+          "$outro": {
+            ".validate": false
+          }
+        }
+      }
+    },
     "usuarios": {
       "$uid": {
         ".read": "auth != null && auth.uid == $uid",

@@ -2,6 +2,8 @@
 // enquanto a partida corre; sem renovação ela some da lista (a mesma ideia de chamadas.js). Só membros leem a lista.
 // Quem assiste só lê, por pedidos curtos: não fica ligado ao banco, então não gasta as conexões de quem joga.
 // Partida de maletas: a sala é "<sala>_m", como nos troféus e nos desafios (maletas-vivo.js).
+// Plateia: quem assiste grava um código sorteado em plateia/{grupo}/{sala}, sem nome; os jogadores só contam quantos há.
+// O código fica ligado à conta em plateia_chaves/{grupo}/{pessoa}, que só o dono lê, para ninguém contar em dobro.
 (function (raiz) {
   "use strict";
   const no = typeof require === "function" && typeof module !== "undefined";
@@ -10,6 +12,8 @@
   const L = raiz.MaletasVivo || (no ? require("./maletas-vivo.js") : null);
   const C = raiz.Chamadas || (no ? require("./chamadas.js") : null);
   const { AGORA } = raiz.Banco || (no ? require("./banco.js") : {});
+  const { novoId } = raiz.Rede || (no ? require("./rede.js") : {});
+  const OLHO = 5000;
 
   const comecadas = (vivo) => {
     const rodadas = vivo.rodadas || [];
@@ -67,7 +71,40 @@
         return lidas.filter(Boolean).sort((a, b) => a.criada - b.criada || (a.sala < b.sala ? -1 : 1)).map(({ criada, ...p }) => p);
       };
     }
-    return { publicar, retirar, leitor };
+    // Entrada de quem assiste na plateia. `marcar` a cada Chamadas.SINAL enquanto olha; sem isso ela deixa de contar.
+    function presenca(gid, sala) {
+      const u = uid(), minha = `plateia_chaves/${gid}/${u}`, chave = novoId(), sinalDe = (s, c) => `plateia/${gid}/${s}/${c}`;
+      let dentro = false, saiu = false;
+      return {
+        marcar: () => emFila(async () => {
+          if (!u || saiu) return;
+          const sinal = { [sinalDe(sala, chave)]: AGORA };
+          if (dentro && (await banco.gravar(sinal)).ok) return;
+          const antes = await banco.ler(minha);
+          if (!antes.ok) return;
+          // O sinal que ficou de outra vez sai no mesmo pedido: o banco não aceita dois.
+          const velho = antes.valor && antes.valor.chave !== chave ? { [sinalDe(antes.valor.sala, antes.valor.chave)]: null } : {};
+          dentro = (await banco.gravar({ ...velho, [minha]: { sala, chave }, ...sinal })).ok;
+        }),
+        sair() {
+          saiu = true;
+          return emFila(async () => { if (dentro) { dentro = false; await banco.gravar({ [sinalDe(sala, chave)]: null, [minha]: null }); } });
+        },
+      };
+    }
+
+    // Quantas pessoas assistem, ou null sem resposta. Só quem joga pode perguntar.
+    function quantos(gid, sala) {
+      const fresco = C.criarVigia();
+      return async () => {
+        const r = await banco.ler(`plateia/${gid}/${sala}`);
+        return r.ok ? Object.entries(r.valor || {}).filter(([c, em]) => Number.isFinite(em) && fresco(c, em, agora())).length : null;
+      };
+    }
+    // No fim, quem jogou apaga o que sobrou de quem fechou o aparelho.
+    const limpar = (gid, sala) => emFila(() => banco.gravar({ [`plateia/${gid}/${sala}`]: null }));
+
+    return { publicar, retirar, leitor, presenca, quantos, limpar };
   }
 
   // O jogador avisa o grupo enquanto a partida corre. Pode chamar a toda hora: ele mesmo espaça as gravações.
@@ -83,6 +120,29 @@
         gid = vivo.grupo;
         ultimo = relogio();
         lista.publicar(gid, sala);
+      },
+    };
+  }
+
+  // O jogador conta quem assiste enquanto a partida corre. Como `sinalizar`, pode chamar a toda hora.
+  function contar(lista, sala, mostrar, relogio = () => Date.now()) {
+    let gid = null, perguntar = null, ultimo = -Infinity;
+    const parar = () => { gid = null; ultimo = -Infinity; mostrar(0); };
+    return {
+      parar,
+      olhar(vivo, visivel = true) {
+        if (!vivo || !vivo.grupo) return;
+        if (vivo.estado !== "jogando") {
+          if (!gid) return;
+          if (vivo.estado === "fim") lista.limpar(gid, sala);
+          return parar();
+        }
+        if (!visivel || relogio() - ultimo < OLHO) return;
+        gid = vivo.grupo;
+        ultimo = relogio();
+        perguntar ||= lista.quantos(gid, sala);
+        // A resposta que chega depois do fim não traz o olho de volta.
+        perguntar().then((n) => { if (gid && n !== null) mostrar(n); });
       },
     };
   }
@@ -127,7 +187,7 @@
     };
   }
 
-  const api = { criar, sinalizar, plateia, plateiaDeMaletas };
+  const api = { criar, sinalizar, contar, plateia, plateiaDeMaletas, OLHO };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.Assistir = api;
 })(typeof window !== "undefined" ? window : globalThis);

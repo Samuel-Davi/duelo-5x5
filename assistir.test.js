@@ -159,3 +159,68 @@ test("plateia das maletas: sem internet, sala que sumiu e lista que não se ente
   assert.deepEqual(await ver(undefined), { ok: false, rede: false });
   assert.deepEqual(await ver({ ...maletas(3), gente: "torta" }), { ok: false, rede: false });
 });
+
+// ---------- O olho: quantas pessoas estão assistindo ----------
+const sinais = (m) => Object.keys(m).filter((c) => c.startsWith("plateia/"));
+
+test("presença: um código sorteado, que não é o uid; depois só renova o sinal e apaga tudo ao sair", async () => {
+  const banco = falso(), p = lista(banco).presenca(G, S1);
+  await p.marcar();
+  const [primeiro] = banco.gravados, chave = primeiro[`plateia_chaves/${G}/caio`].chave;
+  assert.match(chave, /^[a-z0-9]{22}$/);
+  assert.deepEqual(primeiro, { [`plateia_chaves/${G}/caio`]: { sala: S1, chave }, [`plateia/${G}/${S1}/${chave}`]: { ".sv": "timestamp" } });
+  await p.marcar();
+  assert.deepEqual(banco.gravados[1], { [`plateia/${G}/${S1}/${chave}`]: { ".sv": "timestamp" } });
+  await p.sair();
+  assert.deepEqual(banco.gravados[2], { [`plateia/${G}/${S1}/${chave}`]: null, [`plateia_chaves/${G}/caio`]: null });
+  await p.marcar();
+  await p.sair();
+  assert.equal(banco.gravados.length, 3, "depois de sair, não volta");
+});
+
+test("presença: leva junto o sinal que ficou de outra vez, para a pessoa não contar em dobro", async () => {
+  const banco = falso({ [`plateia_chaves/${G}/caio`]: { sala: S2, chave: "v".repeat(22) } });
+  await lista(banco).presenca(G, S1).marcar();
+  assert.equal(banco.gravados[0][`plateia/${G}/${S2}/${"v".repeat(22)}`], null);
+  assert.equal(sinais(banco.gravados[0]).length, 2);
+});
+
+test("presença: sem internet não grava, e quem nunca entrou não apaga nada", async () => {
+  const banco = falso({ [`plateia_chaves/${G}/caio`]: { erro: "rede" } }), p = lista(banco).presenca(G, S1);
+  await p.marcar();
+  await p.sair();
+  assert.deepEqual(banco.gravados, []);
+});
+
+test("contagem: só os sinais frescos; sem internet devolve null", async () => {
+  let agora = 100000;
+  const banco = falso({ [`plateia/${G}/${S1}`]: { a: agora, b: agora - Chamadas.VIVA - 1, c: "torto" } });
+  const contar = lista(banco, () => agora).quantos(G, S1);
+  assert.equal(await contar(), 1);
+  agora += Chamadas.VIVA + 1;
+  assert.equal(await contar(), 0, "quem parou de renovar deixa de contar");
+  banco.dados[`plateia/${G}/${S1}`] = { erro: "rede" };
+  assert.equal(await contar(), null);
+});
+
+test("olho: pergunta só com a partida correndo e a tela à vista, espaçado, e limpa no fim", async () => {
+  const feito = [], vistos = [];
+  let agora = 0, quantos = 2;
+  const o = A.contar({ quantos: (g, s) => { assert.deepEqual([g, s], [G, S1]); return async () => { feito.push("perguntou"); return quantos; }; }, limpar: () => feito.push("limpou") }, S1, (n) => vistos.push(n), () => agora);
+  const olhar = async (...x) => { o.olhar(...x); await new Promise((pronto) => setImmediate(pronto)); };
+  await olhar(partida({ estado: "esperando" }));
+  await olhar(partida({ grupo: undefined }));
+  await olhar(partida(), false);
+  assert.deepEqual(feito, []);
+  await olhar(partida());
+  agora += A.OLHO - 1; await olhar(partida());
+  assert.deepEqual([feito, vistos.at(-1)], [["perguntou"], 2]);
+  agora += 1; quantos = null; await olhar(partida());
+  assert.equal(vistos.at(-1), 2, "sem internet, fica o que estava");
+  await olhar(partida({ estado: "fim" }));
+  await olhar(partida({ estado: "fim" }));
+  assert.equal(vistos.at(-1), 0);
+  assert.deepEqual(feito.slice(2), ["limpou"], "limpa uma vez só");
+  o.parar();
+  assert.equal(feito.length, 3);
+});

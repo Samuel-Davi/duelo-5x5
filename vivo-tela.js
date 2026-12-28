@@ -226,7 +226,7 @@
 
       const raizTela = h("div", { class: "tela sala" });
       // Cada fase da partida troca a tela inteira, sem fechar a conexão com a sala.
-      const pintarTela = (classe, ...partes) => { raizTela.className = `tela ${classe}`; raizTela.replaceChildren(...partes); };
+      const pintarTela = (classe, ...partes) => { raizTela.className = `tela ${classe}`; raizTela.replaceChildren(...partes); plateia.colar(raizTela); };
       const bannerRede = h("p", { class: "vivo-rede", role: "alert" });
       mostrar(bannerRede, raizTela);
 
